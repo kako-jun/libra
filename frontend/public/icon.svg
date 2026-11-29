@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="libra">
   <rect width="512" height="512" fill="#17362a" />
-  <!-- Two equal columns and three equal rows, kept inside the maskable safe area. -->
+  <!-- Two equal columns and three equal rows; divider lines intentionally reach the canvas edges. -->
   <g fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="square">
     <path d="M256 0v512M0 171h512M0 341h512" />
   </g>

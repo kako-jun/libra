@@ -3,8 +3,8 @@
 //
 // このアプリは軽量さを保つため sharp 等の画像ライブラリを依存に入れず、Playwright の
 // ヘッドレスブラウザで SVG を指定サイズにレンダリングしてスクリーンショットする。
-// icon.svg のデザインは既に maskable の安全域(中心80%の円)に収まっているため、
-// any/maskable どちらの purpose でも同じ 512px 画像を使い回す(manifest.webmanifest 参照)。
+// icon.svg の区切り線と強調タイルはキャンバス端まで伸びるため、
+// manifest.webmanifest では生成画像を any purpose のアイコンとしてのみ使う(maskable にはしない)。
 //
 // 実行には Playwright(chromium)が要る。このリポジトリ自体には devDependency として
 // 入れていない(アイコンはデザインが変わるまで再生成しないビルド時ツールのため)。

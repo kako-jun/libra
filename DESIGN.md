@@ -250,9 +250,9 @@ Source of truth: `docs/requirements.md`.
 
 ## 7. Icon
 
-Updated for Issue #171: use the user-provided `libra-icon のコピー2.png` sketch as the basis. `frontend/public/icon.svg` is the source; regenerate the PWA PNGs with `cd frontend && node scripts/render-icons.mjs public`.
+Updated for Issue #171: use the user's hand-drawn sketch as the basis. `frontend/public/icon.svg` is the source; regenerate the PWA PNGs with `cd frontend && node scripts/render-icons.mjs public`.
 
-The icon uses Libra's dark-theme panel color (`#17362a`) and a 2-column by 3-row grid in white. The center vertical divider and both horizontal dividers extend to the canvas edges; there is no enclosing outer frame. The lower-left cell is yellow (`#facc15`) and has a matching panel-color outline (`#17362a`) that touches the canvas's left and bottom edges and the inner edges of the white dividers. Dividers and the yellow-cell outline use a uniform 14px stroke weight.
+The icon uses Libra's dark-theme panel color (`#17362a`) and a 2-column by 3-row grid in white. The center vertical divider and both horizontal dividers extend to the canvas edges; there is no enclosing outer frame. The lower-left cell is yellow (`#facc15`) and has a matching panel-color outline (`#17362a`) that touches the canvas's left and bottom edges and the inner edges of the white dividers. Dividers and the yellow-cell outline use a uniform 14px stroke weight. Since the artwork intentionally extends to the canvas edges, the PWA manifest declares these icons for `any` purpose only, not `maskable`.
 
 ## 8. Caregiver UI
 
