@@ -250,15 +250,9 @@ Source of truth: `docs/requirements.md`.
 
 ## 7. Icon
 
-Decided at planning time (2026-05-07, corrected 2026-09-24): an abstract balance-scale (libra = the zodiac Libra) motif, single-color green (`#064e3b`) on the app background (`#f3fbf7`). `frontend/public/icon.svg` is the source; PWA icons and the favicon are generated from it.
+Updated for Issue #171: use the user-provided `libra-icon のコピー2.png` sketch as the basis. `frontend/public/icon.svg` is the source; regenerate the PWA PNGs with `cd frontend && node scripts/render-icons.mjs public`.
 
-The motif is exactly these shapes, all in `#064e3b`:
-
-1. Two equal-sized, upward-pointing (roughly equilateral) triangles side by side, bases at the same height. **Outline only — never filled.** The stroke is thick enough to survive a 16–32px favicon (≈28–36px at the 512×512 canvas scale) with rounded joins/caps.
-2. A filled circle sitting on each triangle's apex (one per triangle — two circles total).
-3. A single horizontal bar that only connects the two circles — it runs from the right edge of the left circle to the left edge of the right circle, ending flush with (or barely overlapping) each circle. It never pierces through either circle, and it stays perfectly level (never tilted).
-
-No pans, no hanging strings, no other motif (e.g. a speech bubble, grid, or a single triangle+circle+bar) — do not swap this for a different icon concept without an explicit decision, since this was chosen deliberately over the app's own tile-grid visual language. All shapes stay within the maskable safe zone (the centered 80% circle of the 512×512 canvas) so launchers that crop to a circle/squircle never cut into the scale.
+The icon uses Libra's dark-theme panel color (`#17362a`) and a 2-column by 3-row grid in white. The center vertical divider and both horizontal dividers extend to the canvas edges; there is no enclosing outer frame. The lower-left cell is yellow (`#facc15`) and has a matching panel-color outline (`#17362a`) that touches the canvas's left and bottom edges and the inner edges of the white dividers. Dividers and the yellow-cell outline use a uniform 14px stroke weight.
 
 ## 8. Caregiver UI
 
