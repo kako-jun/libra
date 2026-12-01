@@ -1,6 +1,6 @@
 # DESIGN.md
 
-libra — Design System
+Libra — Design System
 
 ## 1. Visual Theme & Atmosphere
 

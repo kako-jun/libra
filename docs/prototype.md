@@ -1,8 +1,8 @@
-# libra prototype
+# Libra prototype
 
 ## Purpose
 
-`libra` is a bedside AAC helper for short, high-signal communication between a patient and nearby family or care staff.
+Libra is a bedside AAC helper for short, high-signal communication between a patient and nearby family or care staff.
 
 It is not a hospital system replacement and does not replace a nurse call. The prototype is intentionally local, static, and tablet-first.
 
