@@ -1610,12 +1610,19 @@ h1[data-fit='wrap'] {
     padding: 3px 12px;
   }
 
+  /* 低い画面は格子ではなく段組みにする。格子は横の並びの高さが一番長い項目(緊急の説明)に
+     そろい、ほかの項目の下に空白ができて下の項目が欠ける。段組みは上から下、左の段から右の段へ
+     詰めるので空白ができない。行間の余白は0(Issue #46) */
   .morse-legend {
+    display: block;
+    columns: 10rem;
+    column-gap: 12px;
     line-height: 1.2;
-    /* 行間の余白は0(Issue #46: 句点・符号の注記で行が増えても、高コントラスト+緊急中でも下端に余白を残す) */
-    gap: 0 12px;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
     font-size: clamp(0.75rem, 4vh, 1rem);
+  }
+
+  .morse-legend li {
+    break-inside: avoid;
   }
 }
 
@@ -2095,22 +2102,33 @@ h1[data-fit='wrap'] {
 }
 
 .history-slot {
-  display: grid;
+  display: flex;
   flex: none;
-  place-items: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   width: 44px;
-  /* 矢印の中心を、見出しの下の本文箱の中心に合わせる(見出しの高さぶん下げてから中央に置く。
-     欄全体の中央に置くと、本文より見出しの高さの半分だけ上にずれて見える) */
-  padding-top: calc(1rem * 1.2 + 2px);
+}
+
+/* 矢印の中心を、見出しの下の本文箱の中心に合わせる(見出しの高さぶん下げてから中央に置く。
+   欄全体の中央に置くと、本文より見出しの高さの半分だけ上にずれて見える)。
+   低い画面で見出しの高さ + 44px が欄に入らないときは、この余白だけが縮んで矢印は下端にそろう。
+   固定の padding にすると矢印が欄の下へはみ出して欠け、矢印を押してフォーカスが移ったときに
+   欄の中身が上へスクロールして見出しが切れる */
+.history-slot::before {
+  content: '';
+  flex: 0 1 calc(1rem * 1.2 + 2px);
 }
 
 .history-gap {
+  flex: none;
   width: 44px;
   height: 44px;
 }
 
 .history-nav {
   display: grid;
+  flex: none;
   place-items: center;
   width: 44px;
   height: 44px;
@@ -2145,8 +2163,8 @@ h1[data-fit='wrap'] {
   }
 
   /* 見出しが詰まるぶん、矢印の下げ幅も詰める(本文の中心と合わせ続ける) */
-  .history-slot {
-    padding-top: calc(1rem * 1.1);
+  .history-slot::before {
+    flex-basis: calc(1rem * 1.1);
   }
 }
 
@@ -2161,7 +2179,7 @@ h1[data-fit='wrap'] {
 
 /* スマホの縦長では本文の列が狭く、全角仮名の見出し(「直前に伝えたこと（もう一度）」は約 240px。
    Issue #156)が入らない。見出しは左右の矢印の列まで使って 1 行にする。矢印は見出しの高さぶん
-   下げて本文の中心に合わせる(.history-slot の padding-top)ので、見出しとは重ならない。
+   下げて本文の中心に合わせる(.history-slot::before)ので、見出しとは重ならない。
    -48px は矢印の列 44px + 列の間隔 4px */
 @media (max-width: 480px) and (min-height: 501px) {
   .message-panel-label {
