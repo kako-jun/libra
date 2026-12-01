@@ -735,6 +735,11 @@ h1[data-fit='wrap'] {
   transform: translateY(-50%);
 }
 
+/* 1 行の予告は改行しない(<wbr> は white-space: nowrap の中でも改行するので、消しておく) */
+.tile-preview wbr {
+  display: none;
+}
+
 .tile-preview {
   position: absolute;
   right: var(--scan-ring-inset);
@@ -771,6 +776,16 @@ h1[data-fit='wrap'] {
     -webkit-line-clamp: 2;
     line-clamp: 2;
     white-space: normal;
+    /* 改行は「・」の後(PreviewItems の <wbr>)だけ。1 行に入らない長い名前は途中で折り返す */
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    /* 2 行の長さをそろえる(対応していないブラウザでは前の行から詰める)。2 行に入らない分は
+       TilePreview が項目単位で詰めるので、line-clamp は 1 項目だけで 2 行を超えるときの保険 */
+    text-wrap: balance;
+  }
+
+  .tile-preview wbr {
+    display: inline;
   }
 
   /* 2行目が出ると予告が上へ伸び、1行目が右端の山形アイコン(top:50%)の列へ届く。
@@ -1171,6 +1186,18 @@ h1[data-fit='wrap'] {
   max-width: 40rem;
 }
 
+/* 名前の長さがそろわない欄(ChoiceField の columns="content"。明るさ)。丸が名前の上にある狭い幅では、
+   列は名前の幅を基準にして余りを均等に配り、名前の間の空きをそろえる。丸が左に来る幅では下の
+   @container を参照。文字の大きさは全部の名前が 1 段に入る大きさ。列の幅は @container で変えるので、
+   grid でなく flex にする(コンテナ自身には @container が効かないので、子の側で指定する) */
+.caregiver-radios.is-content-width {
+  display: flex;
+}
+
+.is-content-width .caregiver-radio {
+  flex: 1 1 auto;
+}
+
 .caregiver-radio {
   display: flex;
   flex-direction: column;
@@ -1186,11 +1213,26 @@ h1[data-fit='wrap'] {
   cursor: pointer;
 }
 
+/* 左右の 6px で名前の間を 12px 以上空ける。末尾の 2px は丸め誤差の余裕 */
+.is-content-width .caregiver-radio {
+  padding-inline: 6px;
+  font-size: min(1rem, calc((100cqi - var(--choices) * 12px - 2px) / var(--total-chars)));
+}
+
 @container (min-width: 28em) {
   .caregiver-radio {
     flex-direction: row;
     justify-content: flex-start;
     gap: 8px;
+  }
+
+  /* 丸が左に来る幅では、ほかの欄と丸の位置がそろうよう等幅を基本にし、名前が入らない列だけを
+     名前の幅まで広げる。名前の間の 12px は右側に取る。丸と間隔の 28px も引く */
+  .is-content-width .caregiver-radio {
+    flex: 1 1 0;
+    min-width: max-content;
+    padding-inline: 0 12px;
+    font-size: min(1rem, calc((100cqi - var(--choices) * 40px - 2px) / var(--total-chars)));
   }
 }
 
@@ -1532,6 +1574,17 @@ h1[data-fit='wrap'] {
   font-weight: 800;
 }
 
+/* 項目の区切りが分かるよう、折り返した 2 行目からは字下げする(ぶら下げ) */
+.morse-legend li {
+  padding-left: 1em;
+  text-indent: -1em;
+}
+
+/* 改行は文節の間だけ。word-break: auto-phrase は Safari で効かないので使わない */
+.morse-phrase {
+  white-space: nowrap;
+}
+
 /* Issue #57: モールス画面は案内を常に全項目見せる(本人はスイッチのみ・touch-action:none で
    スクロールできない)。案内の上に積まれる枠(緊急の帯・直前に伝えたこと)を詰め、
    狭い/低い画面(390x844・568x320・844x390・320x568)でも全項目が画面内に収まるようにする。
@@ -1610,19 +1663,29 @@ h1[data-fit='wrap'] {
     padding: 3px 12px;
   }
 
-  /* 低い画面は格子ではなく段組みにする。格子は横の並びの高さが一番長い項目(緊急の説明)に
-     そろい、ほかの項目の下に空白ができて下の項目が欠ける。段組みは上から下、左の段から右の段へ
-     詰めるので空白ができない。行間の余白は0(Issue #46) */
+  /* 低い画面は 1 列にして、1 項目をできるだけ 1 行にする(横に並べると語の途中や短い間隔で改行し、
+     項目の区切りが分からない)。文字の大きさは高さの 4%(12.8px 以上)。幅の狭い画面は幅でも抑える。
+     10 項目が縦に入るよう行の高さを詰める。行間の余白は0(Issue #46) */
   .morse-legend {
-    display: block;
-    columns: 10rem;
-    column-gap: 12px;
-    line-height: 1.2;
-    font-size: clamp(0.75rem, 4vh, 1rem);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    line-height: 1.1;
+    font-size: clamp(0.75rem, min(4vh, 4.4vw), 1rem);
+  }
+}
+
+/* いちばん低い画面は、確定した文字を 1 行にする(2 行になると凡例の末尾が欠ける)。長いときは末尾を見せる。
+   row-reverse では入りきらない分が左へはみ出し、短いときは margin-right: auto で左に寄る */
+@media (max-height: 340px) {
+  .morse-text {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
   }
 
-  .morse-legend li {
-    break-inside: avoid;
+  .morse-text span {
+    flex: none;
+    margin-right: auto;
+    white-space: nowrap;
   }
 }
 
@@ -1907,8 +1970,9 @@ h1[data-fit='wrap'] {
 }
 
 .screen-notes li {
-  /* 文として続けて流し込み、行を無駄にしない(1項目1行にすると帯が高くなる) */
-  display: inline;
+  /* 入る間は横に並べ、入らないときは 1 件ごとに次の行へ回す(文の途中で改行しない。Safari でも同じ)。
+     1 件が帯の幅より長いときだけ、その中で折り返す */
+  display: inline-block;
   margin-right: 1em;
   overflow-wrap: anywhere;
   line-break: strict;

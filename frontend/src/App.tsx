@@ -1,4 +1,13 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js'
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+  type JSX,
+} from 'solid-js'
 import {
   buildMenu,
   buildScreenBreadcrumb,
@@ -33,6 +42,7 @@ import { computeGridLayout } from './lib/gridLayout'
 import { applyHeadingFit } from './lib/fitHeading'
 import PhraseEditor, { SettingsBackup } from './PhraseEditor'
 import TileIcon, { hasTileIcon } from './TileIcon'
+import TilePreview from './TilePreview'
 import RangeField from './RangeField'
 import ChoiceField from './ChoiceField'
 import InstallSection from './InstallSection'
@@ -139,16 +149,20 @@ const VOICE_MODES: Settings['voiceMode'][] = ['off', 'tone', 'short', 'full']
 // 'active' 以外は本人の入力が届かなくなる恐れがあるため、端末側の自動ロック解除を促す。
 export const WAKE_LOCK_LABELS: Record<WakeLockStatus, string> = {
   active: '画面を消さない設定: できています',
-  unsupported: '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
-  error: '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
-  released: '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
+  unsupported:
+    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
+  error:
+    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
+  released:
+    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
 }
 
 // PR #11 レビュー対応(should-1): オフラインで動く準備(Service Worker がこのページを
 // 制御しているか)を Wake Lock と同じ扱いで介助者用メニューに表示する。
 export const OFFLINE_READY_LABELS: Record<OfflineReadyStatus, string> = {
   ready: '通信なしで使える準備: できています',
-  'not-ready': '通信なしで使える準備: できていません — 通信できる場所で、このページを開き直してください。',
+  'not-ready':
+    '通信なしで使える準備: できていません — 通信できる場所で、このページを開き直してください。',
 }
 
 function speak(mode: Settings['voiceMode'], text: string, shortText = text, legacyVibrate = false) {
@@ -245,6 +259,16 @@ const THEME_COLOR: Record<'light' | 'dark', string> = {
  */
 type HistoryEntry = { text: string; tone: Tone; emergency: boolean }
 
+/** モールスの凡例の文節。途中では改行せず、改行は文節の間(<wbr>)だけで起こす(Safari でも同じ) */
+function Phrase(props: { children: JSX.Element }) {
+  return (
+    <>
+      <span class="morse-phrase">{props.children}</span>
+      <wbr />
+    </>
+  )
+}
+
 export default function App() {
   // 開発補助: URL に ?dev を付けると番号バッジを表示する（既定は非表示）
   const showDevNumbers = new URLSearchParams(window.location.search).has('dev')
@@ -276,9 +300,7 @@ export default function App() {
     document.documentElement.dataset.highContrast = String(settings().highContrast)
     // PR#16 Opus レビュー nit: ブラウザ/OSのUI色(タブバー等)もテーマに追従させる
     const meta = document.querySelector('meta[name="theme-color"]')
-    const token = getComputedStyle(document.documentElement)
-      .getPropertyValue('--message-bg')
-      .trim()
+    const token = getComputedStyle(document.documentElement).getPropertyValue('--message-bg').trim()
     if (meta) meta.setAttribute('content', token || THEME_COLOR[resolvedTheme()])
   })
   const scanConfig = createMemo<ScanConfig>(() => ({
@@ -1726,44 +1748,103 @@ export default function App() {
               : formatMorseCode(morseView()?.code ?? '') || '　'}
           </p>
           <p class="morse-text" aria-live="polite">
-            {morseText() || '　'}
+            <span>{morseText() || '　'}</span>
           </p>
           <ul class="morse-legend" aria-label="モールスの操作と自動で起きること">
             <li>
-              <b>短く押す</b>＝短点（・）、
-              <b>{(morseConfig().dashMs / 1000).toFixed(1)}秒以上押す</b>＝長点（－）。
+              <Phrase>
+                <b>短く押す</b>＝短点（・）、
+              </Phrase>
+              <Phrase>
+                <b>{(morseConfig().dashMs / 1000).toFixed(1)}秒以上押す</b>＝長点（－）。
+              </Phrase>
             </li>
             <Show when={settings().minHoldMs > 0}>
               <li>
-                <b>{(settings().minHoldMs / 1000).toFixed(1)}秒未満</b>の短押しは数えない。
+                <Phrase>
+                  <b>{(settings().minHoldMs / 1000).toFixed(1)}秒未満</b>の
+                </Phrase>
+                <Phrase>短押しは</Phrase>
+                <Phrase>数えない。</Phrase>
               </li>
             </Show>
             <li>
-              <b>緊急</b>＝<b>SOS</b>　・・・　－－－　・・・。<b>休まず続けて</b>
-              {'打つと、待たずにすぐ緊急になる。'}
-              <b>{(settings().morseLetterGapMs / 1000).toFixed(1)}秒</b>
-              {'休むと、最初から数え直す。'}
+              <Phrase>
+                <b>緊急</b>＝<b>SOS</b>
+                {'　'}
+              </Phrase>
+              <Phrase>・・・　－－－　・・・。</Phrase>
+              <Phrase>
+                <b>休まず続けて</b>
+              </Phrase>
+              <Phrase>打つと、</Phrase>
+              <Phrase>待たずに</Phrase>
+              <Phrase>すぐ緊急になる。</Phrase>
+              <Phrase>
+                <b>{(settings().morseLetterGapMs / 1000).toFixed(1)}秒</b>休むと、
+              </Phrase>
+              <Phrase>最初から</Phrase>
+              <Phrase>数え直す。</Phrase>
             </li>
             <li>
-              <b>・・・・・</b>（・を5つ）→ <b>待つと</b>タイルで選ぶ画面へ戻る。
+              <Phrase>
+                <b>・・・・・</b>（・を5つ）→
+              </Phrase>{' '}
+              <Phrase>
+                <b>待つと</b>
+              </Phrase>
+              <Phrase>タイルで</Phrase>
+              <Phrase>選ぶ画面へ</Phrase>
+              <Phrase>戻る。</Phrase>
             </li>
             <li>
-              <b>・・・・・・</b>（・を6つ）→ <b>待つと</b>1字消す。
+              <Phrase>
+                <b>・・・・・・</b>（・を6つ）→
+              </Phrase>{' '}
+              <Phrase>
+                <b>待つと</b>
+              </Phrase>
+              <Phrase>1字消す。</Phrase>
             </li>
             <li>
-              <b>・－・－・－</b> → <b>待つと</b>確定して伝える。
+              <Phrase>
+                <b>・－・－・－</b> →
+              </Phrase>{' '}
+              <Phrase>
+                <b>待つと</b>
+              </Phrase>
+              <Phrase>確定して</Phrase>
+              <Phrase>伝える。</Phrase>
             </li>
             <li>
-              <b>{(settings().morseLetterGapMs / 1000).toFixed(1)}秒</b>押さないと、1文字が決まる。
+              <Phrase>
+                <b>{(settings().morseLetterGapMs / 1000).toFixed(1)}秒</b>押さないと、
+              </Phrase>
+              <Phrase>1文字が</Phrase>
+              <Phrase>決まる。</Phrase>
             </li>
             <li>
-              <b>{(settings().morseWordGapMs / 1000).toFixed(1)}秒</b>押さないと、語の区切りが入る。
+              <Phrase>
+                <b>{(settings().morseWordGapMs / 1000).toFixed(1)}秒</b>押さないと、
+              </Phrase>
+              <Phrase>語の区切りが</Phrase>
+              <Phrase>入る。</Phrase>
             </li>
             <li>
-              <b>{MORSE_IDLE_EXIT_MS / 1000}秒</b>何も押さないと、タイルで選ぶ画面へ戻る。
+              <Phrase>
+                <b>{MORSE_IDLE_EXIT_MS / 1000}秒</b>何も押さないと、
+              </Phrase>
+              <Phrase>タイルで</Phrase>
+              <Phrase>選ぶ画面へ</Phrase>
+              <Phrase>戻る。</Phrase>
             </li>
             <li>
-              <b>{MORSE_MAX_HOLD_MS / 1000}秒を超えて</b>押しっぱなしの入力は、数えない。
+              <Phrase>
+                <b>{MORSE_MAX_HOLD_MS / 1000}秒を超えて</b>
+              </Phrase>
+              <Phrase>押しっぱなしの</Phrase>
+              <Phrase>入力は、</Phrase>
+              <Phrase>数えない。</Phrase>
             </li>
           </ul>
         </section>
@@ -1830,7 +1911,7 @@ export default function App() {
                   />
                 </svg>
                 <Show when={item.preview}>
-                  <span class="tile-preview">{item.preview}</span>
+                  <TilePreview text={item.preview ?? ''} />
                 </Show>
               </Show>
             </div>
@@ -2049,7 +2130,9 @@ export default function App() {
                     />
                     <span>枠が移るたびに読み上げる</span>
                   </label>
-                  <p class="caregiver-hint">黄色の枠が次のタイルへ移るたびに、そのタイルの名前を読み上げます。</p>
+                  <p class="caregiver-hint">
+                    黄色の枠が次のタイルへ移るたびに、そのタイルの名前を読み上げます。
+                  </p>
                   <Show when={behaviorNotes().speech}>
                     {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
                   </Show>
@@ -2110,7 +2193,9 @@ export default function App() {
                     >
                       <p class="caregiver-hint">
                         押したと数える長さが設定されているため、実際は{' '}
-                        {(effectiveDashMs(settings().morseDashMs, settings().minHoldMs) / 1000).toFixed(1)}{' '}
+                        {(
+                          effectiveDashMs(settings().morseDashMs, settings().minHoldMs) / 1000
+                        ).toFixed(1)}{' '}
                         秒です。
                       </p>
                     </Show>
@@ -2181,7 +2266,9 @@ export default function App() {
                   />
                   <span>本人に振動で知らせる</span>
                 </label>
-                <p class="caregiver-hint">押したとき・はい/いいえを伝えたとき・緊急のときに振動します。</p>
+                <p class="caregiver-hint">
+                  押したとき・はい/いいえを伝えたとき・緊急のときに振動します。
+                </p>
 
                 <Show when={settings().hapticsEnabled}>
                   <div class="caregiver-sub">
@@ -2213,7 +2300,9 @@ export default function App() {
                           updateSettings({ hapticSoundWhenVoiceOff: event.currentTarget.checked })
                         }
                       />
-                      <span>振動できない端末では、音声モードが「読まない」でも短い効果音で知らせる</span>
+                      <span>
+                        振動できない端末では、音声モードが「読まない」でも短い効果音で知らせる
+                      </span>
                     </label>
                   </div>
                 </Show>
@@ -2252,6 +2341,7 @@ export default function App() {
                   label="明るさ"
                   options={THEMES}
                   labels={THEME_LABELS}
+                  columns="content"
                   value={settings().theme}
                   onSelect={(theme) => updateSettings({ theme })}
                 />

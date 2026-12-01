@@ -66,11 +66,22 @@ export function scanJsx(file: string, source: string): JsxFinding[] {
     }
     return ''
   }
+  const isPhrase = (el: ts.JsxElement) => el.openingElement.tagName.getText(sf) === 'Phrase'
+  const plainText = (node: ts.JsxChild): string => {
+    if (ts.isJsxText(node)) return node.getText(sf).replace(/\s*\n\s*/g, '')
+    return ts.isJsxElement(node) ? node.children.map(plainText).join('') : ''
+  }
   const lastText = (el: ts.JsxElement): string | null => {
     const kids = el.children.filter((c) => !(ts.isJsxText(c) && c.getText(sf).trim() === ''))
     const last = kids[kids.length - 1]
     if (!last) return null
     if (ts.isJsxText(last)) return last.getText(sf).replace(/\s+/g, ' ').trim()
+    // モールス凡例は文節ごとに <Phrase> で包むので、末尾が <Phrase> なら中の末尾まで見て、全文節の文をつなぐ
+    if (ts.isJsxElement(last) && isPhrase(last)) {
+      const tail = lastText(last)
+      if (tail === null) return null
+      return kids.slice(0, -1).map(plainText).join('') + tail
+    }
     if (
       ts.isJsxExpression(last) &&
       last.expression &&
@@ -179,7 +190,9 @@ describe('Issue #46 JSX テキストの静的走査(本文は句点・ラベル�
     expect(findings.filter((f) => f.kind === 'body').length).toBeGreaterThanOrEqual(10)
     expect(findings.filter((f) => f.kind === 'label').length).toBeGreaterThanOrEqual(5)
     // モールス凡例・PhraseEditor の注意書きを含む
-    expect(findings.some((f) => f.tag === 'li' && f.text.includes('タイルで選ぶ画面へ戻る'))).toBe(true)
+    expect(findings.some((f) => f.tag === 'li' && f.text.includes('タイルで選ぶ画面へ戻る'))).toBe(
+      true,
+    )
     expect(findings.some((f) => f.tag === 'p' && f.text.includes('末尾に、とても'))).toBe(true)
   })
 

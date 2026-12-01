@@ -87,11 +87,11 @@ describe('Issue #71: 予告の2行化は、セルに余裕があるときだけ(
     expect(decl(joined, 'white-space')).toBe('normal')
   })
 
-  it('2行モードの予告は word-break: keep-all を持たない(項目の途中で折り返してよい。文字数を詰める方針、#82)', () => {
+  it('2行モードの予告は、改行を「・」の後だけにする(word-break: keep-all。長い名前だけ途中で折り返す。#174)', () => {
+    // #82 の「見える文字数を優先して項目の途中で折り返す」は、#174 の決定(語の途中で改行しない)で置き換えた
     const joined = bodiesOf(previewBlocks()[0].body, '.tile-preview').join('\n')
-    // 「・」でだけ折り返す方式は見える文字数が平均 -1.71 文字減るため採用しない(再導入を検知する)
-    expect(joined).not.toMatch(/word-break/)
-    expect(joined).not.toMatch(/overflow-wrap/)
+    expect(decl(joined, 'word-break')).toBe('keep-all')
+    expect(decl(joined, 'overflow-wrap')).toBe('anywhere')
   })
 
   it('予告の2行化と、ラベルの避け領域(margin-bottom)拡大が「同じ @container ブロック」にある', () => {
