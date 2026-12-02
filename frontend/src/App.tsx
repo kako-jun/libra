@@ -1329,7 +1329,7 @@ export default function App() {
 
       // パネル・ボタン・リンクはそれ自身の操作だけをする(パネルは onTilePointerDown が処理する)。
       // それ以外の場所の押下は、キーと同じ「オン」: 押し始めに黄色だったパネルを実行する(モールス画面では
-      // 符号になる)。主ボタン(タッチ・左クリック・ペン先)だけ。判定は capture で取った押し始めの要素を使う
+      // 符号になる)。マウス・ペンのボタンは区別しない(Issue #181)。判定は capture で取った押し始めの要素を使う
       // (パネルの押下で画面が切り替わると、ここへ来た時点で target は DOM から外れている)
       // 別の指などが触れたままの背景の押下は、記録だけして何もしない(1回の接触で操作を重ねない)
       if (!contacts.get(event.pointerId)?.selectsByBackground) return
@@ -1487,14 +1487,21 @@ export default function App() {
     // Issue #180・#181: マウスの「戻る」「進む」ボタン(3・4)でブラウザの履歴移動をさせない
     // (どのボタンでもオンになるので、押すたびにアプリを離れては使えない)。mouseup の既定動作を止める
     // 中央ボタン(1)の mousedown も止める(Windows のブラウザはオートスクロールを始めることがある)。
-    // 文字を入れる欄の上は、貼り付け等の既定動作を残すため対象外
-    const isTextEntry = (target: EventTarget | null) =>
-      target instanceof Element && target.closest('input, textarea') !== null
+    // 除外: 文字を入れる欄(貼り付け等を残す)。中央は、リンクの中クリックと、縦にスクロールする介助者用
+    // パネル(オートスクロールを残す)も除外する。入力テスト表示中は、パネル内でも中央を止めて記録する
+    const within = (target: EventTarget | null, selector: string) =>
+      target instanceof Element && target.closest(selector) !== null
+    const TEXT_ENTRY = 'input, textarea, select, [contenteditable]'
     const onMouseDownMiddle = (event: MouseEvent) => {
-      if (event.button === 1 && !isTextEntry(event.target)) event.preventDefault()
+      if (event.button !== 1) return
+      const inputTest = caregiverMenuOpen() && caregiverTab() === 'inputtest'
+      const exempt =
+        within(event.target, TEXT_ENTRY) ||
+        (!inputTest && within(event.target, 'a[href], .caregiver-panel'))
+      if (!exempt) event.preventDefault()
     }
     const onMouseUpHistoryButtons = (event: MouseEvent) => {
-      if (event.button >= 3 && !isTextEntry(event.target)) event.preventDefault()
+      if (event.button >= 3 && !within(event.target, TEXT_ENTRY)) event.preventDefault()
     }
 
     window.addEventListener('pointerdown', onPointerDownCapture, true)
@@ -2261,7 +2268,7 @@ export default function App() {
                     onSelect={(pressMode) => updateSettings({ pressMode })}
                   />
                   <p class="caregiver-hint">
-                    マウス・ペンは、どのボタンでも押したことになります。「どこを押しても黄色を選ぶ」にすると、パネルの上を押しても、押した場所のパネルは選ばず、そのとき黄色のパネルを選びます。無線マウスを握って使うときに、カーソルが乗っているだけのパネルを選ばなくなります。ボタン(介助者用・前へ・次へ・パンくず)は、どちらでも押した場所の操作をします。
+                    マウス・ペンは、どのボタンでも押したことになります。「どこを押しても黄色を選ぶ」では、パネルの上を押しても黄色を選びます。ボタン(介助者用・前へ・次へ・パンくず)は別で、押した場所の操作をします。
                   </p>
                 </div>
 

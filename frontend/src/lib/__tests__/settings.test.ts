@@ -97,9 +97,7 @@ describe('normalizeSettings', () => {
     it.each(['0', null, Number.NaN, Number.NEGATIVE_INFINITY])(
       '数値でない値・有限でない値(%s)は既定値にフォールバックする',
       (value) => {
-        expect(normalizeSettings({ debounceMs: value }).debounceMs).toBe(
-          DEFAULT_SETTINGS.debounceMs,
-        )
+        expect(normalizeSettings({ debounceMs: value }).debounceMs).toBe(DEFAULT_SETTINGS.debounceMs)
       },
     )
     it('既定値は 500 のまま', () => {
@@ -111,9 +109,7 @@ describe('normalizeSettings', () => {
     })
     it('取り込みの 0.1 秒未満は、今の値に関わらず 100 になる', () => {
       const text = JSON.stringify({ app: 'libra', version: 1, debounceMs: 0 })
-      expect(parseSettingsJson(text, { ...DEFAULT_SETTINGS, debounceMs: 1200 })?.debounceMs).toBe(
-        100,
-      )
+      expect(parseSettingsJson(text, { ...DEFAULT_SETTINGS, debounceMs: 1200 })?.debounceMs).toBe(100)
     })
     it('上限(3000)はそのまま通過する', () => {
       expect(normalizeSettings({ debounceMs: 3000 }).debounceMs).toBe(3000)
