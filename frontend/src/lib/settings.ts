@@ -13,6 +13,9 @@ export type FontSize = 'standard' | 'large' | 'xlarge'
 /** Issue #3: 表示(明暗)テーマ。auto は端末の prefers-color-scheme に追従する */
 export type Theme = 'light' | 'dark' | 'auto'
 
+/** Issue #181: 画面を押したときの扱い。tile=押した場所のパネルを選ぶ(既定)、anywhere=どこを押しても黄色を選ぶ */
+export type PressMode = 'tile' | 'anywhere'
+
 export interface Settings {
   /** スキャン間隔(ms)。既定 1500、範囲 500〜5000 */
   intervalMs: number
@@ -24,6 +27,8 @@ export interface Settings {
   minHoldMs: number
   /** Issue #6: 決定のタイミング。既定 press(押した瞬間) */
   activateOn: ActivateOn
+  /** Issue #181: 画面を押したとき。既定 tile(押した場所のパネルを選ぶ)。anywhere はパネル上も含め、どこを押しても黄色を選ぶ */
+  pressMode: PressMode
   /** Issue #13: 本人への触覚フィードバック(振動)。既定 ON */
   hapticsEnabled: boolean
   /** 振動の強さ(パターンの振動する長さ)。既定 standard */
@@ -65,6 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
   debounceMs: 500,
   minHoldMs: 0,
   activateOn: 'press',
+  pressMode: 'tile',
   hapticsEnabled: true,
   hapticsStrength: 'standard',
   hapticSoundWhenVoiceOff: false,
@@ -95,6 +101,7 @@ export const SETTINGS_SECTION_KEYS: Record<SettingsSection, readonly (keyof Sett
     'debounceMs',
     'minHoldMs',
     'activateOn',
+    'pressMode',
     'auditoryScan',
   ],
   input: ['morseEnabled', 'morseDashMs', 'morseLetterGapMs', 'morseWordGapMs'],
@@ -140,6 +147,7 @@ export const MORSE_WORD_GAP_MARGIN_MS = 500
 const VOICE_MODES: VoiceMode[] = ['off', 'tone', 'short', 'full']
 const FONT_SIZES: FontSize[] = ['standard', 'large', 'xlarge']
 const ACTIVATE_ONS: ActivateOn[] = ['press', 'release']
+const PRESS_MODES: PressMode[] = ['tile', 'anywhere']
 const THEMES: Theme[] = ['light', 'dark', 'auto']
 
 function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
@@ -184,6 +192,9 @@ export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTI
     activateOn: ACTIVATE_ONS.includes(raw.activateOn as ActivateOn)
       ? (raw.activateOn as ActivateOn)
       : base.activateOn,
+    pressMode: PRESS_MODES.includes(raw.pressMode as PressMode)
+      ? (raw.pressMode as PressMode)
+      : base.pressMode,
     hapticsEnabled:
       typeof raw.hapticsEnabled === 'boolean' ? raw.hapticsEnabled : base.hapticsEnabled,
     hapticsStrength: HAPTIC_STRENGTHS.includes(raw.hapticsStrength as HapticStrength)

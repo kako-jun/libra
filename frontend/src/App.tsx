@@ -146,6 +146,9 @@ const ownOperationElement = (target: EventTarget | null): Element | null =>
 const PRESS_ANYWHERE_HINT = 'ボタン以外を押すと、黄色を選びます'
 /** モールス画面には黄色のパネルが無く、同じ押し方は符号になる */
 const MORSE_PRESS_ANYWHERE_HINT = 'ボタン以外を押すと、符号を入力します'
+/** Issue #181: 「どこを押しても黄色を選ぶ」モードでは、パネル上を含めどこを押しても同じ */
+const PRESS_ANYWHERE_MODE_HINT = 'どこを押しても、黄色を選びます'
+const MORSE_PRESS_ANYWHERE_MODE_HINT = 'どこを押しても、符号を入力します'
 
 /** 介助者用メニュー内の操作が途絶えたときに自動で閉じるまでの時間(requirements.md §6) */
 const CAREGIVER_MENU_IDLE_TIMEOUT_MS = 60000
@@ -256,6 +259,13 @@ const ACTIVATE_ON_LABELS: Record<Settings['activateOn'], string> = {
 }
 
 const ACTIVATE_ONS: Settings['activateOn'][] = ['press', 'release']
+
+const PRESS_MODE_LABELS: Record<Settings['pressMode'], string> = {
+  tile: '押した場所のパネルを選ぶ',
+  anywhere: 'どこを押しても黄色を選ぶ',
+}
+
+const PRESS_MODES: Settings['pressMode'][] = ['tile', 'anywhere']
 
 const THEMES: Settings['theme'][] = ['light', 'dark', 'auto']
 
@@ -1215,7 +1225,11 @@ export default function App() {
       contacts.set(event.pointerId, {
         type: event.pointerType,
         downAt: now,
-        selectsByBackground: control === null && event.button === 0 && contacts.size === 0,
+        // Issue #181: マウス・ペンのボタンは区別しない(どのボタンでもオン)。「どこを押しても黄色を選ぶ」モードでは、
+        // パネル(押し始めの要素が .tile)も背景と同じ扱いにする。操作ボタン・パンくず等は従来どおりそれ自身の操作
+        selectsByBackground:
+          (control === null || (settings().pressMode === 'anywhere' && control.matches('.tile'))) &&
+          contacts.size === 0,
       })
       heldInputs.add(`pointer:${event.pointerId}`)
       resetIdleSteps()
@@ -1470,18 +1484,17 @@ export default function App() {
 
     // 右クリック等でコンテキストメニューを出さない(介助者ボタンの誤操作対策 S3含む)
     const onContextMenu = (event: Event) => event.preventDefault()
-    // Issue #180: 入力テスト表示中は、マウスの「戻る」「進む」ボタン(3・4)でブラウザの履歴移動をさせない
-    // (押下を確かめたいだけなのに、ボタンを押すとアプリを離れてしまうため)。mouseup の既定動作を止める
-    // 中央ボタン(1)の mousedown も止める(Windows のブラウザはオートスクロールを始めることがある)
+    // Issue #180・#181: マウスの「戻る」「進む」ボタン(3・4)でブラウザの履歴移動をさせない
+    // (どのボタンでもオンになるので、押すたびにアプリを離れては使えない)。mouseup の既定動作を止める
+    // 中央ボタン(1)の mousedown も止める(Windows のブラウザはオートスクロールを始めることがある)。
+    // 文字を入れる欄の上は、貼り付け等の既定動作を残すため対象外
+    const isTextEntry = (target: EventTarget | null) =>
+      target instanceof Element && target.closest('input, textarea') !== null
     const onMouseDownMiddle = (event: MouseEvent) => {
-      if (event.button === 1 && caregiverMenuOpen() && caregiverTab() === 'inputtest') {
-        event.preventDefault()
-      }
+      if (event.button === 1 && !isTextEntry(event.target)) event.preventDefault()
     }
     const onMouseUpHistoryButtons = (event: MouseEvent) => {
-      if (event.button >= 3 && caregiverMenuOpen() && caregiverTab() === 'inputtest') {
-        event.preventDefault()
-      }
+      if (event.button >= 3 && !isTextEntry(event.target)) event.preventDefault()
     }
 
     window.addEventListener('pointerdown', onPointerDownCapture, true)
@@ -1528,8 +1541,9 @@ export default function App() {
   // 実行は pointerdown で行い、続く click は無視して二重実行を防ぐ(判定は window の capture)。
   // 支援技術が合成する click(pointerdown を伴わない)だけは、フォールバックとして実行する。
   const onTilePointerDown = (event: PointerEvent, index: number) => {
-    // 主ボタン(タッチ・左クリック・ペン先)以外(右/中クリック・ペンのバレルボタン)では実行しない
-    if (event.button !== 0) return
+    // Issue #181: どのボタンでもオン(マウス・ペンのボタンは区別しない)。
+    // 「どこを押しても黄色を選ぶ」モードでは押したパネルを選ばない(window の pointerdown が黄色を選ぶ)
+    if (settings().pressMode === 'anywhere') return
     if (caregiverMenuOpen()) return
     // 背景の押下が続いている間に触れたパネルは実行しない(手のひらや 2 本の指が同時に触れたとき)
     for (const [id, contact] of contacts) {
@@ -1816,7 +1830,13 @@ export default function App() {
           <div class="screen-guide-text">
             <h2>{currentScreenGuidance()}</h2>
             <p class="screen-guide-hint">
-              {screen() === 'morse' ? MORSE_PRESS_ANYWHERE_HINT : PRESS_ANYWHERE_HINT}
+              {screen() === 'morse'
+                ? settings().pressMode === 'anywhere'
+                  ? MORSE_PRESS_ANYWHERE_MODE_HINT
+                  : MORSE_PRESS_ANYWHERE_HINT
+                : settings().pressMode === 'anywhere'
+                  ? PRESS_ANYWHERE_MODE_HINT
+                  : PRESS_ANYWHERE_HINT}
             </p>
           </div>
         </div>
@@ -2233,6 +2253,19 @@ export default function App() {
                 </div>
 
                 <div class="caregiver-item">
+                  <ChoiceField
+                    label="画面を押したとき"
+                    options={PRESS_MODES}
+                    labels={PRESS_MODE_LABELS}
+                    value={settings().pressMode}
+                    onSelect={(pressMode) => updateSettings({ pressMode })}
+                  />
+                  <p class="caregiver-hint">
+                    マウス・ペンは、どのボタンでも押したことになります。「どこを押しても黄色を選ぶ」にすると、パネルの上を押しても、押した場所のパネルは選ばず、そのとき黄色のパネルを選びます。無線マウスを握って使うときに、カーソルが乗っているだけのパネルを選ばなくなります。ボタン(介助者用・前へ・次へ・パンくず)は、どちらでも押した場所の操作をします。
+                  </p>
+                </div>
+
+                <div class="caregiver-item">
                   <label class="caregiver-field caregiver-checkbox">
                     <input
                       type="checkbox"
@@ -2253,7 +2286,7 @@ export default function App() {
 
                 <TabReset
                   tabLabel="選び方"
-                  targets="枠が移る間隔・最初のタイルの長さ・連打を数えない時間・押したと数える長さ・決まるタイミング・枠が移るたびに読み上げる"
+                  targets="枠が移る間隔・最初のタイルの長さ・連打を数えない時間・押したと数える長さ・決まるタイミング・画面を押したとき・枠が移るたびに読み上げる"
                   onReset={() => resetSection('scan')}
                 />
               </div>
