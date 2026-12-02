@@ -1,0 +1,121 @@
+// 入力テスト(Issue #7)の記録と整形。時刻は引数なので、偽の時計は要らない。
+import { describe, expect, it } from 'vitest'
+import {
+  INITIAL_INPUT_TEST,
+  formatHold,
+  formatKeyName,
+  recordKeyDown,
+  recordKeyUp,
+} from '../inputTest'
+
+const down = (key: string, code = key, repeat = false) => ({ key, code, repeat })
+const up = (key: string, code = key) => ({ key, code })
+
+describe('Issue #7: recordKeyDown', () => {
+  it('初回の keydown は count 1・holdMs null・downAt に時刻が入る', () => {
+    const s = recordKeyDown(INITIAL_INPUT_TEST, down('a', 'KeyA'), 1000)
+    expect(s.last).toEqual({ key: 'a', code: 'KeyA', repeat: false, holdMs: null, count: 1 })
+    expect(s.downAt).toBe(1000)
+  })
+
+  it('押しっぱなしの繰り返し(repeat)は count も downAt も変えず、repeat だけ true になる', () => {
+    const first = recordKeyDown(INITIAL_INPUT_TEST, down('a', 'KeyA'), 1000)
+    const rep = recordKeyDown(first, down('a', 'KeyA', true), 1500)
+    expect(rep.last?.count).toBe(1)
+    expect(rep.downAt).toBe(1000)
+    expect(rep.last?.repeat).toBe(true)
+    const rep2 = recordKeyDown(rep, down('a', 'KeyA', true), 2000)
+    expect(rep2.last?.count).toBe(1)
+    expect(rep2.downAt).toBe(1000)
+  })
+
+  it('離さずに別のキーを押しても、repeat でなければ新しい押下として数える', () => {
+    const first = recordKeyDown(INITIAL_INPUT_TEST, down('a', 'KeyA'), 1000)
+    const second = recordKeyDown(first, down('b', 'KeyB'), 1200)
+    expect(second.last?.key).toBe('b')
+    expect(second.last?.count).toBe(2)
+    expect(second.downAt).toBe(1200)
+  })
+
+  it('keydown を受けていない状態の repeat は、新しい押下として数える(downAt が無いので)', () => {
+    const s = recordKeyDown(INITIAL_INPUT_TEST, down('a', 'KeyA', true), 300)
+    expect(s.last?.count).toBe(1)
+    expect(s.downAt).toBe(300)
+  })
+
+  it('入力の状態を書き換えない(新しい値を返す)', () => {
+    const before = recordKeyDown(INITIAL_INPUT_TEST, down('a', 'KeyA'), 1000)
+    const snapshot = JSON.stringify(before)
+    recordKeyDown(before, down('b', 'KeyB'), 2000)
+    expect(JSON.stringify(before)).toBe(snapshot)
+    expect(INITIAL_INPUT_TEST).toEqual({ last: null, downAt: null })
+  })
+})
+
+describe('Issue #7: recordKeyUp', () => {
+  it('keyup で holdMs = 現在時刻 - downAt(四捨五入)になり、downAt は null に戻る', () => {
+    const pressed = recordKeyDown(INITIAL_INPUT_TEST, down('a', 'KeyA'), 1000.2)
+    const released = recordKeyUp(pressed, up('a', 'KeyA'), 1350.9)
+    expect(released.last?.holdMs).toBe(351) // 350.7 → 351
+    expect(released.downAt).toBeNull()
+    expect(released.last?.count).toBe(1)
+  })
+
+  it('繰り返しのあとの keyup は、最初の押下からの時間になる', () => {
+    let s = recordKeyDown(INITIAL_INPUT_TEST, down('a', 'KeyA'), 1000)
+    s = recordKeyDown(s, down('a', 'KeyA', true), 1500)
+    s = recordKeyUp(s, up('a', 'KeyA'), 2500)
+    expect(s.last?.holdMs).toBe(1500)
+    expect(s.last?.repeat).toBe(true)
+  })
+
+  it('keydown を受けずに keyup だけ届いた場合も記録する(holdMs は null、count は 0)', () => {
+    const s = recordKeyUp(INITIAL_INPUT_TEST, up('x', 'KeyX'), 500)
+    expect(s.last).toEqual({ key: 'x', code: 'KeyX', repeat: false, holdMs: null, count: 0 })
+    expect(s.downAt).toBeNull()
+  })
+
+  it('押下済みの記録がある状態で downAt が無い keyup(離しが 2 回)は holdMs null になる', () => {
+    let s = recordKeyDown(INITIAL_INPUT_TEST, down('a', 'KeyA'), 1000)
+    s = recordKeyUp(s, up('a', 'KeyA'), 1100)
+    s = recordKeyUp(s, up('a', 'KeyA'), 1200)
+    expect(s.last?.holdMs).toBeNull()
+    expect(s.last?.count).toBe(1)
+  })
+
+  it('時計が戻っても holdMs は負にならない', () => {
+    let s = recordKeyDown(INITIAL_INPUT_TEST, down('a', 'KeyA'), 1000)
+    s = recordKeyUp(s, up('a', 'KeyA'), 900)
+    expect(s.last?.holdMs).toBe(0)
+  })
+
+  it('2 回押すと count は 2 になり、2 回目の押下中は holdMs が null に戻る', () => {
+    let s = recordKeyDown(INITIAL_INPUT_TEST, down('a', 'KeyA'), 1000)
+    s = recordKeyUp(s, up('a', 'KeyA'), 1100)
+    expect(s.last?.holdMs).toBe(100)
+    s = recordKeyDown(s, down('a', 'KeyA'), 2000)
+    expect(s.last?.count).toBe(2)
+    expect(s.last?.holdMs).toBeNull()
+    expect(s.downAt).toBe(2000)
+    s = recordKeyUp(s, up('a', 'KeyA'), 2250)
+    expect(s.last?.count).toBe(2)
+    expect(s.last?.holdMs).toBe(250)
+  })
+})
+
+describe('Issue #7: formatKeyName / formatHold', () => {
+  it('空文字は「(なし)」、空白は「Space」、それ以外はそのまま', () => {
+    expect(formatKeyName('')).toBe('(なし)')
+    expect(formatKeyName(' ')).toBe('Space')
+    expect(formatKeyName('a')).toBe('a')
+    expect(formatKeyName('Enter')).toBe('Enter')
+    expect(formatKeyName('AudioVolumeUp')).toBe('AudioVolumeUp')
+  })
+
+  it('formatHold は 値あり・押下中・不明の 3 通り', () => {
+    expect(formatHold(351, false)).toBe('351 ms')
+    expect(formatHold(0, true)).toBe('0 ms') // 値があれば押下中の印より優先
+    expect(formatHold(null, true)).toBe('押している間')
+    expect(formatHold(null, false)).toBe('不明')
+  })
+})
