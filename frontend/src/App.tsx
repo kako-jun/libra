@@ -1487,7 +1487,7 @@ export default function App() {
     // Issue #180・#181: マウスの「戻る」「進む」ボタン(3・4)でブラウザの履歴移動をさせない
     // (どのボタンでもオンになるので、押すたびにアプリを離れては使えない)。mouseup の既定動作を止める
     // 中央ボタン(1)の mousedown も止める(Windows のブラウザはオートスクロールを始めることがある)。
-    // 除外: 文字を入れる欄(貼り付け等を残す)。中央は、リンクの中クリックと、縦にスクロールする介助者用
+    // 戻る・進むは除外なし(離脱の害が大きい)。中央の除外: 文字を入れる欄(貼り付け等を残す)、リンクの中クリックと、縦にスクロールする介助者用
     // パネル(オートスクロールを残す)も除外する。入力テスト表示中は、パネル内でも中央を止めて記録する
     const within = (target: EventTarget | null, selector: string) =>
       target instanceof Element && target.closest(selector) !== null
@@ -1501,7 +1501,7 @@ export default function App() {
       if (!exempt) event.preventDefault()
     }
     const onMouseUpHistoryButtons = (event: MouseEvent) => {
-      if (event.button >= 3 && !within(event.target, TEXT_ENTRY)) event.preventDefault()
+      if (event.button >= 3) event.preventDefault()
     }
 
     window.addEventListener('pointerdown', onPointerDownCapture, true)
