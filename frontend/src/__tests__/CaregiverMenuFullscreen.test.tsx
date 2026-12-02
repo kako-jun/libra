@@ -173,6 +173,7 @@ describe('Issue #68: 全タブ切替で外枠の構造が変わらない(構造�
     '表示',
     'フレーズ',
     'モールス',
+    '入力テスト',
     'データ',
     'このアプリ',
   ]
@@ -189,7 +190,7 @@ describe('Issue #68: 全タブ切替で外枠の構造が変わらない(構造�
       b.textContent?.includes(text),
     )
 
-  it('8タブを順に切り替えても overlay/panel/header/tabs/tablist は同一ノードのまま', () => {
+  it('9タブを順に切り替えても overlay/panel/header/tabs/tablist は同一ノードのまま', () => {
     const { container } = render(() => <App />)
     fireEvent.click(container.querySelector('.caregiver-button') as HTMLElement)
     const before = pick(container)

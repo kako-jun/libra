@@ -76,6 +76,14 @@ import {
   type MorseSymbol,
 } from './lib/morse'
 import { buildBehaviorNoteMap, buildScreenNotes } from './lib/guidance'
+import {
+  INITIAL_INPUT_TEST,
+  isInputTestIgnoredKey,
+  recordKeyDown,
+  recordKeyUp,
+  releaseInputTest,
+} from './lib/inputTest'
+import CaregiverInputTestPanel from './CaregiverInputTestPanel'
 import { clearEmergencyState, loadEmergencyState, saveEmergencyState } from './lib/emergencyState'
 
 /** 案内を短縮形にする画面(globals.css の低い/狭い画面のブレークポイントと同じ) */
@@ -106,6 +114,7 @@ const CAREGIVER_TABS = [
   { id: 'display', label: '表示' },
   { id: 'phrases', label: 'フレーズ' },
   { id: 'input', label: 'モールス' },
+  { id: 'inputtest', label: '入力テスト' },
   { id: 'backup', label: 'データ' },
   { id: 'about', label: 'このアプリ' },
 ] as const
@@ -466,6 +475,10 @@ export default function App() {
 
   const [caregiverMenuOpen, setCaregiverMenuOpen] = createSignal(false)
   const [caregiverTab, setCaregiverTab] = createSignal<CaregiverTabId>('status')
+  // Issue #7: 入力テスト(診断)。受けたキーを記録するだけで、スキャン・選択は実行しない
+  const [inputTest, setInputTest] = createSignal(INITIAL_INPUT_TEST)
+  // 他のタブから矢印キーで入力テストへ移ったとき、その押下(の keyup)は記録しない。移動のためのキーなので
+  let tabNavKeyCode: string | null = null
   const [letterText, setLetterText] = createSignal('')
   // 痛みの強さの画面で使う、直前に選んだ痛い場所(Issue #12)
   const [painChoice, setPainChoice] = createSignal<PainChoice | undefined>(undefined)
@@ -822,6 +835,7 @@ export default function App() {
   }
 
   const closeCaregiverMenu = () => {
+    tabNavKeyCode = null
     setCaregiverMenuOpen(false)
     clearCaregiverIdleTimer()
     goTo('home')
@@ -1330,6 +1344,27 @@ export default function App() {
         const onTab = (event.target as HTMLElement | null)?.closest?.('.caregiver-tab')
         // 無操作 60 秒タイマーは延ばさない(タブにフォーカスが残ったまま本人が矢印/Home/End の
         // スイッチを押し続けても、メニューが永久に開いたまま取り残されないようにする)
+        // Issue #7: 入力テスト表示中は、キーを記録するだけ。閉じない・スキャンも選択もしない。
+        // ←/→/Home/End もタブ移動に使わず他のキーと同様に記録する(ページめくり型リモコンは矢印を送る機種が多い)。
+        // タブの切り替えはタップ/クリックで行う
+        if (caregiverTab() === 'inputtest') {
+          // タブ移動(onCaregiverTabKeyDown)で今この押下により入力テストへ着いたときは、その押下は記録しない
+          if (event.defaultPrevented && onTab && isCaregiverTabNavKey(event)) return
+          // 同じキーを押し続けた OS リピートも記録しない(最初の押下を skip したのに、リピートだけ
+          // 記録すると keyup が skip されて「押している間」で固定される)
+          // リピートだけを無視する(新規押下は、stale な tabNavKeyCode が残っていても記録する)
+          if (event.repeat && tabNavKeyCode !== null && event.code === tabNavKeyCode) {
+            event.preventDefault()
+            return
+          }
+          tabNavKeyCode = null
+          // Tab はフォーカス移動に残す(記録も preventDefault もしない)
+          if (!isInputTestIgnoredKey(event.key)) {
+            event.preventDefault()
+            setInputTest((s) => recordKeyDown(s, event, performance.now()))
+          }
+          return
+        }
         if (onTab && isCaregiverTabNavKey(event)) return
         // M3(b): 介助者はタッチで操作する想定。メニュー表示中の keydown は閉じて
         // ホーム先頭から再開する(その押下では項目を実行しない)
@@ -1367,6 +1402,18 @@ export default function App() {
     }
 
     const onKeyUp = (event: KeyboardEvent) => {
+      const navCode = tabNavKeyCode
+      if (navCode === null || navCode === event.code) tabNavKeyCode = null
+      if (
+        caregiverMenuOpen() &&
+        caregiverTab() === 'inputtest' &&
+        !(navCode !== null && navCode === event.code) &&
+        !isInputTestIgnoredKey(event.key)
+      ) {
+        // 「表示を消す」にフォーカスがあるとき、Space の keyup でクリックになる(Firefox)のを止める
+        event.preventDefault()
+        setInputTest((s) => recordKeyUp(s, event, performance.now()))
+      }
       heldInputs.delete(`key:${event.code || event.key}`)
       resetIdleSteps() // 離した時点から数え直す
       input.up(`key:${event.code || event.key}`)
@@ -1377,6 +1424,8 @@ export default function App() {
       contacts.clear()
       resetIdleSteps()
       input.cancelAll()
+      setInputTest(releaseInputTest) // 入力テストの押下中も解放する(keyup の取りこぼし)
+      tabNavKeyCode = null // タブ移動の押下も keyup を取りこぼすので忘れる
     }
     const onBlur = () => releaseAll()
     const onVisibilityHidden = () => {
@@ -1459,6 +1508,7 @@ export default function App() {
   // ARIA tablist: フォーカスを動かすと同時に選択する(自動アクティベーション)
   const onCaregiverTabKeyDown = (event: KeyboardEvent) => {
     if (!isCaregiverTabNavKey(event)) return
+    if (caregiverTab() === 'inputtest') return // 入力テストでは矢印も記録する(window の keydown 側)
     const last = CAREGIVER_TABS.length - 1
     const current = CAREGIVER_TABS.findIndex((tab) => tab.id === caregiverTab())
     let next = current
@@ -1467,6 +1517,7 @@ export default function App() {
     else if (event.key === 'Home') next = 0
     else if (event.key === 'End') next = last
     event.preventDefault()
+    tabNavKeyCode = event.code
     selectCaregiverTab(CAREGIVER_TABS[next].id)
     // フォーカスによるブラウザ任せのスクロールはさせず、見える位置への移動は revealSelectedTab だけが行う
     document
@@ -1508,6 +1559,8 @@ export default function App() {
   }
   /** タブを選ぶ。選択済みのタブ(矢印で一部だけ見えている状態)を押したときも全部見せる */
   const selectCaregiverTab = (id: CaregiverTabId) => {
+    // 入力テストを離れたら初期状態に戻す。古い結果を残さない
+    if (caregiverTab() === 'inputtest' && id !== 'inputtest') setInputTest(INITIAL_INPUT_TEST)
     setCaregiverTab(id)
     revealSelectedTab()
   }
@@ -1550,9 +1603,11 @@ export default function App() {
 
   const openCaregiverMenu = () => {
     if (caregiverMenuOpen()) return
+    tabNavKeyCode = null
     resetIdleSteps()
     input.cancelAll()
     setCaregiverTab('status')
+    setInputTest(INITIAL_INPUT_TEST)
     // 開く前に数え直す(右下の円が、前に開いたときの時刻で描かれないように。Issue #139)
     resetCaregiverIdleTimer()
     setCaregiverMenuOpen(true)
@@ -2243,6 +2298,13 @@ export default function App() {
                   onReset={() => resetSection('input')}
                 />
               </div>
+            </Show>
+
+            <Show when={caregiverTab() === 'inputtest'}>
+              <CaregiverInputTestPanel
+                state={inputTest()}
+                onClear={() => setInputTest(INITIAL_INPUT_TEST)}
+              />
             </Show>
 
             <Show when={caregiverTab() === 'feedback'}>

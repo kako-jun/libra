@@ -182,10 +182,11 @@ describe('Issue #140 / #157: タブの並びと矢印キーの移動順', () => 
     '表示',
     'フレーズ',
     'モールス',
+    '入力テスト',
     'データ',
     'このアプリ',
   ]
-  it('左から重要順に並び、→ はその順に一巡する', () => {
+  it('左から重要順に並び、→ は入力テストまでその順に進む(入力テストでは矢印を記録するので、そこでは動かない)', () => {
     const view = render(() => <App />)
     const c = view.container
     openCaregiverMenu(c)
@@ -193,12 +194,13 @@ describe('Issue #140 / #157: タブの並びと矢印キーの移動順', () => 
     expect(tabs().map((t) => t.textContent)).toEqual(ORDER)
     tabs()[0].focus()
     const visited: string[] = []
-    for (let i = 0; i < ORDER.length; i += 1) {
+    const stop = ORDER.indexOf('入力テスト')
+    for (let i = 0; i <= stop; i += 1) {
       visited.push(document.activeElement?.textContent ?? '')
       fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowRight' })
     }
-    expect(visited).toEqual(ORDER)
-    expect(document.activeElement?.textContent).toBe(ORDER[0])
+    expect(visited).toEqual(ORDER.slice(0, stop + 1))
+    expect(document.activeElement?.textContent).toBe('入力テスト')
     expect(c.textContent).not.toContain('端末の状態')
   })
 })

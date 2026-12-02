@@ -2236,6 +2236,7 @@ describe('App', () => {
       '表示',
       'フレーズ',
       'モールス',
+      '入力テスト',
       'データ',
       'このアプリ',
     ]
@@ -2273,14 +2274,14 @@ describe('App', () => {
       fireEvent.keyDown(window, { key: ' ' }) // 先頭の「緊急」を選ぶ
     }
 
-    it('tablist は 1 つで、tab が 8 つ決まった順序で並ぶ', () => {
+    it('tablist は 1 つで、tab が 9 つ決まった順序で並ぶ', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
       expect(container.querySelectorAll('[role="tablist"]').length).toBe(1)
       expect(tabs(container).map((t) => t.textContent)).toEqual(TAB_LABELS)
     })
 
-    it('開いた直後は「使用準備」だけが選択され tabindex=0、他 7 つは未選択で tabindex=-1', () => {
+    it('開いた直後は「使用準備」だけが選択され tabindex=0、他 8 つは未選択で tabindex=-1', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
       tabs(container).forEach((t) => {
@@ -2478,7 +2479,7 @@ describe('App', () => {
       expect(selectedLabel(container)).toBe('表示')
     })
 
-    it('緊急中は全 8 タブで「緊急を解除」と「閉じる」が常設される', () => {
+    it('緊急中は全 9 タブで「緊急を解除」と「閉じる」が常設される', () => {
       const { container } = render(() => <App />)
       activateEmergency()
       openCaregiverMenu(container)
@@ -2595,7 +2596,7 @@ describe('App', () => {
       expect((container.querySelector('textarea') as HTMLTextAreaElement).value).toBe('')
     })
 
-    it('全 8 タブのクリック巡回と矢印巡回で console.error / console.warn が出ない', () => {
+    it('全 9 タブのクリック巡回と矢印巡回で console.error / console.warn が出ない', () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {})
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const { container } = render(() => <App />)
@@ -2619,10 +2620,10 @@ describe('App', () => {
         configurable: true,
         get: () => left,
         set: (value: number) => {
-          left = Math.max(0, Math.min(600, value))
+          left = Math.max(0, Math.min(700, value))
         },
       })
-      Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 800 })
+      Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 900 })
       Object.defineProperty(list, 'clientWidth', { configurable: true, value: 200 })
       list.getBoundingClientRect = () => ({ left: 0, right: 200 }) as DOMRect
       list.scrollTo = ((options: ScrollToOptions) => {
@@ -2645,7 +2646,7 @@ describe('App', () => {
       const list = stubTabRects(container)
       fireEvent.keyDown(tab, { key: 'End' })
       expect(visible(list, tabByLabel(container, 'このアプリ'))).toBe(true)
-      expect(list.scrollLeft).toBe(600)
+      expect(list.scrollLeft).toBe(700)
       fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowLeft' })
       expect(visible(list, tabByLabel(container, 'データ'))).toBe(true)
       fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Home' })
