@@ -1,5 +1,14 @@
 import { Show } from 'solid-js'
-import { formatHold, formatKeyName, type InputTestState } from './lib/inputTest'
+import {
+  formatHold,
+  formatKeyName,
+  formatPointerButton,
+  formatPointerHold,
+  formatPointerType,
+  isPointerPressing,
+  type InputTestState,
+  type PointerTestState,
+} from './lib/inputTest'
 
 /**
  * 介助者用メニュー「入力テスト」タブの中身(Issue #7)。Bluetooth リモコン等のキーが届くかの診断。
@@ -7,6 +16,7 @@ import { formatHold, formatKeyName, type InputTestState } from './lib/inputTest'
  */
 export default function CaregiverInputTestPanel(props: {
   state: InputTestState
+  pointerState: PointerTestState
   onClear: () => void
 }) {
   return (
@@ -18,7 +28,7 @@ export default function CaregiverInputTestPanel(props: {
       tabindex="0"
     >
       <p class="caregiver-lead">
-        リモコンやキーボードのボタンを押してください。受けたキーを表示します。この画面では、押しても選択や読み上げは実行されません。矢印キーや
+        リモコンやキーボードのボタンを押してください。受けたキーを表示します。マウス・ペン・タッチの押下も、下に表示します。この画面では、押しても選択や読み上げは実行されません。矢印キーや
         Home / End もタブ移動には使わず、記録します（タブはタップで切り替えます）。
       </p>
       <div class="caregiver-item" role="status" aria-live="off" id="input-test-result">
@@ -40,6 +50,36 @@ export default function CaregiverInputTestPanel(props: {
               <Show when={last().count > 0}>
                 <dt>受けた回数</dt>
                 <dd id="input-test-count">{last().count} 回</dd>
+              </Show>
+            </dl>
+          )}
+        </Show>
+      </div>
+      <div class="caregiver-item" role="status" aria-live="off" id="input-test-pointer-result">
+        <Show
+          when={props.pointerState.last}
+          fallback={
+            <p id="input-test-pointer-empty">
+              ポインター（マウス・ペン・タッチ）は、まだ何も受けていません。
+            </p>
+          }
+        >
+          {(last) => (
+            <dl class="input-test-list">
+              <dt>ボタン</dt>
+              <dd id="input-test-pointer-button">
+                {formatPointerButton(last().button, last().pointerType)}
+              </dd>
+              <dt>ポインター種別</dt>
+              <dd id="input-test-pointer-type">{formatPointerType(last().pointerType)}</dd>
+              <dt>押してから離すまで</dt>
+              <dd id="input-test-pointer-hold">
+                {formatPointerHold(last(), isPointerPressing(props.pointerState))}
+              </dd>
+              {/* 離しだけを受けたとき(回数 0)は、数えていないので行ごと出さない */}
+              <Show when={last().count > 0}>
+                <dt>受けた回数</dt>
+                <dd id="input-test-pointer-count">{last().count} 回</dd>
               </Show>
             </dl>
           )}

@@ -84,3 +84,137 @@ export function formatHold(holdMs: number | null, pressing: boolean): string {
   if (holdMs !== null) return `${holdMs} ms`
   return pressing ? '押している間' : '不明'
 }
+
+// ---- ポインター(マウス・ペン・タッチ)の押下。Issue #180 ----
+// 無線マウスなどを入力に使うとき、どのボタンが届くかを確かめるための記録。キーと同じ形(最後の1件・押下時間・回数)。
+// 押下は pointerId とボタンの組で数える(マウスの複数ボタンや、複数の指が同時に触れた場合も取り違えない)。
+
+export interface PointerTestRecord {
+  /** PointerEvent.pointerId */
+  pointerId: number
+  /** PointerEvent.button(0 左・1 中央・2 右・3 戻る・4 進む・5 ペンの消しゴム) */
+  button: number
+  /** PointerEvent.pointerType(mouse / touch / pen。空のこともある) */
+  pointerType: string
+  /** pointerdown から pointerup までの時間(ms)。押している間・不明・取り消しのときは null */
+  holdMs: number | null
+  /** pointerdown を受けた回数 */
+  count: number
+  /** pointercancel で終わったか(離したのではなく、OS やブラウザが押下を取り消した) */
+  canceled: boolean
+}
+
+export interface PointerTestState {
+  /** 最後に受けた押下・解放。まだ何も受けていなければ null */
+  last: PointerTestRecord | null
+  /** 押下中のもの。キーは `${pointerId}:${button}`、値は pointerdown の時刻 */
+  downs: Record<string, number>
+}
+
+export const INITIAL_POINTER_TEST: PointerTestState = { last: null, downs: {} }
+
+const downKey = (pointerId: number, button: number) => `${pointerId}:${button}`
+
+export function recordPointerDown(
+  state: PointerTestState,
+  event: { pointerId: number; button: number; pointerType: string },
+  now: number,
+): PointerTestState {
+  return {
+    last: {
+      pointerId: event.pointerId,
+      button: event.button,
+      pointerType: event.pointerType,
+      holdMs: null,
+      count: (state.last?.count ?? 0) + 1,
+      canceled: false,
+    },
+    downs: { ...state.downs, [downKey(event.pointerId, event.button)]: now },
+  }
+}
+
+export function recordPointerUp(
+  state: PointerTestState,
+  event: { pointerId: number; button: number; pointerType: string },
+  now: number,
+): PointerTestState {
+  // 同じ pointerId・ボタンの押下を探す。マウスの同時押しは、ブラウザによって最後の解放だけが
+  // 最初のボタンの番号で届くことがあるので、見つからなければ同じ pointerId の押下で補う
+  let key: string | undefined = downKey(event.pointerId, event.button)
+  if (!(key in state.downs)) {
+    key = Object.keys(state.downs).find((k) => k.startsWith(`${event.pointerId}:`))
+  }
+  const downAt = key === undefined ? undefined : state.downs[key]
+  const downs = { ...state.downs }
+  if (key !== undefined) delete downs[key]
+  return {
+    last: {
+      pointerId: event.pointerId,
+      button: event.button,
+      pointerType: event.pointerType,
+      holdMs: downAt === undefined ? null : Math.max(0, Math.round(now - downAt)),
+      count: state.last?.count ?? 0,
+      canceled: false,
+    },
+    downs,
+  }
+}
+
+/** 取り消された押下(pointercancel)。離した時間は出さず、「取り消し」と示す */
+export function recordPointerCancel(
+  state: PointerTestState,
+  event: { pointerId: number; button: number; pointerType: string },
+): PointerTestState {
+  const prefix = `${event.pointerId}:`
+  const downs = Object.fromEntries(
+    Object.entries(state.downs).filter(([k]) => !k.startsWith(prefix)),
+  )
+  // pointercancel の button は -1 になりうるので、同じポインターの直前の記録があればそのボタンを使う
+  const button = state.last?.pointerId === event.pointerId ? state.last.button : event.button
+  return {
+    last: {
+      pointerId: event.pointerId,
+      button,
+      pointerType: event.pointerType,
+      holdMs: null,
+      count: state.last?.count ?? 0,
+      canceled: true,
+    },
+    downs,
+  }
+}
+
+/** 押下中の状態だけを解放する(pointerup を取りこぼしても「押している間」が出続けないように) */
+export function releasePointerTest(state: PointerTestState): PointerTestState {
+  return Object.keys(state.downs).length === 0 ? state : { ...state, downs: {} }
+}
+
+export const isPointerPressing = (state: PointerTestState) => Object.keys(state.downs).length > 0
+
+/** ボタンの表示。マウスの左・右・中央・戻る・進む。タッチとペン先は button 0 なので種別で示す */
+export function formatPointerButton(button: number, pointerType: string): string {
+  if (button === 0) {
+    if (pointerType === 'touch') return 'タッチ'
+    if (pointerType === 'pen') return 'ペン先'
+    return '左'
+  }
+  if (button === 1) return '中央'
+  if (button === 2) return pointerType === 'pen' ? '右（ペンのボタン）' : '右'
+  if (button === 3) return '戻る'
+  if (button === 4) return '進む'
+  if (button === 5 && pointerType === 'pen') return 'ペンの消しゴム'
+  if (button === -1) return 'ボタンなし'
+  return `その他（button ${button}）`
+}
+
+export function formatPointerType(pointerType: string): string {
+  if (pointerType === 'mouse') return 'マウス（mouse）'
+  if (pointerType === 'touch') return 'タッチ（touch）'
+  if (pointerType === 'pen') return 'ペン（pen）'
+  return pointerType === '' ? '(なし)' : pointerType
+}
+
+export function formatPointerHold(record: PointerTestRecord, pressing: boolean): string {
+  if (record.canceled) return '取り消し'
+  return formatHold(record.holdMs, pressing)
+}
