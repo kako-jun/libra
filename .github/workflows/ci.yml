@@ -6,6 +6,11 @@ name: CI
 #     main への push / 毎晩の schedule / 手動(workflow_dispatch) / PR の full-e2e ラベル /
 #     PR が画面・レイアウト・e2e・Service Worker・ビルド設定に触れる(判定は changes ジョブ。広めに取る)
 # - docs・台帳だけの PR は e2e も tsc も回さない
+# 同じ PR の古い実行は、新しい push で取り消す。main の push・夜間・手動は取り消さない(全部走らせる)
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 on:
   push:
     branches: [main]
@@ -45,13 +50,14 @@ jobs:
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
-              docs/*|*.md|LICENSE) ;;
-              *) code=true ;;
+              docs/*|*.md|LICENSE) continue ;; # docs・台帳だけ。frontend/src/*.md のような md は e2e 対象にもしない
             esac
-            # 全 e2e を回す対象(広め): 画面・CSS・e2e・Service Worker・ビルド設定・CI 自身。単体テストだけの変更は含めない
+            code=true
+            # 全 e2e を回す対象(広め): 画面・CSS・e2e・Service Worker・ビルド設定(tsconfig・vitest 設定など frontend 直下の設定ファイル含む)・CI 自身。
+            # 単体テストだけの変更は含めない
             case "$f" in
               frontend/src/__tests__/*|frontend/scripts/__tests__/*) ;;
-              frontend/src/*|frontend/e2e/*|frontend/public/*|frontend/scripts/*|frontend/index.html|frontend/vite.config.*|frontend/package.json|frontend/package-lock.json|.github/workflows/*) full=true ;;
+              frontend/src/*|frontend/e2e/*|frontend/public/*|frontend/scripts/*|frontend/index.html|frontend/*.json|frontend/*.ts|frontend/*.mts|frontend/*.js|frontend/*.mjs|frontend/*.cjs|.github/workflows/*) full=true ;;
             esac
           done <<< "$files"
           case ",$LABELS," in *,full-e2e,*) full=true; code=true ;; esac
@@ -186,7 +192,7 @@ jobs:
 
   # main への push・夜間(schedule)で落ちたら Issue を起こして気づけるようにする(既定のメール通知に加えて)
   notify-failure:
-    needs: [frontend, e2e, backend]
+    needs: [changes, frontend, e2e, backend]
     if: always() && (github.event_name == 'schedule' || github.event_name == 'push') && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     permissions:
@@ -194,9 +200,17 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           EVENT: ${{ github.event_name }}
         run: |
-          gh issue create -R "${{ github.repository }}" \
-            --title "CI 失敗: ${EVENT}(${GITHUB_SHA::7})" \
-            --body "main への push または夜間の全 e2e が失敗した。ログ: ${RUN_URL}"
+          # 固定タイトル。未クローズの同題 Issue があればコメントを足し、無ければ作る(連続失敗で Issue が増えない)
+          title="CI 失敗(main push / 夜間の全 e2e)"
+          body="${EVENT} の実行が失敗した(${GITHUB_SHA::7})。ログ: ${RUN_URL}"
+          number=$(gh issue list -R "$REPO" --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" -R "$REPO" --body "$body"
+          else
+            gh issue create -R "$REPO" --title "$title" --body "$body"
+          fi

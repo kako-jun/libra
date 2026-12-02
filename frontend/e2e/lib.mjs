@@ -69,13 +69,21 @@ export function launchBrowser(chromium) {
 export async function mapLimit(items, fn, limit = Number(process.env.E2E_CONCURRENCY) || 3) {
   const results = new Array(items.length)
   let next = 0
+  let firstError = null
   const worker = async () => {
-    while (next < items.length) {
+    // 1 つでも失敗したら、残りの未着手の要素は始めない(副次エラー・無駄な実行を避ける)
+    while (next < items.length && !firstError) {
       const index = next++
-      results[index] = await fn(items[index], index)
+      try {
+        results[index] = await fn(items[index], index)
+      } catch (error) {
+        firstError ??= { error }
+      }
     }
   }
+  // 走っている分は最後まで待ってから(ブラウザ等の後始末を済ませてから)、最初のエラーだけを投げ直す
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  if (firstError) throw firstError.error
   return results
 }
 
@@ -167,18 +175,13 @@ export async function runChecks(checks, { basePort }) {
     }
     const shards = assignShards(checks, shard.count)
     shardNames = shards[shard.index - 1]
-    const assigned = shards.reduce((sum, names) => sum + names.length, 0)
-    if (assigned !== checks.length) {
-      console.error(`分割の合計 ${assigned} 本が全体 ${checks.length} 本と一致しない`)
-      process.exitCode = 1
-      return
-    }
     console.log(
       `shard ${shard.index}/${shard.count}: ${shardNames.length} / ${checks.length} 本を実行する(${shardNames.join(', ')})`,
     )
   }
   const { chromium } = await import('playwright')
   const allFailures = []
+  const executed = []
   // E2E_PORT を指定すると、全検査をそのポート 1 つで順に実行する(並行して別の作業ツリーで e2e を
   // 回すときの衝突を避ける。各検査はサーバーを閉じてから次へ進む)
   const fixedPort = Number(process.env.E2E_PORT) || 0
@@ -192,6 +195,7 @@ export async function runChecks(checks, { basePort }) {
       if (!fixedPort) port += 1
       continue
     }
+    executed.push(name)
     console.log(`--- checking: ${name} (port ${port}) ---`)
     const startedAt = Date.now()
     const failures = await run(chromium, port)
@@ -204,6 +208,13 @@ export async function runChecks(checks, { basePort }) {
     }
     allFailures.push(...failures)
     if (!fixedPort) port += 1
+  }
+  // 実際に走った検査名の集合が、割り当てられた検査名(分割・E2E_ONLY の指定どおり。fast は fast: true の全部)と一致すること
+  const expected =
+    shardNames ?? only ?? checks.filter((check) => !fast || check.fast).map((check) => check.name)
+  if (executed.slice().sort().join('\n') !== expected.slice().sort().join('\n')) {
+    console.error(`実行した検査 [${executed}] が、選ばれるはずの検査 [${expected}] と一致しない`)
+    allFailures.push('実行した検査の集合が想定と違う')
   }
   if (allFailures.length > 0) {
     console.error(`\n${allFailures.length} 件失敗した`)

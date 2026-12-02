@@ -12,6 +12,7 @@
 // - breadcrumb-center: パンくずの家アイコン・項目名・区切りが上下中央に揃い、階層を移っても動かない(#128)
 // - home-grid: ホームは 8 項目で空きマス無し・モールス使用の 9 項目は空き 1 マス。はい と いいえ は同じ段で隣り合う(#126/#127)
 
+import { pathToFileURL } from 'node:url'
 import { launchBrowser, mapLimit, runChecks, startServer } from './lib.mjs'
 
 /**
@@ -2945,34 +2946,36 @@ async function checkWrapping(chromium, port) {
   return failures
 }
 
-// weight は実測の所要秒(ローカル・直列。font-size-monotonic / message-panel-fixed / home-grid は
-// 画面サイズ並列にした後の見込み)。CI で検査を分割するときの振り分けに使う(lib.mjs の assignShards)。
-// 検査を足したら weight も付けること(単体テスト e2e-shards.test.ts が見ている)
-await runChecks(
-  [
-    { name: 'caregiver-key-repeat', fast: true, weight: 16, run: checkCaregiverKeyRepeat },
-    { name: 'caregiver-choices', weight: 49, run: checkCaregiverChoices },
-    { name: 'caregiver-tab-reveal', weight: 21, run: checkCaregiverTabReveal },
-    { name: 'letters-scroll', weight: 33, run: checkLettersScrollLayout },
-    { name: 'no-overlap', fast: true, weight: 7, run: checkNoOverlapWithFixedControls },
-    { name: 'heading-fit', fast: true, weight: 12, run: checkHeadingFit },
-    { name: 'xlarge-fit', weight: 52, run: checkLabelsFitAtXlarge },
-    { name: 'font-size-monotonic', weight: 127, run: checkFontSizeMonotonicity },
-    { name: 'issue37-small-viewport', weight: 34, run: checkIssue37SmallViewport },
-    { name: 'preview-two-lines-overlap', weight: 82, run: checkTilePreviewTwoLineOverlap },
-    { name: 'tight-labels-and-ring', weight: 56, run: checkTightScreenLabelsAndRing },
-    { name: 'morse-legend-fit', weight: 84, run: checkMorseLegendFit },
-    { name: 'realdevice-feedback', weight: 35, run: checkRealDeviceFeedbackLayout },
-    {
-      name: 'repeat-pulse-reduced-motion',
-      fast: true,
-      weight: 7,
-      run: checkRepeatPulseReducedMotion,
-    },
-    { name: 'message-panel-fixed', weight: 119, run: checkMessagePanelFixed },
-    { name: 'breadcrumb-center', fast: true, weight: 20, run: checkBreadcrumbCentered },
-    { name: 'home-grid', weight: 193, run: checkHomeGrid },
-    { name: 'wrapping', weight: 92, run: checkWrapping },
-  ],
-  { basePort: 4740 },
-)
+// weight は CI(PR #190 の実行ログ)で実測した各検査の所要秒(font-size-monotonic / message-panel-fixed /
+// home-grid は画面サイズ並列にした後の値)。CI で検査を分割するときの振り分けに使う(lib.mjs の assignShards)。
+// 検査を足したら weight も付けること(単体テスト e2e-shards.test.ts が見ている)。
+// 単体テストが import できるよう export する(直接実行したときだけ走らせる)。
+export const layoutChecks = [
+  { name: 'caregiver-key-repeat', fast: true, weight: 12, run: checkCaregiverKeyRepeat },
+  { name: 'caregiver-choices', weight: 41, run: checkCaregiverChoices },
+  { name: 'caregiver-tab-reveal', weight: 19, run: checkCaregiverTabReveal },
+  { name: 'letters-scroll', weight: 31, run: checkLettersScrollLayout },
+  { name: 'no-overlap', fast: true, weight: 6, run: checkNoOverlapWithFixedControls },
+  { name: 'heading-fit', fast: true, weight: 7, run: checkHeadingFit },
+  { name: 'xlarge-fit', weight: 51, run: checkLabelsFitAtXlarge },
+  { name: 'font-size-monotonic', weight: 101, run: checkFontSizeMonotonicity },
+  { name: 'issue37-small-viewport', weight: 33, run: checkIssue37SmallViewport },
+  { name: 'preview-two-lines-overlap', weight: 76, run: checkTilePreviewTwoLineOverlap },
+  { name: 'tight-labels-and-ring', weight: 52, run: checkTightScreenLabelsAndRing },
+  { name: 'morse-legend-fit', weight: 69, run: checkMorseLegendFit },
+  { name: 'realdevice-feedback', weight: 27, run: checkRealDeviceFeedbackLayout },
+  {
+    name: 'repeat-pulse-reduced-motion',
+    fast: true,
+    weight: 6,
+    run: checkRepeatPulseReducedMotion,
+  },
+  { name: 'message-panel-fixed', weight: 114, run: checkMessagePanelFixed },
+  { name: 'breadcrumb-center', fast: true, weight: 15, run: checkBreadcrumbCentered },
+  { name: 'home-grid', weight: 146, run: checkHomeGrid },
+  { name: 'wrapping', weight: 85, run: checkWrapping },
+]
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await runChecks(layoutChecks, { basePort: 4740 })
+}

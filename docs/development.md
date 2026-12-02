@@ -62,13 +62,19 @@ E2E_CONCURRENCY=1 npm run e2e:layout      # 検査内の画面サイズ並列を
 
 全 PR で全 e2e を回す運用は、検査が増えると待ちで破綻する（layout は直列で約 24 分かかっていた）。そこで 2 つの層に分ける（定義は `.github/workflows/ci.yml` の `changes` ジョブ）。
 
-- **速い層**（コードに触る PR）: tsc・単体テスト・build・backend と、e2e の要点（`e2e (fast <種類>)`。緊急の保持と戻り・パンくず・オフライン/PWA 更新・伝達欄とパンくずの配置・緊急の面。各検査の `fast: true`）。
-- **全部の層**（今の全検査。`e2e (offline|navigation|layout-1..5|theme|font)`）: 次のどれか。main への push／毎晩 3:00（日本時間）の schedule／手動実行（workflow_dispatch）／PR に `full-e2e` ラベル／PR が `frontend/src`（単体テスト以外）・`frontend/e2e`・`frontend/public`・`frontend/scripts`・`index.html`・vite 設定・package.json/lock・workflow に触れる。緊急機能のレイアウトは安全に直結するので判定は広め。
+- **速い層**（コードに触る PR）: tsc・単体テスト・build・backend と、e2e の要点（`e2e (fast <種類>)`。緊急の保持と戻り・パンくず・オフライン/PWA 更新・伝達欄とパンくずの配置・緊急の面。各検査の `fast: true`）。offline の fast 範囲は `license-offline`・`plain`・`cf`・`404dot`・`install-5xx` の 5 本で、素の静的配信・Cloudflare Pages 相当・ドットファイル404環境の 3 パターンの reload / ディープリンクと、install 時 5xx で旧版が生き残ること、ライセンスのオフライン表示を含む（offline は全部が要点なので、全部の層と実質同じ）。
+- **全部の層**（今の全検査。`e2e (offline|navigation|layout-1..5|theme|font)`）: 次のどれか。main への push／毎晩 3:00（日本時間）の schedule／手動実行（workflow_dispatch）／PR に `full-e2e` ラベル／PR が `frontend/src`（単体テスト・md 以外）・`frontend/e2e`・`frontend/public`・`frontend/scripts`・`index.html`・`frontend/` 直下の設定ファイル（`*.json`・`*.ts`・`*.mjs` など。tsconfig・vite・vitest 設定、package.json/lock）・workflow に触れる。緊急機能のレイアウトは安全に直結するので判定は広め。
 - **docs・台帳だけの PR**（`docs/`・`*.md`・LICENSE のみ）: e2e も tsc も回さない。
 
 layout の分割は `E2E_SHARD=i/N`。各検査の `weight`（ローカル実測の所要秒）で、重い順にいま最も軽い分割へ入れる貪欲法（`lib.mjs` の `assignShards`）。入力だけで決まるので、どのジョブでも同じ割り当てになる。重い 3 検査（`font-size-monotonic`・`message-panel-fixed`・`home-grid`）は、画面サイズごとに独立なので検査の中で 3 並列（`mapLimit`）にしている。検査の本数・基準・失敗メッセージは直列のときと同じ。
 
-**全検査が必ず走る保証**: 単体テスト `frontend/scripts/__tests__/e2e-shards.test.ts` が、(1) どの分割数でも各検査がちょうど 1 つの分割に入る、(2) ci.yml の layout の shard が `1/N`〜`N/N` の全部あり N が一種類、(3) layout.e2e.mjs の全検査が `weight` を持つ、を検査する。検査を足したら `weight` も付ける。分割数を変えるときは ci.yml の shard を全部直す（足りないと単体テストが落ちる）。
+**全検査が必ず走る保証**: 単体テスト `frontend/scripts/__tests__/e2e-shards.test.ts` が、(1) どの分割数でも各検査がちょうど 1 つの分割に入る、(2) ci.yml の layout の shard が `1/N`〜`N/N` の全部あり N が一種類、(3) layout.e2e.mjs が export する検査の宣言（`layoutChecks`、18 本）が `weight` を持ち重複しない、(4) fast の matrix が `fast: true` を持つ種類と一致する、を検査する。実行時にも、実際に走った検査名の集合が割り当てどおりであることを `runChecks` が照合する。検査を足したら `weight` も付ける。分割数を変えるときは ci.yml の shard を全部直す（足りないと単体テストが落ちる）。
+
+
+**将来 required check にする場合**: matrix や `if` で skip されたジョブは必須チェックが pending のままになりマージできなくなる。その際は、常時走って各ジョブの結果を集約する（skip は成功扱い）ジョブを 1 つ作り、それだけを required にする。
+
+**main push・夜間の失敗通知**: `notify-failure` は固定タイトルの Issue を使い、未クローズの同題 Issue があればコメントを足し、無ければ作る（連続失敗で Issue が増えない）。PR の古い実行は `concurrency` で取り消し、main push・夜間・手動は取り消さない。
+
 
 **main・夜間で落ちたとき**: GitHub の既定で、失敗した workflow は実行を起こした人（schedule は cron を最後に変えた人）へメールが届く。それに加えて `notify-failure` ジョブが、main への push・夜間の失敗で Issue（`CI 失敗: ...`、実行ログへのリンク付き）を起こす。PR の失敗は PR のチェックで見る。
 
