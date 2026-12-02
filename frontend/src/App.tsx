@@ -149,16 +149,20 @@ const VOICE_MODES: Settings['voiceMode'][] = ['off', 'tone', 'short', 'full']
 // 'active' 以外は本人の入力が届かなくなる恐れがあるため、端末側の自動ロック解除を促す。
 export const WAKE_LOCK_LABELS: Record<WakeLockStatus, string> = {
   active: '画面を消さない設定: できています',
-  unsupported: '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
-  error: '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
-  released: '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
+  unsupported:
+    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
+  error:
+    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
+  released:
+    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
 }
 
 // PR #11 レビュー対応(should-1): オフラインで動く準備(Service Worker がこのページを
 // 制御しているか)を Wake Lock と同じ扱いで介助者用メニューに表示する。
 export const OFFLINE_READY_LABELS: Record<OfflineReadyStatus, string> = {
   ready: '通信なしで使える準備: できています',
-  'not-ready': '通信なしで使える準備: できていません — 通信できる場所で、このページを開き直してください。',
+  'not-ready':
+    '通信なしで使える準備: できていません — 通信できる場所で、このページを開き直してください。',
 }
 
 function speak(mode: Settings['voiceMode'], text: string, shortText = text, legacyVibrate = false) {
@@ -296,9 +300,7 @@ export default function App() {
     document.documentElement.dataset.highContrast = String(settings().highContrast)
     // PR#16 Opus レビュー nit: ブラウザ/OSのUI色(タブバー等)もテーマに追従させる
     const meta = document.querySelector('meta[name="theme-color"]')
-    const token = getComputedStyle(document.documentElement)
-      .getPropertyValue('--message-bg')
-      .trim()
+    const token = getComputedStyle(document.documentElement).getPropertyValue('--message-bg').trim()
     if (meta) meta.setAttribute('content', token || THEME_COLOR[resolvedTheme()])
   })
   const scanConfig = createMemo<ScanConfig>(() => ({
@@ -457,7 +459,9 @@ export default function App() {
     idleSteps = 0
     idleResetAt = Date.now()
   }
-  // 押している最中の入力元(キー・ポインター)。押している間は無入力として数えない(Issue #76)
+  // 押している最中の入力元(キー・ポインター)。押している間は無入力として数えない(Issue #76)。
+  // ポインターは終わりの通知を取りこぼしても、次の pointerdown で contacts と一緒に古いものを捨てる(Issue #169)。
+  // キーは keyup の取りこぼしを時間で捨てない(同じキーの再押下・blur で解ける。長押し中の捨てを避ける)
   const heldInputs = new Set<string>()
 
   const [caregiverMenuOpen, setCaregiverMenuOpen] = createSignal(false)
@@ -1177,6 +1181,9 @@ export default function App() {
         const gone = event.isPrimary && contact.type === event.pointerType
         if (id === event.pointerId || gone || now - contact.downAt > POINTER_STALE_MS) {
           contacts.delete(id)
+          // 押している最中の扱い(下位画面の無入力3周の数えを止める)も同じ接触の分なので一緒に捨てる(Issue #169)。
+          // 捨てるのは新しい pointerdown が来たときだけ。押している最中に時間で勝手に捨てない
+          heldInputs.delete(`pointer:${id}`)
         }
       }
       contacts.set(event.pointerId, {
@@ -2128,7 +2135,9 @@ export default function App() {
                     />
                     <span>枠が移るたびに読み上げる</span>
                   </label>
-                  <p class="caregiver-hint">黄色の枠が次のタイルへ移るたびに、そのタイルの名前を読み上げます。</p>
+                  <p class="caregiver-hint">
+                    黄色の枠が次のタイルへ移るたびに、そのタイルの名前を読み上げます。
+                  </p>
                   <Show when={behaviorNotes().speech}>
                     {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
                   </Show>
@@ -2189,7 +2198,9 @@ export default function App() {
                     >
                       <p class="caregiver-hint">
                         押したと数える長さが設定されているため、実際は{' '}
-                        {(effectiveDashMs(settings().morseDashMs, settings().minHoldMs) / 1000).toFixed(1)}{' '}
+                        {(
+                          effectiveDashMs(settings().morseDashMs, settings().minHoldMs) / 1000
+                        ).toFixed(1)}{' '}
                         秒です。
                       </p>
                     </Show>
@@ -2260,7 +2271,9 @@ export default function App() {
                   />
                   <span>本人に振動で知らせる</span>
                 </label>
-                <p class="caregiver-hint">押したとき・はい/いいえを伝えたとき・緊急のときに振動します。</p>
+                <p class="caregiver-hint">
+                  押したとき・はい/いいえを伝えたとき・緊急のときに振動します。
+                </p>
 
                 <Show when={settings().hapticsEnabled}>
                   <div class="caregiver-sub">
@@ -2292,7 +2305,9 @@ export default function App() {
                           updateSettings({ hapticSoundWhenVoiceOff: event.currentTarget.checked })
                         }
                       />
-                      <span>振動できない端末では、音声モードが「読まない」でも短い効果音で知らせる</span>
+                      <span>
+                        振動できない端末では、音声モードが「読まない」でも短い効果音で知らせる
+                      </span>
                     </label>
                   </div>
                 </Show>
