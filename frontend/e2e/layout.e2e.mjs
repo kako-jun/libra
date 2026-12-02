@@ -1826,10 +1826,10 @@ async function openCaregiverTab(page, label) {
 /**
  * Issue #147・#148・#145: 介助者用メニューの値の選択肢が、実描画で 1 段(同じ上端)・44px 以上で、
  * 名前が 1 行のまま枠に収まり、横にはみ出さないこと。列は等幅。ただし名前の長さがそろわない明るさの欄は
- * 名前の長さに合わせた列で、名前(と丸)の間が 12px 以上(#174 の決定)。丸が上の配置では間の空きがそろい、
+ * 名前の長さに合わせた列で、名前(と丸)の間が 8px 以上(#174 の決定)。丸が上の配置では間の空きがそろい、
  * 丸が左の配置ではいちばん長い名前以外の列が等幅で、1280px では全部の列が等幅(ほかの欄と丸がそろう)。
- * 文字は入る幅では 16px で、320px の 4 択(音声モード)だけが小さくなる。幅 280px は明るさの欄だけを確かめ、
- * 13px 以上。選択中は太字で丸が塗られる。フレーズの編集先は 44px 以上の字下げした一覧
+ * 文字は入る幅では 16px で、320px の 4 択(音声モード)だけが小さくなる。幅 240px と 280px は明るさの欄だけを確かめ、
+ * 12px 以上。選択中は太字で丸が塗られる。フレーズの編集先は 44px 以上の字下げした一覧
  */
 async function checkCaregiverChoices(chromium, port) {
   const server = await startServer('plain', port)
@@ -1838,6 +1838,7 @@ async function checkCaregiverChoices(chromium, port) {
   const groupsByTab = { 選び方: 1, 音と振動: 2, 表示: 2 }
   try {
     for (const viewport of [
+      { width: 240, height: 653 },
       { width: 280, height: 653 },
       { width: 320, height: 568 },
       { width: 390, height: 844 },
@@ -1899,8 +1900,8 @@ async function checkCaregiverChoices(chromium, port) {
               if (group.overflow > 0) failures.push(`${id}: 横にはみ出す(${group.overflow}px)`)
               const [first] = group.options
               const isTheme = first.name === '明るい'
-              // 幅 280px は、名前の長さに合わせる欄だけを確かめる(ほかの欄は 320px 以上が対象)
-              if (viewport.width === 280 && !isTheme) continue
+              // 幅 280px 以下は、名前の長さに合わせる欄だけを確かめる(ほかの欄は 320px 以上が対象)
+              if (viewport.width <= 280 && !isTheme) continue
               if (group.contentWidth !== isTheme) {
                 failures.push(`${id}: 列の幅の決め方が違う(名前に合わせる=${group.contentWidth})`)
               }
@@ -1908,8 +1909,8 @@ async function checkCaregiverChoices(chromium, port) {
                 const gaps = group.options
                   .slice(1)
                   .map((o, i) => o.inkLeft - group.options[i].inkRight)
-                if (Math.min(...gaps) < 12 - 0.5) {
-                  failures.push(`${id}: 名前の間の空きが 12px 未満(${gaps.join(' / ')})`)
+                if (Math.min(...gaps) < 8 - 0.5) {
+                  failures.push(`${id}: 名前の間の空きが 8px 未満(${gaps.join(' / ')})`)
                 }
                 if (first.circleBeside) {
                   const widths = group.options.slice(0, viewport.width === 1280 ? undefined : -1)
@@ -1921,7 +1922,7 @@ async function checkCaregiverChoices(chromium, port) {
                 }
               }
               const small =
-                (viewport.width === 320 && group.options.length === 4) || viewport.width === 280
+                (viewport.width === 320 && group.options.length === 4) || viewport.width <= 280
               for (const o of group.options) {
                 if (Math.abs(o.top - first.top) > 0.5) failures.push(`${id}: ${o.name} が別の段`)
                 if (!group.contentWidth && Math.abs(o.width - first.width) > 1) {
@@ -1936,7 +1937,7 @@ async function checkCaregiverChoices(chromium, port) {
                 if (o.lines !== 1 || o.textHeight > o.fontSize * 1.9) {
                   failures.push(`${id}: ${o.name} が折り返す`)
                 }
-                if (small ? o.fontSize < 13 || o.fontSize >= 16 : o.fontSize !== 16) {
+                if (small ? o.fontSize < 12 || o.fontSize >= 16 : o.fontSize !== 16) {
                   failures.push(`${id}: 文字が ${o.fontSize}px`)
                 }
                 if (o.weight !== (o.checked ? '700' : '400')) {
@@ -1955,7 +1956,7 @@ async function checkCaregiverChoices(chromium, port) {
             }
           }
 
-          if (viewport.width === 280) {
+          if (viewport.width <= 280) {
             await context.close()
             continue
           }
@@ -2673,6 +2674,7 @@ async function checkWrapping(chromium, port) {
   const browser = await launchBrowser(chromium)
   const failures = []
   let twoLinePreviews = 0
+  let oneLinePreviews = 0
   let restoredNotes = 0
   const viewports = [
     [320, 568],
@@ -2739,32 +2741,62 @@ async function checkWrapping(chromium, port) {
               return out
             }
             return {
-              previews: [...document.querySelectorAll('.tile-preview')]
-                .filter((p) => getComputedStyle(p).webkitLineClamp === '2')
-                .map((p) => {
-                  const box = p.getBoundingClientRect()
-                  const rows = lines(p)
-                  return {
-                    rows: rows.map((r) => r.text),
-                    outside: rows.some((r) => r.left < box.left - 0.5 || r.right > box.right + 0.5),
-                    overflow: p.scrollHeight - p.clientHeight,
-                  }
-                }),
+              previews: [...document.querySelectorAll('.tile-preview')].map((p) => {
+                const box = p.getBoundingClientRect()
+                const rows = lines(p)
+                const full = p.parentElement.querySelector('.tile-preview-full')
+                return {
+                  twoLines: getComputedStyle(p).webkitLineClamp === '2',
+                  rows: rows.map((r) => r.text),
+                  shown: rows.map((r) => r.text).join(''),
+                  full: full?.textContent ?? '',
+                  fullHidden: p.getAttribute('aria-hidden') === 'true',
+                  outside: rows.some((r) => r.left < box.left - 0.5 || r.right > box.right + 0.5),
+                  overflow: p.scrollHeight - p.clientHeight,
+                  overWidth: p.scrollWidth - p.clientWidth,
+                }
+              }),
               notes: [...document.querySelectorAll('.screen-notes li')].map((li) =>
                 lines(li).map((r) => r.text),
               ),
             }
           })
           for (const p of result.previews) {
-            twoLinePreviews += 1
+            if (p.twoLines) twoLinePreviews += 1
+            else oneLinePreviews += 1
             const text = JSON.stringify(p.rows)
-            if (p.rows.length > 2 || p.overflow > 1) {
-              failures.push(`${tag} 予告に 3 行目がある(${text} ${p.overflow}px)`)
+            if (p.rows.length > (p.twoLines ? 2 : 1) || p.overflow > 1 || p.overWidth > 1) {
+              failures.push(
+                `${tag} 予告が ${p.twoLines ? 2 : 1} 行に収まらない(${text} ${p.overflow}px ${p.overWidth}px)`,
+              )
             }
             if (p.rows.slice(0, -1).some((row) => !row.endsWith('・'))) {
               failures.push(`${tag} 予告が「・」以外で改行する(${text})`)
             }
             if (p.outside) failures.push(`${tag} 予告の字が箱の左右からはみ出す(${text})`)
+            // 省くときは、項目の区切り(「・」)で切って「…」を付ける(既定のフレーズでは文字の途中で切らない)
+            if (p.shown !== p.full && p.full !== '') {
+              const head = p.shown.replace(/…$/, '')
+              const cutAtItem =
+                p.shown.endsWith('…') &&
+                p.full.startsWith(head) &&
+                (p.full[head.length] === '・' || p.full[head.length - 1] === '・')
+              // 入った項目が 1 つ以下のときだけ、次の項目を文字の途中まで見せてよい(長いフレーズの編集など)
+              const wholeItems = head.split('・').length - 1
+              if (!cutAtItem && !(p.shown.endsWith('…') && wholeItems <= 1)) {
+                failures.push(`${tag} 予告を項目の途中で切っている(${p.shown})`)
+              }
+            }
+            if (!p.fullHidden || p.full === '') {
+              failures.push(`${tag} 予告の全文が読み上げ用に 1 回だけ置かれていない`)
+            }
+          }
+          // 支援技術には、タイルの名前の続きとして全文が 1 回だけ出る(省いた分も読める)
+          const snapshot = await page.locator('.grid-board').ariaSnapshot()
+          for (const p of result.previews) {
+            if (p.full && snapshot.split(p.full).length !== 2) {
+              failures.push(`${tag} 予告の全文が読み上げに 1 回だけ出ていない(${p.full})`)
+            }
           }
           for (const rows of result.notes) {
             if (rows.length !== 1) {
@@ -2794,6 +2826,56 @@ async function checkWrapping(chromium, port) {
       }
     }
     if (twoLinePreviews === 0) failures.push('[wrapping] 2 行の予告が 1 つも無い(検査の空振り)')
+    if (oneLinePreviews === 0) failures.push('[wrapping] 1 行の予告が 1 つも無い(検査の空振り)')
+    // 長いフレーズに編集したときも、予告が最初の 1 項目だけにならない(次の項目を文字の途中まで見せる)
+    {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+      const page = await context.newPage()
+      const label = 'あいうえおかきくけこさしすせそ'
+      await page.addInitScript(
+        (custom) =>
+          window.localStorage.setItem(
+            'libra',
+            JSON.stringify({
+              intervalMs: 60000,
+              phrasesVersion: 1,
+              phrases: { discomfort: [{ id: 'suffering', label: custom, text: '苦しいです。' }] },
+            }),
+          ),
+        label,
+      )
+      await page.goto(`http://localhost:${port}/`)
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForTimeout(400)
+      const custom = await page.evaluate(() => {
+        const tile = [...document.querySelectorAll('.grid-board .tile')].find(
+          (t) => t.querySelector('.tile-label')?.textContent === '不快',
+        )
+        const visible = tile.querySelector('.tile-preview')
+        const box = visible.getBoundingClientRect()
+        return {
+          shown: visible.textContent,
+          full: tile.querySelector('.tile-preview-full').textContent,
+          overflow: visible.scrollHeight - visible.clientHeight,
+          right: visible.scrollWidth - visible.clientWidth,
+          box: box.height,
+        }
+      })
+      if (!custom.shown.startsWith('痛い・あい') || !custom.shown.endsWith('…')) {
+        failures.push(
+          `[wrapping custom] 長いフレーズの予告が最初の項目だけになった(${custom.shown})`,
+        )
+      }
+      if (!custom.full.includes(label)) {
+        failures.push(`[wrapping custom] 予告の全文に長いフレーズが無い(${custom.full})`)
+      }
+      if (custom.overflow > 1 || custom.right > 1) {
+        failures.push(
+          `[wrapping custom] 予告が 2 行に収まらない(${custom.overflow}px ${custom.right}px)`,
+        )
+      }
+      await context.close()
+    }
     if (restoredNotes !== viewports.length * 3) {
       failures.push(`[wrapping] 下の案内が 2 件の状態に達していない(${restoredNotes})`)
     }

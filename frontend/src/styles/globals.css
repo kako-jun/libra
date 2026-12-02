@@ -581,11 +581,12 @@ h1[data-fit='wrap'] {
      0.85rem 相当(--label-ratio で文字サイズ設定に追従)。予告の font-size・2行モードの
      ラベルの避け領域(margin-bottom)・山形アイコンの上端(top)が同じ値を使うので、
      式はここ1か所だけに置く。
-     最小の大きさは、とても低いセル(中身がおよそ 30px 未満。320x568 のモールス使用の緊急中で
-     高コントラストなど)ではセルの高さで頭打ちにする(標準の大きさ 0.85 × 0.85rem より小さくしない)。
-     そこではラベルが下限の大きさに固定されるので、予告だけが文字サイズ設定で大きくなるとラベルに重なる */
+     最小の大きさは 12px(#174。以前の標準は 0.85 × 0.85rem = 11.56px)。ただし、とても低いセル(中身が
+     およそ 26px 未満。320x568 のモールス使用の緊急中で高コントラストなど)ではセルの高さで頭打ちにする
+     (11.56px より小さくしない)。そこではラベルが下限の大きさに固定されるので、予告を 12px にするとラベルに
+     重なる(1.2〜1.4px)。予告だけが文字サイズ設定で大きくなっても同じ */
   --tile-preview-font: max(
-    min(calc(var(--label-ratio) * 0.85rem), max(0.7225rem, 46cqb)),
+    min(max(12px, calc(var(--label-ratio) * 0.85rem)), max(0.7225rem, 46cqb)),
     0.5 * var(--tile-label-font)
   );
 }
@@ -733,6 +734,18 @@ h1[data-fit='wrap'] {
   color: currentColor;
   opacity: 0.75;
   transform: translateY(-50%);
+}
+
+/* 予告の全文。見えない位置に置き、省いた分も支援技術から読めるようにする(見える方は aria-hidden)。
+   画面にも、スキャン枠・直接タップの当たりにも出ない */
+.tile-preview-full {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+  pointer-events: none;
 }
 
 /* 1 行の予告は改行しない(<wbr> は white-space: nowrap の中でも改行するので、消しておく) */
@@ -1213,10 +1226,11 @@ h1[data-fit='wrap'] {
   cursor: pointer;
 }
 
-/* 左右の 6px で名前の間を 12px 以上空ける。末尾の 2px は丸め誤差の余裕 */
+/* 左右の 4px で名前の間を 8px 以上空ける(幅 240px でも 12px 以上の文字にするため。余りは均等に配るので、
+   ほとんどの幅では空きがもっと広い)。末尾の 2px は丸め誤差の余裕 */
 .is-content-width .caregiver-radio {
-  padding-inline: 6px;
-  font-size: min(1rem, calc((100cqi - var(--choices) * 12px - 2px) / var(--total-chars)));
+  padding-inline: 4px;
+  font-size: min(1rem, calc((100cqi - var(--choices) * 8px - 2px) / var(--total-chars)));
 }
 
 @container (min-width: 28em) {
