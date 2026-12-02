@@ -7,6 +7,8 @@
 // 実際の配線は index.tsx。offlineReady.ts も controllerchange を購読するが、互いに干渉しない
 // （こちらは reload するだけ、あちらは判定を再計算するだけ）。
 
+import type { BusyLevel } from './appBusy'
+
 /** reload ループ防止のクールダウン（ミリ秒）。 */
 export const UPDATE_COOLDOWN_MS = 10_000
 /** 直近の更新時刻（sessionStorage）のキー。 */
@@ -49,16 +51,16 @@ export function isEditingElement(el: Element | null): boolean {
 
 /**
  * まだ待つべきか。
- * - 緊急が成立中・復元中なら上限なしで待つ（overlay が緊急表示と本人操作を覆わない。M2）
- * - 通常入力（text 入力中・アプリ状態が busy）は deferredMs が上限に達したら false（無限 defer 防止）
+ * - 緊急が成立中・復元中、または hard busy（未送信テキスト・入力途中の符号・押下中）は上限なしで待つ
+ * - soft busy・text 入力中は deferredMs が上限に達したら false（無限 defer 防止）
  */
 export function shouldContinueDeferring(
-  state: { el: Element | null; busy: boolean; emergency: boolean },
+  state: { el: Element | null; busy: BusyLevel; emergency: boolean },
   deferredMs: number,
   maxDeferMs: number = MAX_DEFER_MS,
 ): boolean {
-  if (state.emergency) return true
-  return (isEditingElement(state.el) || state.busy) && deferredMs < maxDeferMs
+  if (state.emergency || state.busy === 'hard') return true
+  return (isEditingElement(state.el) || state.busy === 'soft') && deferredMs < maxDeferMs
 }
 
 /** 更新フローを新たに開始してよいか（進行中なら false。cooldown より先に評価する一次ガード）。 */
@@ -69,13 +71,15 @@ export function canStartUpdateFlow(isApplying: boolean): boolean {
 export interface UpdateFlowDeps {
   getActiveElement: () => Element | null
   /** アプリ状態から見た本人入力の最中か（appBusy.isAppBusy）。未送信テキスト・押下中・階層の途中など */
-  isBusy: () => boolean
+  isBusy: () => BusyLevel
   /** 緊急が成立中・復元中か（appBusy.isEmergencyHeld）。真の間は無期限に待つ */
   isEmergency: () => boolean
   now: () => number
   readLastUpdatedAt: () => number | null
   markUpdated: (at: number) => void
   showOverlay: () => void
+  /** 出した overlay を外す（最終確認で再 defer するとき） */
+  hideOverlay: () => void
   reload: () => void
   setTimeout: (fn: () => void, ms: number) => unknown
 }
@@ -110,23 +114,36 @@ export function createUpdateFlow(deps: UpdateFlowDeps): UpdateFlow {
     applying = true
 
     let deferredMs = 0
+    let activated = false
+    const stateNow = () => ({
+      el: deps.getActiveElement(),
+      busy: deps.isBusy(),
+      emergency: deps.isEmergency(),
+    })
     const waitForIdle = () => {
       if (disposed) return
-      if (
-        shouldContinueDeferring(
-          { el: deps.getActiveElement(), busy: deps.isBusy(), emergency: deps.isEmergency() },
-          deferredMs,
-        )
-      ) {
-        deferredMs += DEFER_CHECK_INTERVAL_MS
+      const state = stateNow()
+      if (shouldContinueDeferring(state, deferredMs)) {
+        // 緊急中・hard busy 中は待ち時間を数えない（解除直後に通常の保護なしで進まないように）
+        if (state.emergency || state.busy === 'hard') deferredMs = 0
+        else deferredMs += DEFER_CHECK_INTERVAL_MS
         deps.setTimeout(waitForIdle, DEFER_CHECK_INTERVAL_MS)
         return
       }
       deps.showOverlay()
-      activate?.()
+      if (!activated) {
+        activated = true
+        activate?.()
+      }
       // controllerchange 済み（または来ない）場合の両方をこの 1 本のタイマーで受ける
       deps.setTimeout(() => {
         if (disposed) return
+        // overlay 表示中に緊急・入力が起きたら、overlay を外して待機に戻る（本人の操作を飲まない）
+        if (shouldContinueDeferring(stateNow(), deferredMs)) {
+          deps.hideOverlay()
+          waitForIdle()
+          return
+        }
         // cooldown の記録は reload の直前（検知時でなく）。defer 中の二重起動は applying で防ぐ
         deps.markUpdated(deps.now())
         deps.reload()
@@ -157,6 +174,11 @@ export function showUpdateOverlay(doc: Document = document): void {
   message.textContent = UPDATE_OVERLAY_TEXT
   overlay.appendChild(message)
   doc.body.appendChild(overlay)
+}
+
+/** overlay を外す（なければ何もしない）。 */
+export function hideUpdateOverlay(doc: Document = document): void {
+  doc.getElementById('pwa-update-overlay')?.remove()
 }
 
 /**

@@ -1,3 +1,4 @@
+import type { BusyLevel } from '../appBusy'
 import { describe, expect, it, vi } from 'vitest'
 import {
   DEFER_CHECK_INTERVAL_MS,
@@ -44,19 +45,20 @@ describe('isEditingElement / shouldContinueDeferring', () => {
 
   it('入力中でも上限に達したら待たない', () => {
     const ta = document.createElement('textarea')
-    const st = (el: Element | null, busy = false, emergency = false) => ({ el, busy, emergency })
+    const st = (el: Element | null, busy: BusyLevel = 'none', emergency = false) => ({ el, busy, emergency })
     expect(shouldContinueDeferring(st(ta), 0)).toBe(true)
     expect(shouldContinueDeferring(st(ta), MAX_DEFER_MS - 1)).toBe(true)
     expect(shouldContinueDeferring(st(ta), MAX_DEFER_MS)).toBe(false)
     expect(shouldContinueDeferring(st(null), 0)).toBe(false)
   })
 
-  it('アプリ状態が busy でも通常入力と同じく上限で進む。緊急は上限なしで待つ', () => {
-    const st = (busy: boolean, emergency: boolean) => ({ el: null, busy, emergency })
-    expect(shouldContinueDeferring(st(true, false), MAX_DEFER_MS - 1)).toBe(true)
-    expect(shouldContinueDeferring(st(true, false), MAX_DEFER_MS)).toBe(false)
-    expect(shouldContinueDeferring(st(false, true), MAX_DEFER_MS * 100)).toBe(true)
-    expect(shouldContinueDeferring(st(false, false), 0)).toBe(false)
+  it('soft busy は上限で進む。hard busy・緊急は上限なしで待つ', () => {
+    const st = (busy: BusyLevel, emergency: boolean) => ({ el: null, busy, emergency })
+    expect(shouldContinueDeferring(st('soft', false), MAX_DEFER_MS - 1)).toBe(true)
+    expect(shouldContinueDeferring(st('soft', false), MAX_DEFER_MS)).toBe(false)
+    expect(shouldContinueDeferring(st('hard', false), MAX_DEFER_MS * 100)).toBe(true)
+    expect(shouldContinueDeferring(st('none', true), MAX_DEFER_MS * 100)).toBe(true)
+    expect(shouldContinueDeferring(st('none', false), 0)).toBe(false)
   })
 
   it('canStartUpdateFlow は進行中なら false', () => {
@@ -68,17 +70,17 @@ describe('isEditingElement / shouldContinueDeferring', () => {
 function makeFlow(
   overrides: {
     active?: () => Element | null
-    busy?: () => boolean
+    busy?: () => BusyLevel
     emergency?: () => boolean
     last?: number | null
   } = {},
 ) {
   vi.useFakeTimers()
   let last: number | null = overrides.last ?? null
-  const calls = { overlay: 0, reload: 0, marks: [] as number[] }
+  const calls = { overlay: 0, hidden: 0, reload: 0, marks: [] as number[] }
   const flow = createUpdateFlow({
     getActiveElement: overrides.active ?? (() => null),
-    isBusy: overrides.busy ?? (() => false),
+    isBusy: overrides.busy ?? (() => 'none'),
     isEmergency: overrides.emergency ?? (() => false),
     now: () => Date.now(),
     readLastUpdatedAt: () => last,
@@ -87,6 +89,7 @@ function makeFlow(
       calls.marks.push(at)
     },
     showOverlay: () => void calls.overlay++,
+    hideOverlay: () => void calls.hidden++,
     reload: () => void calls.reload++,
     setTimeout: (fn, ms) => setTimeout(fn, ms),
   })
@@ -176,13 +179,13 @@ describe('createUpdateFlow', () => {
   })
 
   it('アプリ状態が busy の間は overlay も reload も出さず、空いてから進む', () => {
-    let busy = true
+    let busy: BusyLevel = 'soft'
     const { flow, calls } = makeFlow({ busy: () => busy })
     flow.trigger()
     vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS * 5)
     expect(calls.overlay).toBe(0)
     expect(calls.reload).toBe(0)
-    busy = false
+    busy = 'none'
     vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS)
     expect(calls.overlay).toBe(1)
     vi.advanceTimersByTime(OVERLAY_DELAY_MS)
@@ -190,8 +193,8 @@ describe('createUpdateFlow', () => {
     vi.useRealTimers()
   })
 
-  it('busy が続いても通常入力は上限で進む', () => {
-    const { flow, calls } = makeFlow({ busy: () => true })
+  it('soft busy が続いても上限で進む', () => {
+    const { flow, calls } = makeFlow({ busy: () => 'soft' })
     flow.trigger()
     vi.advanceTimersByTime(MAX_DEFER_MS + DEFER_CHECK_INTERVAL_MS + OVERLAY_DELAY_MS)
     expect(calls.reload).toBe(1)
@@ -210,6 +213,72 @@ describe('createUpdateFlow', () => {
     expect(calls.overlay).toBe(1)
     vi.advanceTimersByTime(OVERLAY_DELAY_MS)
     expect(calls.reload).toBe(1)
+    vi.useRealTimers()
+  })
+
+  it('hard busy（未送信テキスト等）は上限なしで待ち、解除後に進む', () => {
+    let busy: BusyLevel = 'hard'
+    const { flow, calls } = makeFlow({ busy: () => busy })
+    flow.trigger()
+    vi.advanceTimersByTime(MAX_DEFER_MS * 10)
+    expect(calls.overlay).toBe(0)
+    expect(calls.reload).toBe(0)
+    busy = 'none'
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS)
+    expect(calls.overlay).toBe(1)
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS)
+    expect(calls.reload).toBe(1)
+    vi.useRealTimers()
+  })
+
+  it('緊急が長引いたあとの解除直後でも soft busy が再び効く（待ち時間を数えない）', () => {
+    let emergency = true
+    let busy: BusyLevel = 'soft'
+    const { flow, calls } = makeFlow({ emergency: () => emergency, busy: () => busy })
+    flow.trigger()
+    vi.advanceTimersByTime(MAX_DEFER_MS * 5)
+    emergency = false
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS * 3)
+    expect(calls.overlay).toBe(0) // 解除直後は soft busy で再び待つ
+    expect(calls.reload).toBe(0)
+    busy = 'none'
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS)
+    expect(calls.overlay).toBe(1)
+    vi.useRealTimers()
+  })
+
+  it('overlay 表示中に緊急が成立したら overlay を外して待機に戻り、解除後に再度進む', () => {
+    let emergency = false
+    const { flow, calls } = makeFlow({ emergency: () => emergency })
+    flow.trigger()
+    expect(calls.overlay).toBe(1)
+    emergency = true
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS)
+    expect(calls.hidden).toBe(1)
+    expect(calls.reload).toBe(0)
+    vi.advanceTimersByTime(MAX_DEFER_MS * 5)
+    expect(calls.reload).toBe(0)
+    emergency = false
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS)
+    expect(calls.overlay).toBe(2)
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS)
+    expect(calls.reload).toBe(1)
+    vi.useRealTimers()
+  })
+
+  it('overlay 表示中に hard busy になったら外して待機に戻る。activate は 1 回だけ', () => {
+    let busy: BusyLevel = 'none'
+    const { flow, calls } = makeFlow({ busy: () => busy })
+    const activate = vi.fn()
+    flow.trigger(activate)
+    busy = 'hard'
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS)
+    expect(calls.hidden).toBe(1)
+    expect(calls.reload).toBe(0)
+    busy = 'none'
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS + OVERLAY_DELAY_MS)
+    expect(calls.reload).toBe(1)
+    expect(activate).toHaveBeenCalledTimes(1)
     vi.useRealTimers()
   })
 
@@ -346,5 +415,16 @@ describe('watchServiceWorkerUpdate', () => {
     stop()
     container.dispatchEvent(new Event('controllerchange'))
     expect(flow.trigger).not.toHaveBeenCalled()
+  })
+})
+
+describe('.pwa-update-overlay の CSS', () => {
+  it('本人のタップを飲まない（pointer-events: none）', async () => {
+    // @ts-expect-error node:fs の型定義は無い（実行時には存在する）
+    const fs = (await import('node:fs')) as { readFileSync: (path: string, enc: string) => string }
+    const cwd = (globalThis as unknown as { process: { cwd: () => string } }).process.cwd()
+    const css = fs.readFileSync(`${cwd}/src/styles/globals.css`, 'utf8')
+    const rule = css.match(/\.pwa-update-overlay\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(rule).toMatch(/pointer-events:\s*none/)
   })
 })

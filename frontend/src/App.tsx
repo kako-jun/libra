@@ -733,7 +733,8 @@ export default function App() {
     const mark = () => {
       lastUserInputAt = Date.now()
     }
-    const events = ['keydown', 'pointerdown'] as const
+    // Gamepad・音声入力は無いので対象外（touchstart は pointer が来ない環境の保険）
+    const events = ['keydown', 'pointerdown', 'touchstart'] as const
     for (const name of events) window.addEventListener(name, mark, true)
     const unregister = registerAppBusy({
       busy: () =>
@@ -747,6 +748,7 @@ export default function App() {
           caregiverMenuOpen: caregiverMenuOpen(),
           screen: screen(),
           sinceLastInputMs: Date.now() - lastUserInputAt,
+          speaking: window.speechSynthesis?.speaking ?? false,
         }),
       emergency: () => emergencyActive() || awaitingFirstTouch(),
     })

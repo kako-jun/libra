@@ -57,13 +57,15 @@ Hono on Cloudflare Workers。現時点では薄い API に留める。
 **reload してよいか（defer）**: reload するとメモリ上の状態は消える。本人の入力を壊さないよう、次のいずれかが真の間は overlay も reload も出さず、3秒ごとに見直す。
 
 - 文字入力中（text 系 input・textarea・contentEditable にフォーカス。スライダー等は対象外）
-- アプリ状態が busy（`appBusy.computeBusy`。App.tsx が `registerAppBusy` で登録）: 文字盤の未送信テキスト（`letterText`）／モールスの未送信テキスト・入力途中の符号（`morseText`・`morseView.code`）／モールス・押下時間の下限の長押し中（`morseHold`・`holdProgress`）／スイッチ・キー・ポインターを押している最中／介助者用メニューを開いている間（設定編集・入力テストを含む）／ホーム以外の画面（痛み部位選択など階層の途中。`screen`・`painChoice`・`scanState` は画面に紐づく）／直近30秒以内に入力があった
-- 通常入力の defer は最大60秒で打ち切り、強制的に進める（永久に更新できなくならないため）
-- **緊急が成立中・復元中（`emergencyActive`／`awaitingFirstTouch`）は上限なしで defer する**。overlay は緊急表示（上部の帯）と本人の操作を覆うので、緊急が解除されるまで出さず reload もしない。解除後の次の見直し（3秒以内）で通常どおり進む
+- アプリ状態が busy（`appBusy.computeBusy` が理由の強さ `hard`/`soft`/`none` を返す。App.tsx が `registerAppBusy` で登録）
+  - **hard**（消えると本人の入力が失われる）: 文字盤の未送信テキスト（`letterText`）／モールスの未送信テキスト・入力途中の符号（`morseText`・`morseView.code`）／モールス・押下時間の下限の長押し中（`morseHold`・`holdProgress`）／スイッチ・キー・ポインターを押している最中。**上限なし**で、解除まで無期限に待つ
+  - **soft**（消えても致命的でない）: 介助者用メニューを開いている間（設定編集・入力テストを含む）／ホーム以外の画面（痛み部位選択など階層の途中。`screen`・`painChoice`・`scanState` は画面に紐づく）／直近30秒以内に入力があった（`keydown`・`pointerdown`・`touchstart`。Gamepad・音声入力は無い）／読み上げ中（`speechSynthesis.speaking`）。下の最大60秒で打ち切る
+- soft busy・text 入力中の defer は最大60秒で打ち切り、強制的に進める（永久に更新できなくならないため）。この60秒は緊急中・hard busy 中は数えず（0に戻す）、解除後に改めて数え始める
+- **緊急が成立中・復元中（`emergencyActive`／`awaitingFirstTouch`）は上限なしで defer する**。overlay は緊急表示（上部の帯）と本人の操作を覆うので、緊急が解除されるまで出さず reload もしない。解除後は待ち時間が0から数え直しになり、soft busy などの通常の保護が再び効く
 
 保存済みの設定・緊急状態は localStorage にあるので reload で失われないが、上の未保存のメモリ状態は失われるため busy で守る。
 
-- overlay 表示の1.5秒後に reload する（`controllerchange` が来ない場合の fallback も兼ねる）。見た目は `globals.css` の `.pwa-update-overlay`（テーマ変数 `--message-bg` / `--message-text`、文字の大きさは `--font-scale`）なので、ハイコントラスト・ダークでも読める
+- overlay 表示の1.5秒後に reload する（`controllerchange` が来ない場合の fallback も兼ねる）。reload の直前に緊急・busy を再確認し、真なら overlay を外して待機に戻る（`SKIP_WAITING` は1回だけ）。overlay は `pointer-events: none` で本人のタップを飲まない。見た目は `globals.css` の `.pwa-update-overlay`（テーマ変数 `--message-bg` / `--message-text`、文字の大きさは `--font-scale`）なので、ハイコントラスト・ダークでも読める
 - reload ループ防止: 更新フロー進行中の二重起動は無視し、sessionStorage `libra:sw-update-time` で10秒の cooldown を持つ。cooldown の記録は **reload 実行の直前**（検知時や defer 中ではない）。cooldown 中に届いた更新は捨てず、cooldown が明けたあとページごとに1回だけ再試行する。再試行できなくても、新 SW は既に制御を取っているので次回起動で適用される
 - `offlineReady.ts` も `controllerchange` を購読するが、あちらは判定の再計算だけで互いに干渉しない
 - `watchServiceWorkerUpdate` の解除関数は index.tsx では捨てている（ページ常駐で監視をやめる場面がないため）

@@ -2668,6 +2668,8 @@ h1[data-fit='wrap'] {
   position: fixed;
   inset: 0;
   z-index: 99999;
+  /* 緊急・入力の再確認で外すまでの間も、本人のタップを飲まない */
+  pointer-events: none;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -6,6 +6,7 @@ import { initInstallCapture } from './lib/install'
 import {
   SW_UPDATE_STORAGE_KEY,
   createUpdateFlow,
+  hideUpdateOverlay,
   showUpdateOverlay,
   watchServiceWorkerUpdate,
 } from './lib/pwaUpdate'
@@ -47,6 +48,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       }
     },
     showOverlay: () => showUpdateOverlay(),
+    hideOverlay: () => hideUpdateOverlay(),
     reload: () => window.location.reload(),
     setTimeout: (fn, ms) => window.setTimeout(fn, ms),
   })

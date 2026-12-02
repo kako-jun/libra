@@ -18,11 +18,12 @@ const IDLE: BusyState = {
   caregiverMenuOpen: false,
   screen: 'home',
   sinceLastInputMs: Number.POSITIVE_INFINITY,
+  speaking: false,
 }
 
 describe('computeBusy', () => {
-  it('何も無ければ busy でない', () => {
-    expect(computeBusy(IDLE)).toBe(false)
+  it('何も無ければ none', () => {
+    expect(computeBusy(IDLE)).toBe('none')
   })
 
   it.each<[string, Partial<BusyState>]>([
@@ -32,27 +33,37 @@ describe('computeBusy', () => {
     ['モールスの長押し中', { morseHolding: true }],
     ['長押しの進捗中', { holdProgressing: true }],
     ['スイッチ押下中', { inputHeld: true }],
+  ])('%s は hard（上限なしで待つ）', (_name, patch) => {
+    expect(computeBusy({ ...IDLE, ...patch })).toBe('hard')
+  })
+
+  it.each<[string, Partial<BusyState>]>([
     ['介助者メニュー(入力テスト含む)', { caregiverMenuOpen: true }],
     ['痛み部位選択など階層の途中', { screen: 'painIntensity' }],
     ['直近の入力', { sinceLastInputMs: RECENT_INPUT_MS - 1 }],
-  ])('%s の間は busy', (_name, patch) => {
-    expect(computeBusy({ ...IDLE, ...patch })).toBe(true)
+    ['読み上げ中', { speaking: true }],
+  ])('%s は soft（上限つきで待つ）', (_name, patch) => {
+    expect(computeBusy({ ...IDLE, ...patch })).toBe('soft')
   })
 
-  it('直近の入力から時間が経てば busy でない', () => {
-    expect(computeBusy({ ...IDLE, sinceLastInputMs: RECENT_INPUT_MS })).toBe(false)
+  it('hard と soft が重なれば hard', () => {
+    expect(computeBusy({ ...IDLE, letterText: 'あ', screen: 'letters' })).toBe('hard')
+  })
+
+  it('直近の入力から時間が経てば none', () => {
+    expect(computeBusy({ ...IDLE, sinceLastInputMs: RECENT_INPUT_MS })).toBe('none')
   })
 })
 
 describe('registerAppBusy', () => {
-  it('未登録は false、登録後は probe の値、解除で false に戻る', () => {
-    expect(isAppBusy()).toBe(false)
+  it('未登録は none/false、登録後は probe の値、解除で false に戻る', () => {
+    expect(isAppBusy()).toBe('none')
     expect(isEmergencyHeld()).toBe(false)
-    const off = registerAppBusy({ busy: () => true, emergency: () => true })
-    expect(isAppBusy()).toBe(true)
+    const off = registerAppBusy({ busy: () => 'soft', emergency: () => true })
+    expect(isAppBusy()).toBe('soft')
     expect(isEmergencyHeld()).toBe(true)
     off()
-    expect(isAppBusy()).toBe(false)
+    expect(isAppBusy()).toBe('none')
     expect(isEmergencyHeld()).toBe(false)
   })
 })

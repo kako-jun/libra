@@ -22,28 +22,45 @@ export interface BusyState {
   screen: string
   /** 最後の入力からの経過ミリ秒（入力がまだ無ければ Infinity） */
   sinceLastInputMs: number
+  /** 読み上げ中（speechSynthesis.speaking） */
+  speaking: boolean
 }
+
+/**
+ * busy の強さ。
+ * - hard: 消えると本人の入力が失われる状態（未送信テキスト・入力途中の符号・押下中）。解除まで無期限に待つ
+ * - soft: 消えても致命的でない状態（介助者メニュー・ホーム以外の画面・直近の入力・読み上げ中）。最大 defer 時間で打ち切る
+ */
+export type BusyLevel = 'none' | 'soft' | 'hard'
 
 /** 最後の入力からこの時間以内は「操作の最中」とみなす（ミリ秒）。 */
 export const RECENT_INPUT_MS = 30_000
 
-/** 通常入力の busy 判定。真なら reload を保留する（最大 defer 時間の上限つき）。 */
-export function computeBusy(s: BusyState): boolean {
-  return (
+/** 通常入力の busy 判定。hard が優先（reload を保留する強さを返す）。 */
+export function computeBusy(s: BusyState): BusyLevel {
+  if (
     s.letterText !== '' ||
     s.morseText !== '' ||
     s.morseCode !== '' ||
     s.morseHolding ||
     s.holdProgressing ||
-    s.inputHeld ||
+    s.inputHeld
+  ) {
+    return 'hard'
+  }
+  if (
     s.caregiverMenuOpen ||
     s.screen !== 'home' ||
-    s.sinceLastInputMs < RECENT_INPUT_MS
-  )
+    s.sinceLastInputMs < RECENT_INPUT_MS ||
+    s.speaking
+  ) {
+    return 'soft'
+  }
+  return 'none'
 }
 
 interface Probes {
-  busy: () => boolean
+  busy: () => BusyLevel
   emergency: () => boolean
 }
 
@@ -57,9 +74,9 @@ export function registerAppBusy(next: Probes): () => void {
   }
 }
 
-/** 通常入力で reload を保留すべきか。App 未登録なら false。 */
-export function isAppBusy(): boolean {
-  return probes?.busy() ?? false
+/** 通常入力で reload を保留すべき強さ。App 未登録なら 'none'。 */
+export function isAppBusy(): BusyLevel {
+  return probes?.busy() ?? 'none'
 }
 
 /** 緊急が成立中・復元中か（真の間は上限なしで reload・overlay を保留する）。 */
