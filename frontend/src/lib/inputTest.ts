@@ -169,8 +169,15 @@ export function recordPointerCancel(
   const downs = Object.fromEntries(
     Object.entries(state.downs).filter(([k]) => !k.startsWith(prefix)),
   )
-  // pointercancel の button は -1 になりうるので、同じポインターの直前の記録があればそのボタンを使う
-  const button = state.last?.pointerId === event.pointerId ? state.last.button : event.button
+  // pointercancel の button は -1 になりうる。取り消されたポインターの押下中のキー(`${pointerId}:${button}`)から
+  // ボタンを復元する(複数ポインターで last が別のポインターでも取り違えない)。無ければ直前の記録、それも無ければ event
+  const pressed = Object.keys(state.downs).find((k) => k.startsWith(prefix))
+  const button =
+    pressed !== undefined
+      ? Number(pressed.slice(prefix.length))
+      : state.last?.pointerId === event.pointerId
+        ? state.last.button
+        : event.button
   return {
     last: {
       pointerId: event.pointerId,
@@ -189,7 +196,10 @@ export function releasePointerTest(state: PointerTestState): PointerTestState {
   return Object.keys(state.downs).length === 0 ? state : { ...state, downs: {} }
 }
 
-export const isPointerPressing = (state: PointerTestState) => Object.keys(state.downs).length > 0
+/** 表示中の記録(last)のポインターがまだ押されているか。ほかの指が押されているだけでは「押している間」にしない */
+export const isPointerPressing = (state: PointerTestState) =>
+  state.last !== null &&
+  Object.keys(state.downs).some((k) => k.startsWith(`${state.last?.pointerId}:`))
 
 /** ボタンの表示。マウスの左・右・中央・戻る・進む。タッチとペン先は button 0 なので種別で示す */
 export function formatPointerButton(button: number, pointerType: string): string {

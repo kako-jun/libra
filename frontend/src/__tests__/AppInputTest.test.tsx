@@ -595,3 +595,96 @@ describe('Issue #180: ポインター(マウス・ペン・タッチ)の押下�
     expect(shownMessage(c)).not.toBe(before)
   })
 })
+
+describe('Issue #180: ポインター記録のレビュー指摘', () => {
+  const pText = (c: HTMLElement, id: string) => text(c, `input-test-pointer-${id}`)
+  const ptr = (type: 'pointerDown' | 'pointerUp' | 'pointerCancel', el: Element, init: object) =>
+    fireEvent[type](el, { pointerType: 'touch', button: 0, ...init })
+
+  it('複数の指で、取り消された指のボタンは「ボタンなし」にならず元のボタンで出る', () => {
+    const c = openInputTest()
+    const panel = c.querySelector('.caregiver-tabpanel') as HTMLElement
+    ptr('pointerDown', panel, { pointerId: 1, pointerType: 'pen', button: 2 })
+    ptr('pointerDown', panel, { pointerId: 2, pointerType: 'touch' }) // last は 2 本目
+    ptr('pointerCancel', panel, { pointerId: 1, pointerType: 'pen', button: -1 })
+    expect(pText(c, 'button')).toBe('右（ペンのボタン）')
+    expect(pText(c, 'hold')).toBe('取り消し')
+  })
+
+  it('離しだけが届いても「押している間」と出ない。別の指が押されているだけでも出ない', () => {
+    const c = openInputTest()
+    const panel = c.querySelector('.caregiver-tabpanel') as HTMLElement
+    ptr('pointerDown', panel, { pointerId: 1 })
+    ptr('pointerUp', panel, { pointerId: 2 }) // 2 本目は離しだけ
+    expect(pText(c, 'hold')).toBe('不明')
+    expect(c.querySelector('#input-test-pointer-count')?.textContent).toBe('1 回')
+  })
+
+  it('ペンの消しゴム(button 5)が出る。戻る・進む(3・4)の押下も他のタブでは記録しない', () => {
+    const c = openInputTest()
+    const panel = c.querySelector('.caregiver-tabpanel') as HTMLElement
+    ptr('pointerDown', panel, { pointerId: 3, pointerType: 'pen', button: 5 })
+    expect(pText(c, 'button')).toBe('ペンの消しゴム')
+    selectCaregiverTab(c, 'モールス')
+    for (const button of [3, 4]) {
+      ptr('pointerDown', document.body, { pointerId: 9, pointerType: 'mouse', button })
+    }
+    expect(menuOpen(c)).toBe(false) // 従来どおり、パネル外の押下で閉じる
+  })
+
+  it('visibilitychange の非表示で押下中は解放される', () => {
+    const c = openInputTest()
+    ptr('pointerDown', c.querySelector('.caregiver-tabpanel') as Element, { pointerId: 1 })
+    expect(pText(c, 'hold')).toBe('押している間')
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    hidden.mockRestore()
+    expect(pText(c, 'hold')).toBe('不明')
+  })
+
+  it('同じ pointerId の再 pointerdown(離しの取りこぼし)は、新しい押下として数え直す', () => {
+    const c = openInputTest()
+    const panel = c.querySelector('.caregiver-tabpanel') as HTMLElement
+    ptr('pointerDown', panel, { pointerId: 1 })
+    vi.advanceTimersByTime(5000)
+    ptr('pointerDown', panel, { pointerId: 1 })
+    vi.advanceTimersByTime(200)
+    ptr('pointerUp', panel, { pointerId: 1 })
+    expect(pText(c, 'count')).toBe('2 回')
+    expect(pText(c, 'hold')).toBe('200 ms')
+  })
+
+  it('60 秒の自動クローズ: パネル内の押下で延び、パネル外(背景)の押下では延びない', () => {
+    const c = openInputTest()
+    vi.advanceTimersByTime(30000)
+    ptr('pointerDown', document.body, { pointerId: 1, pointerType: 'mouse' }) // 背景
+    vi.advanceTimersByTime(30000)
+    expect(menuOpen(c)).toBe(false) // 背景では延びず、開いてから 60 秒で閉じる
+    const d = openInputTest()
+    vi.advanceTimersByTime(30000)
+    ptr('pointerDown', d.querySelector('.caregiver-panel') as Element, { pointerId: 1 })
+    vi.advanceTimersByTime(59000)
+    expect(menuOpen(d)).toBe(true) // パネル内の押下で延びた
+    vi.advanceTimersByTime(1000)
+    expect(menuOpen(d)).toBe(false)
+  })
+
+  it('中央ボタンの mousedown は既定動作(オートスクロール)を止める。他のタブ・左ボタンでは止めない', () => {
+    const c = openInputTest()
+    const mouseDown = (button: number) => {
+      const e = new MouseEvent('mousedown', { button, bubbles: true, cancelable: true })
+      document.body.dispatchEvent(e)
+      return e.defaultPrevented
+    }
+    expect(mouseDown(1)).toBe(true)
+    expect(mouseDown(0)).toBe(false)
+    selectCaregiverTab(c, 'モールス')
+    expect(mouseDown(1)).toBe(false)
+  })
+
+  it('「介助者用」ボタンの離しだけが届いても記録しない', () => {
+    const c = openInputTest()
+    ptr('pointerUp', c.querySelector('.caregiver-button') as Element, { pointerId: 1 })
+    expect(c.querySelector('#input-test-pointer-empty')).not.toBeNull()
+  })
+})

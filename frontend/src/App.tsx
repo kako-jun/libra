@@ -1323,7 +1323,13 @@ export default function App() {
     }
 
     const onPointerUp = (event: PointerEvent) => {
-      if (caregiverMenuOpen() && caregiverTab() === 'inputtest') {
+      // 「介助者用」ボタンは、メニュー表示中は全画面のメニューに覆われて押せない(pointerdown を記録しない)ので、
+      // その離しも記録しない(離しだけの記録にならないように)
+      if (
+        caregiverMenuOpen() &&
+        caregiverTab() === 'inputtest' &&
+        !(event.target as Element | null)?.closest?.('.caregiver-button')
+      ) {
         setPointerTest((s) => recordPointerUp(s, pointerFields(event), performance.now()))
       }
       const rec = pointerSeen.get(event.pointerId)
@@ -1466,6 +1472,12 @@ export default function App() {
     const onContextMenu = (event: Event) => event.preventDefault()
     // Issue #180: 入力テスト表示中は、マウスの「戻る」「進む」ボタン(3・4)でブラウザの履歴移動をさせない
     // (押下を確かめたいだけなのに、ボタンを押すとアプリを離れてしまうため)。mouseup の既定動作を止める
+    // 中央ボタン(1)の mousedown も止める(Windows のブラウザはオートスクロールを始めることがある)
+    const onMouseDownMiddle = (event: MouseEvent) => {
+      if (event.button === 1 && caregiverMenuOpen() && caregiverTab() === 'inputtest') {
+        event.preventDefault()
+      }
+    }
     const onMouseUpHistoryButtons = (event: MouseEvent) => {
       if (event.button >= 3 && caregiverMenuOpen() && caregiverTab() === 'inputtest') {
         event.preventDefault()
@@ -1486,6 +1498,7 @@ export default function App() {
     window.addEventListener('click', onUserActivation, true)
     window.addEventListener('contextmenu', onContextMenu)
     window.addEventListener('mouseup', onMouseUpHistoryButtons)
+    window.addEventListener('mousedown', onMouseDownMiddle)
     const stopVisibilityResume = initToneVisibilityResume()
 
     onCleanup(() => {
@@ -1504,6 +1517,7 @@ export default function App() {
       window.removeEventListener('click', onUserActivation, true)
       window.removeEventListener('contextmenu', onContextMenu)
       window.removeEventListener('mouseup', onMouseUpHistoryButtons)
+      window.removeEventListener('mousedown', onMouseDownMiddle)
       stopVisibilityResume()
       clearCaregiverIdleTimer()
       morseInput.stop()

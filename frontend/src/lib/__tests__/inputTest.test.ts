@@ -186,7 +186,7 @@ describe('Issue #180: ポインターの記録', () => {
     s = recordPointerDown(s, ev(0, 'touch', 2), 1100)
     s = recordPointerUp(s, ev(0, 'touch', 2), 1500)
     expect(s.last?.holdMs).toBe(400)
-    expect(isPointerPressing(s)).toBe(true) // 1 本目はまだ押している
+    expect(Object.keys(s.downs)).toEqual(['1:0']) // 1 本目はまだ押している
     s = recordPointerUp(s, ev(0, 'touch', 1), 2000)
     expect(s.last?.holdMs).toBe(1000)
     expect(isPointerPressing(s)).toBe(false)
@@ -219,7 +219,7 @@ describe('Issue #180: ポインターの記録', () => {
     let s = recordPointerDown(INITIAL_POINTER_TEST, ev(0, 'touch', 1), 0)
     s = recordPointerDown(s, ev(0, 'touch', 2), 0)
     s = recordPointerCancel(s, ev(0, 'touch', 2))
-    expect(isPointerPressing(s)).toBe(true)
+    expect(Object.keys(s.downs)).toEqual(['1:0'])
   })
 
   it('releasePointerTest は押下中だけ解放し、結果は残す', () => {
@@ -254,5 +254,38 @@ describe('Issue #180: ポインターの記録', () => {
     const rec = recordPointerDown(INITIAL_POINTER_TEST, ev(0), 0).last!
     expect(formatPointerHold(rec, true)).toBe('押している間')
     expect(formatPointerHold(rec, false)).toBe('不明')
+  })
+})
+
+describe('Issue #180: レビュー指摘', () => {
+  const ev = (button: number, pointerType = 'mouse', pointerId = 1) => ({
+    pointerId,
+    button,
+    pointerType,
+  })
+
+  it('複数ポインターで、取り消されたポインターのボタンを downs から復元する', () => {
+    let s = recordPointerDown(INITIAL_POINTER_TEST, ev(2, 'pen', 1), 0)
+    s = recordPointerDown(s, ev(0, 'touch', 2), 10) // last は別のポインター
+    s = recordPointerCancel(s, ev(-1, 'pen', 1))
+    expect(s.last).toMatchObject({ pointerId: 1, button: 2, canceled: true })
+    expect(isPointerPressing(s)).toBe(false) // 取り消された 1 は押していない(2 は押しているが表示対象ではない)
+  })
+
+  it('isPointerPressing は表示中のポインターが押されているときだけ true', () => {
+    let s = recordPointerDown(INITIAL_POINTER_TEST, ev(0, 'touch', 1), 0)
+    s = recordPointerUp(s, ev(0, 'touch', 2), 5) // 離しだけ(last は pointerId 2)
+    expect(s.last).toMatchObject({ pointerId: 2, holdMs: null, count: 1 })
+    expect(isPointerPressing(s)).toBe(false) // 1 は押しているが、表示中は 2
+    expect(isPointerPressing(INITIAL_POINTER_TEST)).toBe(false)
+    const only = recordPointerUp(INITIAL_POINTER_TEST, ev(0), 5)
+    expect(isPointerPressing(only)).toBe(false)
+  })
+
+  it('同じ pointerId の再 pointerdown は押下時刻を更新し、回数を数える', () => {
+    let s = recordPointerDown(INITIAL_POINTER_TEST, ev(0), 0)
+    s = recordPointerDown(s, ev(0), 5000)
+    s = recordPointerUp(s, ev(0), 5200)
+    expect(s.last).toMatchObject({ holdMs: 200, count: 2 })
   })
 })
