@@ -1,0 +1,243 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  DEFER_CHECK_INTERVAL_MS,
+  MAX_DEFER_MS,
+  OVERLAY_DELAY_MS,
+  UPDATE_COOLDOWN_MS,
+  canStartUpdateFlow,
+  createUpdateFlow,
+  isEditingElement,
+  isUpdateCooldownActive,
+  shouldContinueDeferring,
+  showUpdateOverlay,
+  watchServiceWorkerUpdate,
+} from '../pwaUpdate'
+
+describe('isUpdateCooldownActive', () => {
+  it('未更新・期間経過後は false、期間内は true、未来時刻は false', () => {
+    expect(isUpdateCooldownActive(null, 1000)).toBe(false)
+    expect(isUpdateCooldownActive(1000, 1000 + UPDATE_COOLDOWN_MS - 1)).toBe(true)
+    expect(isUpdateCooldownActive(1000, 1000 + UPDATE_COOLDOWN_MS)).toBe(false)
+    expect(isUpdateCooldownActive(5000, 1000)).toBe(false) // 未来時刻は cooldown としない
+  })
+})
+
+describe('isEditingElement / shouldContinueDeferring', () => {
+  it('textarea・text 系 input・contentEditable は入力中、range/checkbox/button は違う', () => {
+    const mk = (html: string) => {
+      const d = document.createElement('div')
+      d.innerHTML = html
+      return d.firstElementChild as Element
+    }
+    expect(isEditingElement(null)).toBe(false)
+    expect(isEditingElement(mk('<textarea></textarea>'))).toBe(true)
+    expect(isEditingElement(mk('<input type="text">'))).toBe(true)
+    expect(isEditingElement(mk('<input>'))).toBe(true)
+    expect(isEditingElement(mk('<input type="range">'))).toBe(false)
+    expect(isEditingElement(mk('<input type="checkbox">'))).toBe(false)
+    expect(isEditingElement(mk('<button></button>'))).toBe(false)
+    const ce = mk('<div></div>') as HTMLElement
+    Object.defineProperty(ce, 'isContentEditable', { value: true })
+    expect(isEditingElement(ce)).toBe(true)
+  })
+
+  it('入力中でも上限に達したら待たない', () => {
+    const ta = document.createElement('textarea')
+    expect(shouldContinueDeferring(ta, 0)).toBe(true)
+    expect(shouldContinueDeferring(ta, MAX_DEFER_MS - 1)).toBe(true)
+    expect(shouldContinueDeferring(ta, MAX_DEFER_MS)).toBe(false)
+    expect(shouldContinueDeferring(null, 0)).toBe(false)
+  })
+
+  it('canStartUpdateFlow は進行中なら false', () => {
+    expect(canStartUpdateFlow(false)).toBe(true)
+    expect(canStartUpdateFlow(true)).toBe(false)
+  })
+})
+
+function makeFlow(overrides: { active?: () => Element | null; last?: number | null } = {}) {
+  vi.useFakeTimers()
+  let last: number | null = overrides.last ?? null
+  const calls = { overlay: 0, reload: 0, marks: [] as number[] }
+  const flow = createUpdateFlow({
+    getActiveElement: overrides.active ?? (() => null),
+    now: () => Date.now(),
+    readLastUpdatedAt: () => last,
+    markUpdated: (at) => {
+      last = at
+      calls.marks.push(at)
+    },
+    showOverlay: () => void calls.overlay++,
+    reload: () => void calls.reload++,
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+  })
+  return { flow, calls }
+}
+
+describe('createUpdateFlow', () => {
+  it('入力中でなければ overlay を出し、猶予後に 1 回だけ reload する', () => {
+    const { flow, calls } = makeFlow()
+    expect(flow.trigger()).toBe(true)
+    expect(calls.overlay).toBe(1)
+    expect(calls.reload).toBe(0)
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS)
+    expect(calls.reload).toBe(1)
+    vi.advanceTimersByTime(60_000)
+    expect(calls.reload).toBe(1)
+    vi.useRealTimers()
+  })
+
+  it('進行中の二重起動は無視する', () => {
+    const { flow, calls } = makeFlow()
+    expect(flow.trigger()).toBe(true)
+    expect(flow.trigger()).toBe(false)
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS)
+    expect(calls.reload).toBe(1)
+    expect(calls.overlay).toBe(1)
+    vi.useRealTimers()
+  })
+
+  it('cooldown 中は開始しない（reload ループ防止）', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(100_000)
+    const { flow, calls } = makeFlow({ last: Date.now() - 1000 })
+    expect(flow.trigger()).toBe(false)
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS * 2)
+    expect(calls.overlay).toBe(0)
+    expect(calls.reload).toBe(0)
+    vi.useRealTimers()
+  })
+
+  it('入力中は overlay も reload も出さず、入力が終わってから進む', () => {
+    let el: Element | null = document.createElement('textarea')
+    const { flow, calls } = makeFlow({ active: () => el })
+    flow.trigger()
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS * 3)
+    expect(calls.overlay).toBe(0)
+    expect(calls.reload).toBe(0)
+    el = null
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS)
+    expect(calls.overlay).toBe(1)
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS)
+    expect(calls.reload).toBe(1)
+    vi.useRealTimers()
+  })
+
+  it('入力中が続いても上限で強制的に進む', () => {
+    const { flow, calls } = makeFlow({ active: () => document.createElement('input') })
+    flow.trigger()
+    vi.advanceTimersByTime(MAX_DEFER_MS + DEFER_CHECK_INTERVAL_MS)
+    expect(calls.overlay).toBe(1)
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS)
+    expect(calls.reload).toBe(1)
+    vi.useRealTimers()
+  })
+
+  it('cooldown は defer 待機に入る前に記録する', () => {
+    const { flow, calls } = makeFlow({ active: () => document.createElement('textarea') })
+    flow.trigger()
+    expect(calls.marks).toHaveLength(1)
+    vi.useRealTimers()
+  })
+
+  it('dispose 後は reload しない（待機中・猶予中とも）', () => {
+    const a = makeFlow({ active: () => document.createElement('textarea') })
+    a.flow.trigger()
+    a.flow.dispose()
+    vi.advanceTimersByTime(MAX_DEFER_MS * 2)
+    expect(a.calls.overlay).toBe(0)
+    expect(a.calls.reload).toBe(0)
+    vi.useRealTimers()
+
+    const b = makeFlow()
+    b.flow.trigger()
+    b.flow.dispose()
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS)
+    expect(b.calls.reload).toBe(0)
+    expect(a.flow.trigger()).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it('activate は overlay 表示時（入力が終わってから）に呼ぶ', () => {
+    let el: Element | null = document.createElement('textarea')
+    const { flow } = makeFlow({ active: () => el })
+    const activate = vi.fn()
+    flow.trigger(activate)
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS)
+    expect(activate).not.toHaveBeenCalled()
+    el = null
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS)
+    expect(activate).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+})
+
+describe('showUpdateOverlay', () => {
+  it('日本語の文言を 1 つだけ表示する', () => {
+    showUpdateOverlay()
+    showUpdateOverlay()
+    const els = document.querySelectorAll('#pwa-update-overlay')
+    expect(els).toHaveLength(1)
+    expect(els[0].textContent).toBe('新しいバージョンがあります。再起動します...')
+    els[0].remove()
+  })
+})
+
+describe('watchServiceWorkerUpdate', () => {
+  function setup(hasController: boolean, waiting: ServiceWorker | null = null) {
+    const container = new EventTarget() as EventTarget & { controller: unknown }
+    container.controller = hasController ? {} : null
+    const registration = Object.assign(new EventTarget(), {
+      waiting,
+      installing: null,
+      update: vi.fn().mockResolvedValue(undefined),
+    })
+    const flow = { trigger: vi.fn(), dispose: vi.fn() }
+    const stop = watchServiceWorkerUpdate(
+      registration as unknown as ServiceWorkerRegistration,
+      flow,
+      container as unknown as ServiceWorkerContainer,
+    )
+    return { container, registration, flow, stop }
+  }
+
+  it('起動時に update() を呼ぶ（失敗しても例外にしない）', async () => {
+    const { registration } = setup(true)
+    expect(registration.update).toHaveBeenCalledTimes(1)
+    registration.update.mockRejectedValue(new Error('offline'))
+  })
+
+  it('元から controller があれば controllerchange で更新フローを起動する', () => {
+    const { container, flow } = setup(true)
+    container.dispatchEvent(new Event('controllerchange'))
+    expect(flow.trigger).toHaveBeenCalledTimes(1)
+  })
+
+  it('初回 install（controller なし）の controllerchange では reload しない。その後の更新は拾う', () => {
+    const { container, flow } = setup(false)
+    container.dispatchEvent(new Event('controllerchange'))
+    expect(flow.trigger).not.toHaveBeenCalled()
+    container.dispatchEvent(new Event('controllerchange'))
+    expect(flow.trigger).toHaveBeenCalledTimes(1)
+  })
+
+  it('既に waiting な SW があれば起動し、activate で SKIP_WAITING を送る', () => {
+    const worker = { postMessage: vi.fn() }
+    const { flow } = setup(true, worker as unknown as ServiceWorker)
+    expect(flow.trigger).toHaveBeenCalledTimes(1)
+    flow.trigger.mock.calls[0][0]()
+    expect(worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' })
+  })
+
+  it('controller が無いときの waiting は無視する', () => {
+    const { flow } = setup(false, { postMessage: vi.fn() } as unknown as ServiceWorker)
+    expect(flow.trigger).not.toHaveBeenCalled()
+  })
+
+  it('解除後は controllerchange に反応しない', () => {
+    const { container, flow, stop } = setup(true)
+    stop()
+    container.dispatchEvent(new Event('controllerchange'))
+    expect(flow.trigger).not.toHaveBeenCalled()
+  })
+})

@@ -50,6 +50,15 @@ Hono on Cloudflare Workers。現時点では薄い API に留める。
 - ページ側（`frontend/src/lib/offlineReady.ts`）が「オフライン準備ができているか」を確認する際は、SW に `postMessage({type:'GET_CACHE_NAME'})` で問い合わせて現在の `CACHE_NAME` を教えてもらい、そのキャッシュに `/` と実際に参照中の JS/CSS が揃っているかで判定する（キャッシュ名のプレフィックス一致等の推測はしない。一時名 `-installing` と取り違える恐れがあるため）。未完了のあいだは、既存の `registration` が無ければ `navigator.serviceWorker.register()` を呼び直し(初回 install 失敗時は registration 自体が残らないため)、あれば `registration.update()` を呼ぶ。再試行の間隔は5分から始まり失敗するたびに倍にして60分で打ち止め、成功したら5分にリセットする(指数バックオフ)。`navigator.onLine===false` のあいだは試みない
 - `frontend/e2e/offline.e2e.mjs`(他の e2e は `navigation` / `layout` / `theme` / `font`。CI で全件実行する)が、素の静的配信・Cloudflare Pages 相当（`/index.html` 308 リダイレクト）・ドットファイル 404 環境の3パターンでオフライン起動（reload・ディープリンク直接アクセス）を Playwright で検証する。加えて、install 時の 5xx で旧 SW が生き残ること（新旧 CACHE_NAME が衝突する場合を含む）も検証する。レイアウトの崩れ・重なりは `layout.e2e.mjs` が検証する
 
+### 更新の自動再起動（Issue #187）
+
+`frontend/src/lib/pwaUpdate.ts`（配線は `src/index.tsx`）。新しい版を検知したら「新しいバージョンがあります。再起動します...」を出して自動で reload する。`sw.js` は install 完了時に自分で `skipWaiting()` するので、起動中のページには新 SW が制御を取った `controllerchange` として届く（元から controller があったときだけ更新とみなし、初回 install の claim では reload しない）。起動時に `registration.update()` も呼ぶ。waiting な SW が残っていれば defer 後に `SKIP_WAITING` を送る。
+
+- 文字入力中（text 系 input・textarea・contentEditable にフォーカス。スライダー等は対象外）は overlay も reload も保留し、3秒ごとに見直す。最大60秒で強制的に進める。設定・緊急状態は localStorage に即時保存済みなので reload で失われない
+- overlay 表示の1.5秒後に reload する（`controllerchange` が来ない場合の fallback も兼ねる）
+- reload ループ防止: 更新フロー進行中の二重起動は無視し、sessionStorage `libra:sw-update-time` で10秒の cooldown を持つ
+- `offlineReady.ts` も `controllerchange` を購読するが、あちらは判定の再計算だけで互いに干渉しない
+
 ## Storage
 
 localStorage に3つのキーで保存する。

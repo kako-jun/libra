@@ -2,6 +2,12 @@
 import { render } from 'solid-js/web'
 import App from './App'
 import { initInstallCapture } from './lib/install'
+import {
+  SW_UPDATE_STORAGE_KEY,
+  createUpdateFlow,
+  showUpdateOverlay,
+  watchServiceWorkerUpdate,
+} from './lib/pwaUpdate'
 // BIZ UDGothic(全字)を同梱してオフラインでも動くようにする（requirements.md §8、Issue #156）。
 import './styles/fonts.css'
 import './styles/globals.css'
@@ -17,9 +23,38 @@ window.addEventListener('gesturestart', (event) => event.preventDefault())
 // Issue #5: Service Worker はアプリ本体をキャッシュしてオフライン動作を成り立たせる。
 // dev サーバーでは古いビルドのキャッシュに悩まされるため、本番ビルドでのみ登録する
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((error: unknown) => {
-    console.error('Service Worker registration failed:', error)
+  // Issue #187: 新しい版を検知したら overlay を出して自動で再起動する（入力中は待つ）
+  const updateFlow = createUpdateFlow({
+    getActiveElement: () => document.activeElement,
+    now: () => Date.now(),
+    readLastUpdatedAt: () => {
+      try {
+        const raw = sessionStorage.getItem(SW_UPDATE_STORAGE_KEY)
+        const n = raw === null ? NaN : Number(raw)
+        return Number.isFinite(n) ? n : null
+      } catch {
+        return null
+      }
+    },
+    markUpdated: (at) => {
+      try {
+        sessionStorage.setItem(SW_UPDATE_STORAGE_KEY, String(at))
+      } catch {
+        // sessionStorage が使えなくても更新自体は進める
+      }
+    },
+    showOverlay: () => showUpdateOverlay(),
+    reload: () => window.location.reload(),
+    setTimeout: (fn, ms) => window.setTimeout(fn, ms),
   })
+  navigator.serviceWorker
+    .register('/sw.js', { scope: '/' })
+    .then((registration) => {
+      watchServiceWorkerUpdate(registration, updateFlow)
+    })
+    .catch((error: unknown) => {
+      console.error('Service Worker registration failed:', error)
+    })
 }
 
 const root = document.getElementById('app')
