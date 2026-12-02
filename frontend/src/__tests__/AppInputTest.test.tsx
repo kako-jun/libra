@@ -332,6 +332,41 @@ describe('Issue #7: タブ移動・リセット・保持・自動クローズ', 
     expect(text(c, 'input-test-count')).toBe('2 回')
   })
 
+  const arriveByArrowRightWithoutKeyUp = (c: HTMLElement) => {
+    selectCaregiverTab(c, 'モールス')
+    const tab = Array.from(c.querySelectorAll<HTMLElement>('[role="tab"]')).find(
+      (t) => t.textContent === 'モールス',
+    ) as HTMLElement
+    tab.focus()
+    fireEvent.keyDown(tab, { key: 'ArrowRight', code: 'ArrowRight' })
+    expect(selectedLabel(c)).toBe('入力テスト')
+    // keyup は届かないまま
+  }
+
+  it('タブ移動の → の keyup を取りこぼして blur しても、入力テストでの次の → は新規押下として 1 回記録される', () => {
+    const c = openInputTest()
+    arriveByArrowRightWithoutKeyUp(c)
+    window.dispatchEvent(new Event('blur'))
+    keyDown({ key: 'ArrowRight', code: 'ArrowRight' })
+    expect(text(c, 'input-test-key')).toBe('ArrowRight')
+    expect(text(c, 'input-test-count')).toBe('1 回')
+    vi.advanceTimersByTime(200)
+    keyUp({ key: 'ArrowRight', code: 'ArrowRight' })
+    expect(text(c, 'input-test-hold')).toBe('200 ms')
+  })
+
+  it('タブ移動の → の keyup を取りこぼして非表示になっても、次の新規の → は記録される', () => {
+    const c = openInputTest()
+    arriveByArrowRightWithoutKeyUp(c)
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    hidden.mockRestore()
+    keyDown({ key: 'ArrowRight', code: 'ArrowRight' })
+    expect(text(c, 'input-test-count')).toBe('1 回')
+    keyUp({ key: 'ArrowRight', code: 'ArrowRight' })
+    expect(text(c, 'input-test-hold')).not.toBeNull()
+  })
+
   it('「表示を消す」で初期表示(まだ何も受けていません)に戻り、次の押下は 1 回から数え直す', () => {
     const c = openInputTest()
     keyDown({ key: 'a', code: 'KeyA' })

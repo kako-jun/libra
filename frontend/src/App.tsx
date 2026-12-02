@@ -831,6 +831,7 @@ export default function App() {
   }
 
   const closeCaregiverMenu = () => {
+    tabNavKeyCode = null
     setCaregiverMenuOpen(false)
     clearCaregiverIdleTimer()
     goTo('home')
@@ -1344,7 +1345,8 @@ export default function App() {
           if (event.defaultPrevented && onTab && isCaregiverTabNavKey(event)) return
           // 同じキーを押し続けた OS リピートも記録しない(最初の押下を skip したのに、リピートだけ
           // 記録すると keyup が skip されて「押している間」で固定される)
-          if (tabNavKeyCode !== null && event.code === tabNavKeyCode) {
+          // リピートだけを無視する(新規押下は、stale な tabNavKeyCode が残っていても記録する)
+          if (event.repeat && tabNavKeyCode !== null && event.code === tabNavKeyCode) {
             event.preventDefault()
             return
           }
@@ -1416,6 +1418,7 @@ export default function App() {
       resetIdleSteps()
       input.cancelAll()
       setInputTest(releaseInputTest) // 入力テストの押下中も解放する(keyup の取りこぼし)
+      tabNavKeyCode = null // タブ移動の押下も keyup を取りこぼすので忘れる
     }
     const onBlur = () => releaseAll()
     const onVisibilityHidden = () => {
@@ -1593,6 +1596,7 @@ export default function App() {
 
   const openCaregiverMenu = () => {
     if (caregiverMenuOpen()) return
+    tabNavKeyCode = null
     resetIdleSteps()
     input.cancelAll()
     setCaregiverTab('status')
