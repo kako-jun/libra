@@ -1342,6 +1342,13 @@ export default function App() {
         if (caregiverTab() === 'inputtest') {
           // タブ移動(onCaregiverTabKeyDown)で今この押下により入力テストへ着いたときは、その押下は記録しない
           if (event.defaultPrevented && onTab && isCaregiverTabNavKey(event)) return
+          // 同じキーを押し続けた OS リピートも記録しない(最初の押下を skip したのに、リピートだけ
+          // 記録すると keyup が skip されて「押している間」で固定される)
+          if (tabNavKeyCode !== null && event.code === tabNavKeyCode) {
+            event.preventDefault()
+            return
+          }
+          tabNavKeyCode = null
           // Tab はフォーカス移動に残す(記録も preventDefault もしない)
           if (!isInputTestIgnoredKey(event.key)) {
             event.preventDefault()
@@ -1387,7 +1394,7 @@ export default function App() {
 
     const onKeyUp = (event: KeyboardEvent) => {
       const navCode = tabNavKeyCode
-      tabNavKeyCode = null
+      if (navCode === null || navCode === event.code) tabNavKeyCode = null
       if (
         caregiverMenuOpen() &&
         caregiverTab() === 'inputtest' &&

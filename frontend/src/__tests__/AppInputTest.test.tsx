@@ -295,6 +295,43 @@ describe('Issue #7: タブ移動・リセット・保持・自動クローズ', 
     expect(text(c, 'input-test-key')).toBe('ArrowRight')
   })
 
+  it('他のタブから → を押し続けて入力テストへ着いても、リピートは記録されず「押している間」で固定されない', () => {
+    const c = openInputTest()
+    selectCaregiverTab(c, 'モールス')
+    const tab = Array.from(c.querySelectorAll<HTMLElement>('[role="tab"]')).find(
+      (t) => t.textContent === 'モールス',
+    ) as HTMLElement
+    tab.focus()
+    fireEvent.keyDown(tab, { key: 'ArrowRight', code: 'ArrowRight' })
+    expect(selectedLabel(c)).toBe('入力テスト')
+    const active = document.activeElement as HTMLElement
+    for (let i = 0; i < 3; i++) {
+      const notPrevented = fireEvent.keyDown(active, {
+        key: 'ArrowRight',
+        code: 'ArrowRight',
+        repeat: true,
+      })
+      expect(notPrevented).toBe(false) // 既定動作は止める
+    }
+    expect(isEmpty(c)).toBe(true) // リピートも記録しない
+    expect(c.textContent).not.toContain('押している間')
+    keyUp({ key: 'ArrowRight', code: 'ArrowRight' })
+    expect(isEmpty(c)).toBe(true)
+    expect(c.textContent).not.toContain('押している間')
+    // その後の通常のキーは正常に記録される(1 回目、押下中 → 離して時間が出る)
+    keyDown({ key: 'a', code: 'KeyA' })
+    expect(text(c, 'input-test-count')).toBe('1 回')
+    expect(text(c, 'input-test-repeat')).toBe('なし')
+    vi.advanceTimersByTime(300)
+    keyUp({ key: 'a', code: 'KeyA' })
+    expect(text(c, 'input-test-hold')).toBe('300 ms')
+    expect(c.textContent).not.toContain('押している間')
+    // 同じ → をもう一度押せば、今度は記録される
+    keyDown({ key: 'ArrowRight', code: 'ArrowRight' })
+    expect(text(c, 'input-test-key')).toBe('ArrowRight')
+    expect(text(c, 'input-test-count')).toBe('2 回')
+  })
+
   it('「表示を消す」で初期表示(まだ何も受けていません)に戻り、次の押下は 1 回から数え直す', () => {
     const c = openInputTest()
     keyDown({ key: 'a', code: 'KeyA' })
