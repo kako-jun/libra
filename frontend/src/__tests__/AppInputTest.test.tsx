@@ -440,7 +440,7 @@ describe('Issue #180: ポインター(マウス・ペン・タッチ)の押下�
     expect(c.querySelector('#input-test-pointer-empty')).not.toBeNull()
   })
 
-  it('戻る・進むボタン(3・4)の mouseup は既定動作(履歴移動)を止める。左ボタンや他のタブでは止めない', () => {
+  it('戻る・進むボタン(3・4)の mouseup は既定動作(履歴移動)を止める。左ボタンと文字を入れる欄の上では止めない。他のタブでも止める(Issue #181)', () => {
     const c = openInputTest()
     const mouseUp = (button: number) => {
       const e = new MouseEvent('mouseup', { button, bubbles: true, cancelable: true })
@@ -451,7 +451,11 @@ describe('Issue #180: ポインター(マウス・ペン・タッチ)の押下�
     expect(mouseUp(4)).toBe(true)
     expect(mouseUp(0)).toBe(false)
     selectCaregiverTab(c, 'モールス')
-    expect(mouseUp(3)).toBe(false)
+    expect(mouseUp(3)).toBe(true)
+    const field = document.body.appendChild(document.createElement('input'))
+    const onField = new MouseEvent('mouseup', { button: 3, bubbles: true, cancelable: true })
+    field.dispatchEvent(onField)
+    expect(onField.defaultPrevented).toBe(false)
   })
 
   it('マウスの左・中央・右・戻る・進むの押下が、ボタン・種別・時間・回数で出る', () => {
@@ -669,7 +673,7 @@ describe('Issue #180: ポインター記録のレビュー指摘', () => {
     expect(menuOpen(d)).toBe(false)
   })
 
-  it('中央ボタンの mousedown は既定動作(オートスクロール)を止める。他のタブ・左ボタンでは止めない', () => {
+  it('中央ボタンの mousedown は既定動作(オートスクロール)を止める。左ボタンと文字を入れる欄の上では止めない。他のタブでも止める(Issue #181)', () => {
     const c = openInputTest()
     const mouseDown = (button: number) => {
       const e = new MouseEvent('mousedown', { button, bubbles: true, cancelable: true })
@@ -679,7 +683,11 @@ describe('Issue #180: ポインター記録のレビュー指摘', () => {
     expect(mouseDown(1)).toBe(true)
     expect(mouseDown(0)).toBe(false)
     selectCaregiverTab(c, 'モールス')
-    expect(mouseDown(1)).toBe(false)
+    expect(mouseDown(1)).toBe(true)
+    const field = document.body.appendChild(document.createElement('textarea'))
+    const onField = new MouseEvent('mousedown', { button: 1, bubbles: true, cancelable: true })
+    field.dispatchEvent(onField)
+    expect(onField.defaultPrevented).toBe(false)
   })
 
   it('「介助者用」ボタンの離しだけが届いても記録しない', () => {

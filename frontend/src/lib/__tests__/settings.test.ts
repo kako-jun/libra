@@ -20,6 +20,7 @@ describe('normalizeSettings', () => {
       debounceMs: 1000,
       minHoldMs: 500,
       activateOn: 'release',
+      pressMode: 'anywhere',
       auditoryScan: true,
       voiceMode: 'short',
       fontSize: 'large',
@@ -96,7 +97,9 @@ describe('normalizeSettings', () => {
     it.each(['0', null, Number.NaN, Number.NEGATIVE_INFINITY])(
       '数値でない値・有限でない値(%s)は既定値にフォールバックする',
       (value) => {
-        expect(normalizeSettings({ debounceMs: value }).debounceMs).toBe(DEFAULT_SETTINGS.debounceMs)
+        expect(normalizeSettings({ debounceMs: value }).debounceMs).toBe(
+          DEFAULT_SETTINGS.debounceMs,
+        )
       },
     )
     it('既定値は 500 のまま', () => {
@@ -108,7 +111,9 @@ describe('normalizeSettings', () => {
     })
     it('取り込みの 0.1 秒未満は、今の値に関わらず 100 になる', () => {
       const text = JSON.stringify({ app: 'libra', version: 1, debounceMs: 0 })
-      expect(parseSettingsJson(text, { ...DEFAULT_SETTINGS, debounceMs: 1200 })?.debounceMs).toBe(100)
+      expect(parseSettingsJson(text, { ...DEFAULT_SETTINGS, debounceMs: 1200 })?.debounceMs).toBe(
+        100,
+      )
     })
     it('上限(3000)はそのまま通過する', () => {
       expect(normalizeSettings({ debounceMs: 3000 }).debounceMs).toBe(3000)
@@ -234,6 +239,20 @@ describe('saveSettings', () => {
       throw new Error('quota exceeded')
     })
     expect(() => saveSettings(DEFAULT_SETTINGS)).not.toThrow()
+  })
+
+  it('Issue #181: 画面を押したときの扱いは、不正値・欠落値なら既定(押した場所のパネルを選ぶ)', () => {
+    expect(DEFAULT_SETTINGS.pressMode).toBe('tile')
+    expect(normalizeSettings({}).pressMode).toBe('tile')
+    expect(normalizeSettings({ pressMode: 'anywhere' }).pressMode).toBe('anywhere')
+    expect(normalizeSettings({ pressMode: 'tile' }).pressMode).toBe('tile')
+    for (const bad of ['x', '', null, 1, true, {}, []]) {
+      expect(normalizeSettings({ pressMode: bad }).pressMode, String(bad)).toBe('tile')
+    }
+    // 不正値は、今の設定(base)のままにする(取り込みで黙って既定に戻さない)
+    const base = { ...DEFAULT_SETTINGS, pressMode: 'anywhere' as const }
+    expect(normalizeSettings({ pressMode: 'x' }, base).pressMode).toBe('anywhere')
+    expect(normalizeSettings({}, base).pressMode).toBe('anywhere')
   })
 
   it('Issue #6: 押す時間の下限・決定タイミングを検証して丸める', () => {
@@ -407,6 +426,7 @@ describe('Issue #117: resetSettingsSection(タブごとに初期値へ戻す)', 
     debounceMs: 1500,
     minHoldMs: 700,
     activateOn: 'release',
+    pressMode: 'anywhere',
     auditoryScan: true,
     morseEnabled: true,
     morseDashMs: 900,
@@ -450,6 +470,7 @@ describe('Issue #117: resetSettingsSection(タブごとに初期値へ戻す)', 
         'debounceMs',
         'minHoldMs',
         'activateOn',
+        'pressMode',
         'auditoryScan',
       ].sort(),
     )

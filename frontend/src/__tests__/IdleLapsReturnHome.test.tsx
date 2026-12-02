@@ -284,19 +284,19 @@ describe('Issue #76: 下位画面の無入力3周でホームへ自動復帰', (
       expect(isHome(container)).toBe(true)
     })
 
-    it('何も選ばない押下(背景の主ボタン以外)でも数え直しになり、触れている間は戻らない', () => {
+    it('何も選ばない押下(ボタンへの押下)でも数え直しになり、触れている間は戻らない', () => {
       const { container } = render(() => <App />)
       openDiscomfort(container)
       const n = tileCount(container)
-      const board = container.querySelector('.grid-board') as HTMLElement
+      const caregiver = document.body.appendChild(document.createElement('button'))
       advanceSteps(container, n * 2 + 1) // あと少しで戻る状態
       expect(isHome(container)).toBe(false)
-      fireEvent.pointerDown(board, { pointerId: 7, button: 2 })
+      fireEvent.pointerDown(caregiver, { pointerId: 7 })
       advanceSteps(container, n * 3 + 5) // 触れたまま 3周ぶん超過
       expect(isHome(container)).toBe(false)
       expect(screenLabel(container)).toContain('不快')
       fireEvent.pointerUp(window, { pointerId: 7 })
-      expect(screenLabel(container)).toContain('不快') // 主ボタン以外は何も実行しない
+      expect(screenLabel(container)).toContain('不快') // ボタンへの押下は背景としては何も実行しない
       advanceToJustBeforeReturn(container, n)
       expect(isHome(container)).toBe(false) // 離してから 3周ぶんに足りない
       advanceSteps(container, 1)
@@ -306,18 +306,17 @@ describe('Issue #76: 下位画面の無入力3周でホームへ自動復帰', (
 
   describe('Issue #169: 押下の終わりの通知が届かなかった接触は、次の pointerdown で捨てる(保険)', () => {
     // pointerdown だけ送り、pointerup / pointercancel を送らない(取りこぼした接触の合成)。
-    // 背景の主ボタン以外の押下は何も実行しないので、画面は変わらない
+    // ボタンへの押下は背景としては何も実行しないので、画面は変わらない
     const backgroundDown = (
       c: HTMLElement,
       pointerId: number,
       pointerType: string,
       isPrimary: boolean,
     ) =>
-      fireEvent.pointerDown(c.querySelector('.grid-board') as HTMLElement, {
+      fireEvent.pointerDown(document.body.appendChild(document.createElement('button')), {
         pointerId,
         pointerType,
         isPrimary,
-        button: 2,
       })
 
     it('終わりが届かない接触が残っても、別の pointerId で押して離すと、そこから3周ぶんで戻る', () => {
