@@ -2262,6 +2262,7 @@ export default function App() {
                 <div class="caregiver-item">
                   <ChoiceField
                     label="画面を押したとき"
+                    layout="stack"
                     options={PRESS_MODES}
                     labels={PRESS_MODE_LABELS}
                     value={settings().pressMode}

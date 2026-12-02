@@ -1835,7 +1835,7 @@ async function checkCaregiverChoices(chromium, port) {
   const server = await startServer('plain', port)
   const browser = await launchBrowser(chromium)
   const failures = []
-  const groupsByTab = { 選び方: 1, 音と振動: 2, 表示: 2 }
+  const groupsByTab = { 選び方: 2, 音と振動: 2, 表示: 2 }
   try {
     for (const viewport of [
       { width: 240, height: 653 },
@@ -1860,6 +1860,7 @@ async function checkCaregiverChoices(chromium, port) {
             const groups = await page.evaluate(() =>
               Array.from(document.querySelectorAll('.caregiver-radios'), (group) => ({
                 contentWidth: group.classList.contains('is-content-width'),
+                stacked: group.classList.contains('is-stacked'),
                 overflow: group.scrollWidth - group.clientWidth,
                 options: Array.from(group.querySelectorAll('.caregiver-radio'), (label) => {
                   const box = label.getBoundingClientRect()
@@ -1899,6 +1900,43 @@ async function checkCaregiverChoices(chromium, port) {
               const id = `${name} ${tab} ${group.options.map((o) => o.name).join('/')}`
               if (group.overflow > 0) failures.push(`${id}: 横にはみ出す(${group.overflow}px)`)
               const [first] = group.options
+              if (group.stacked) {
+                // Issue #181: 縦に積む欄(画面を押したとき)。名前が長いので 1 つずつ縦に並べ、全幅で 1 行・44px 以上。
+                // 文字は幅 320px 以上では 16px、それより狭い幅では 12px 以上 16px 以下(縮めるのは入らない幅だけ)
+                group.options.forEach((o, i) => {
+                  const prev = group.options[i - 1]
+                  if (prev && o.top < prev.top + 44 - 0.5)
+                    failures.push(`${id}: ${o.name} が縦に並んでいない`)
+                  if (prev && Math.abs(o.left - prev.left) > 0.5)
+                    failures.push(`${id}: 左端がそろわない`)
+                  if (o.height < 44) failures.push(`${id}: ${o.name} の高さ ${o.height}px`)
+                  if (o.right > viewport.width) failures.push(`${id}: ${o.name} が画面外`)
+                  if (o.textLeft < o.left - 0.5 || o.textRight > o.right + 0.5) {
+                    failures.push(`${id}: ${o.name} の文字が枠からはみ出す`)
+                  }
+                  if (o.lines !== 1 || o.textHeight > o.fontSize * 1.9) {
+                    failures.push(`${id}: ${o.name} が折り返す`)
+                  }
+                  const fontOk =
+                    viewport.width >= 320 ? o.fontSize === 16 : o.fontSize >= 12 && o.fontSize <= 16
+                  if (!fontOk) failures.push(`${id}: 文字が ${o.fontSize}px`)
+                  if (o.fontSize !== first.fontSize) failures.push(`${id}: 文字の大きさが不ぞろい`)
+                  if (o.weight !== (o.checked ? '700' : '400')) {
+                    failures.push(`${id}: ${o.name} の太さ ${o.weight}(選択中=${o.checked})`)
+                  }
+                  if (o.circleWidth !== 20) failures.push(`${id}: 丸の幅 ${o.circleWidth}px`)
+                  if ((o.circle !== 'rgba(0, 0, 0, 0)') !== o.checked) {
+                    failures.push(`${id}: ${o.name} の丸の塗りが違う`)
+                  }
+                  if (o.surface !== 'rgba(0, 0, 0, 0)' || o.border !== '0px') {
+                    failures.push(`${id}: ${o.name} がボタンのような面・枠を持つ`)
+                  }
+                })
+                if (group.options.filter((o) => o.checked).length !== 1) {
+                  failures.push(`${id}: 選択中が 1 つでない`)
+                }
+                continue
+              }
               const isTheme = first.name === '明るい'
               // 幅 280px 以下は、名前の長さに合わせる欄だけを確かめる(ほかの欄は 320px 以上が対象)
               if (viewport.width <= 280 && !isTheme) continue
