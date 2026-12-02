@@ -751,6 +751,7 @@ export default function App() {
           speaking: window.speechSynthesis?.speaking ?? false,
         }),
       emergency: () => emergencyActive() || awaitingFirstTouch(),
+      sinceLastInputMs: () => Date.now() - lastUserInputAt,
     })
     onCleanup(() => {
       for (const name of events) window.removeEventListener(name, mark, true)

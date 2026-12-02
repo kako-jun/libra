@@ -21,6 +21,10 @@ export const MAX_DEFER_MS = 60_000
 export const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000
 /** overlay を見せてから reload するまでの猶予（ミリ秒）。controllerchange が来ない場合の fallback も兼ねる。 */
 export const OVERLAY_DELAY_MS = 1_500
+/** overlay 表示中に緊急・hard busy を見張る間隔（ミリ秒）。緊急が成立したら 1 周期以内に overlay を外す。 */
+export const OVERLAY_WATCH_INTERVAL_MS = 100
+/** 直近の入力がこの時間（ミリ秒）以内なら、soft の経過カウントを進めず上限を延長する（本人が操作の最中）。 */
+export const ACTIVE_INPUT_EXTEND_MS = 5_000
 
 export const UPDATE_OVERLAY_TEXT = '新しいバージョンがあります。再起動します...'
 
@@ -36,6 +40,18 @@ export function isUpdateCooldownActive(
   if (lastUpdatedAt === null) return false
   const elapsed = now - lastUpdatedAt
   return elapsed >= 0 && elapsed < durationMs
+}
+
+/**
+ * 渡された要素が「未確定の draft を持つ text 入力」か。data-draft 属性を持ち、値が空でないもの
+ * （設定の取り込み欄に貼り付けた未取り込みの JSON など。消えると貼り直しになる）。
+ * フォーカス中なら hard 相当として上限なしで待つ。
+ */
+export function isUnsavedDraftElement(el: Element | null): boolean {
+  if (!el || !isEditingElement(el)) return false
+  if (!(el as HTMLElement).hasAttribute('data-draft')) return false
+  const value = (el as HTMLInputElement | HTMLTextAreaElement).value
+  return typeof value === 'string' && value !== ''
 }
 
 /** 渡された要素が文字入力中（text 系 input / textarea / contentEditable）か。 */
@@ -59,7 +75,7 @@ export function shouldContinueDeferring(
   deferredMs: number,
   maxDeferMs: number = MAX_DEFER_MS,
 ): boolean {
-  if (state.emergency || state.busy === 'hard') return true
+  if (state.emergency || state.busy === 'hard' || isUnsavedDraftElement(state.el)) return true
   return (isEditingElement(state.el) || state.busy === 'soft') && deferredMs < maxDeferMs
 }
 
@@ -74,6 +90,8 @@ export interface UpdateFlowDeps {
   isBusy: () => BusyLevel
   /** 緊急が成立中・復元中か（appBusy.isEmergencyHeld）。真の間は無期限に待つ */
   isEmergency: () => boolean
+  /** 直近 ACTIVE_INPUT_EXTEND_MS 以内に本人の入力があったか（soft の経過カウントを進めない判定）。省略時は false */
+  isInputActive?: () => boolean
   now: () => number
   readLastUpdatedAt: () => number | null
   markUpdated: (at: number) => void
@@ -120,13 +138,16 @@ export function createUpdateFlow(deps: UpdateFlowDeps): UpdateFlow {
       busy: deps.isBusy(),
       emergency: deps.isEmergency(),
     })
+    const isHard = (state: ReturnType<typeof stateNow>) =>
+      state.emergency || state.busy === 'hard' || isUnsavedDraftElement(state.el)
     const waitForIdle = () => {
       if (disposed) return
       const state = stateNow()
       if (shouldContinueDeferring(state, deferredMs)) {
-        // 緊急中・hard busy 中は待ち時間を数えない（解除直後に通常の保護なしで進まないように）
-        if (state.emergency || state.busy === 'hard') deferredMs = 0
-        else deferredMs += DEFER_CHECK_INTERVAL_MS
+        // 緊急中・hard busy・未確定 draft の入力中は待ち時間を数えない（解除直後に通常の保護なしで進まないように）。
+        // 直近 5 秒以内に入力があれば soft の経過も進めない（操作の最中に上限で打ち切らない）
+        if (isHard(state)) deferredMs = 0
+        else if (!deps.isInputActive?.()) deferredMs += DEFER_CHECK_INTERVAL_MS
         deps.setTimeout(waitForIdle, DEFER_CHECK_INTERVAL_MS)
         return
       }
@@ -135,11 +156,25 @@ export function createUpdateFlow(deps: UpdateFlowDeps): UpdateFlow {
         activated = true
         activate?.()
       }
-      // controllerchange 済み（または来ない）場合の両方をこの 1 本のタイマーで受ける
-      deps.setTimeout(() => {
+      // controllerchange 済み（または来ない）場合の両方をこの見張りで受ける。
+      // overlay は緊急表示と本人の操作を覆うので、表示中も短い間隔で緊急・hard を見張り、
+      // 真になった瞬間に外す（最終確認まで待たない）
+      let elapsed = 0
+      const watch = () => {
         if (disposed) return
-        // overlay 表示中に緊急・入力が起きたら、overlay を外して待機に戻る（本人の操作を飲まない）
-        if (shouldContinueDeferring(stateNow(), deferredMs)) {
+        const state = stateNow()
+        if (isHard(state)) {
+          deps.hideOverlay()
+          waitForIdle()
+          return
+        }
+        elapsed += OVERLAY_WATCH_INTERVAL_MS
+        if (elapsed < OVERLAY_DELAY_MS) {
+          deps.setTimeout(watch, OVERLAY_WATCH_INTERVAL_MS)
+          return
+        }
+        // 最終確認: soft busy・入力中（上限未満）なら overlay を外して待機に戻る（本人の操作を飲まない）
+        if (shouldContinueDeferring(state, deferredMs)) {
           deps.hideOverlay()
           waitForIdle()
           return
@@ -147,7 +182,8 @@ export function createUpdateFlow(deps: UpdateFlowDeps): UpdateFlow {
         // cooldown の記録は reload の直前（検知時でなく）。defer 中の二重起動は applying で防ぐ
         deps.markUpdated(deps.now())
         deps.reload()
-      }, OVERLAY_DELAY_MS)
+      }
+      deps.setTimeout(watch, OVERLAY_WATCH_INTERVAL_MS)
     }
     waitForIdle()
     return true

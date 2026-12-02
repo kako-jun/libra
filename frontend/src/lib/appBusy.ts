@@ -59,9 +59,14 @@ export function computeBusy(s: BusyState): BusyLevel {
   return 'none'
 }
 
+/** 直近の入力がこの時間以内なら、soft の経過カウントを進めない（pwaUpdate.ACTIVE_INPUT_EXTEND_MS と同値）。 */
+export const ACTIVE_INPUT_MS = 5_000
+
 interface Probes {
   busy: () => BusyLevel
   emergency: () => boolean
+  /** 最後の入力からの経過ミリ秒（省略時は入力なし扱い） */
+  sinceLastInputMs?: () => number
 }
 
 let probes: Probes | null = null
@@ -82,4 +87,10 @@ export function isAppBusy(): BusyLevel {
 /** 緊急が成立中・復元中か（真の間は上限なしで reload・overlay を保留する）。 */
 export function isEmergencyHeld(): boolean {
   return probes?.emergency() ?? false
+}
+
+/** 直近 ACTIVE_INPUT_MS 以内に本人の入力があったか。App 未登録なら false。 */
+export function isInputActive(): boolean {
+  const since = probes?.sinceLastInputMs?.()
+  return since !== undefined && since < ACTIVE_INPUT_MS
 }

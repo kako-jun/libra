@@ -4,6 +4,7 @@ import {
   DEFER_CHECK_INTERVAL_MS,
   MAX_DEFER_MS,
   OVERLAY_DELAY_MS,
+  OVERLAY_WATCH_INTERVAL_MS,
   UPDATE_CHECK_INTERVAL_MS,
   UPDATE_COOLDOWN_MS,
   canStartUpdateFlow,
@@ -71,6 +72,7 @@ function makeFlow(
   overrides: {
     active?: () => Element | null
     busy?: () => BusyLevel
+    inputActive?: () => boolean
     emergency?: () => boolean
     last?: number | null
   } = {},
@@ -82,6 +84,7 @@ function makeFlow(
     getActiveElement: overrides.active ?? (() => null),
     isBusy: overrides.busy ?? (() => 'none'),
     isEmergency: overrides.emergency ?? (() => false),
+    isInputActive: overrides.inputActive,
     now: () => Date.now(),
     readLastUpdatedAt: () => last,
     markUpdated: (at) => {
@@ -279,6 +282,84 @@ describe('createUpdateFlow', () => {
     vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS + OVERLAY_DELAY_MS)
     expect(calls.reload).toBe(1)
     expect(activate).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  it('overlay 表示中に緊急が成立したら、最終タイマーを待たず監視間隔内に overlay を外す', () => {
+    let emergency = false
+    const { flow, calls } = makeFlow({ emergency: () => emergency })
+    const activate = vi.fn()
+    flow.trigger(activate)
+    expect(calls.overlay).toBe(1)
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS / 2)
+    emergency = true
+    vi.advanceTimersByTime(OVERLAY_WATCH_INTERVAL_MS)
+    expect(calls.hidden).toBe(1) // 1.5 秒を待たずに外れている
+    expect(calls.reload).toBe(0)
+    vi.advanceTimersByTime(MAX_DEFER_MS * 5)
+    expect(calls.reload).toBe(0)
+    emergency = false
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS)
+    expect(calls.overlay).toBe(2)
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS)
+    expect(calls.reload).toBe(1)
+    expect(activate).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  it('overlay 表示中に hard になっても監視間隔内に外す', () => {
+    let busy: BusyLevel = 'none'
+    const { flow, calls } = makeFlow({ busy: () => busy })
+    flow.trigger()
+    busy = 'hard'
+    vi.advanceTimersByTime(OVERLAY_WATCH_INTERVAL_MS)
+    expect(calls.hidden).toBe(1)
+    vi.useRealTimers()
+  })
+
+  it('最終確認で soft（上限未満）なら overlay を外して待機に戻り、空いたら進む', () => {
+    let busy: BusyLevel = 'none'
+    const { flow, calls } = makeFlow({ busy: () => busy })
+    const activate = vi.fn()
+    flow.trigger(activate)
+    busy = 'soft'
+    vi.advanceTimersByTime(OVERLAY_WATCH_INTERVAL_MS * 3) // soft は途中では外さない
+    expect(calls.hidden).toBe(0)
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS)
+    expect(calls.hidden).toBe(1)
+    expect(calls.reload).toBe(0)
+    busy = 'none'
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS + OVERLAY_DELAY_MS)
+    expect(calls.reload).toBe(1)
+    expect(activate).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  it('直近入力が続く間は soft の経過を進めず、止まってから上限まで数える', () => {
+    let inputActive = true
+    const { flow, calls } = makeFlow({ busy: () => 'soft', inputActive: () => inputActive })
+    flow.trigger()
+    vi.advanceTimersByTime(MAX_DEFER_MS * 3)
+    expect(calls.overlay).toBe(0) // 入力が続く間は上限を過ぎても進まない
+    inputActive = false
+    vi.advanceTimersByTime(MAX_DEFER_MS - DEFER_CHECK_INTERVAL_MS)
+    expect(calls.overlay).toBe(0)
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS * 2)
+    expect(calls.overlay).toBe(1)
+    vi.useRealTimers()
+  })
+
+  it('未確定 draft を持つフォーカス中の text 入力は hard 相当で上限なしに待つ', () => {
+    const ta = document.createElement('textarea')
+    ta.setAttribute('data-draft', '')
+    ta.value = '{"a":1}'
+    const { flow, calls } = makeFlow({ active: () => ta })
+    flow.trigger()
+    vi.advanceTimersByTime(MAX_DEFER_MS * 5)
+    expect(calls.overlay).toBe(0)
+    ta.value = ''
+    vi.advanceTimersByTime(MAX_DEFER_MS + DEFER_CHECK_INTERVAL_MS) // 空なら通常の text 入力（上限あり）
+    expect(calls.overlay).toBe(1)
     vi.useRealTimers()
   })
 

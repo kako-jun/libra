@@ -294,6 +294,7 @@ export function SettingsBackup(props: SettingsBackupProps) {
         <span>設定の書き出しと取り込み</span>
         <textarea
           rows="4"
+          data-draft
           value={backupText()}
           onInput={(event) => {
             setBackupText(event.currentTarget.value)

@@ -1,7 +1,7 @@
 /* @refresh reload */
 import { render } from 'solid-js/web'
 import App from './App'
-import { isAppBusy, isEmergencyHeld } from './lib/appBusy'
+import { isAppBusy, isEmergencyHeld, isInputActive } from './lib/appBusy'
 import { initInstallCapture } from './lib/install'
 import {
   SW_UPDATE_STORAGE_KEY,
@@ -30,6 +30,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     getActiveElement: () => document.activeElement,
     isBusy: isAppBusy,
     isEmergency: isEmergencyHeld,
+    isInputActive,
     now: () => Date.now(),
     readLastUpdatedAt: () => {
       try {

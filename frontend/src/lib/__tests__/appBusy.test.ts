@@ -4,6 +4,7 @@ import {
   computeBusy,
   isAppBusy,
   isEmergencyHeld,
+  isInputActive,
   registerAppBusy,
   type BusyState,
 } from '../appBusy'
@@ -65,5 +66,24 @@ describe('registerAppBusy', () => {
     off()
     expect(isAppBusy()).toBe('none')
     expect(isEmergencyHeld()).toBe(false)
+  })
+})
+
+describe('isInputActive', () => {
+  it('直近 5 秒以内の入力だけ true。未登録・probe 省略は false', () => {
+    expect(isInputActive()).toBe(false)
+    let since = 1000
+    const off = registerAppBusy({
+      busy: () => 'none',
+      emergency: () => false,
+      sinceLastInputMs: () => since,
+    })
+    expect(isInputActive()).toBe(true)
+    since = 5000
+    expect(isInputActive()).toBe(false)
+    off()
+    const off2 = registerAppBusy({ busy: () => 'none', emergency: () => false })
+    expect(isInputActive()).toBe(false)
+    off2()
   })
 })
