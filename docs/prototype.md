@@ -18,7 +18,7 @@ This is the scope of the first prototype, kept as a record. It is not the curren
 - Automatic scanning with Space / Enter activation
 - Keyboard shortcuts: number keys activate visible tiles, Escape goes back
 
-Current state: home starts with Emergency, then yes / no, discomfort, comfort / requests, letter board (and optional Morse input). Any key / Bluetooth shutter runs the current scan target and a direct tap runs the tapped tile. Number keys 1-9 work only with `?dev` in the URL, and Escape is an ordinary key (a switch press), not "back".
+Current state: home starts with Emergency, then yes / no, discomfort, comfort / requests, letter board (and optional Morse input). Any key (Bluetooth shutters are unsupported, but work if they send a key) runs the current scan target and a direct tap runs the tapped tile. Number keys 1-9 work only with `?dev` in the URL, and Escape is an ordinary key (a switch press), not "back".
 
 ## Next candidates
 
