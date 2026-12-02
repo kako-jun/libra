@@ -5,26 +5,35 @@ interface ChoiceFieldProps<T extends string> {
   options: readonly T[]
   labels: Record<T, string>
   value: T
+  /** 列の幅の決め方。'equal'(既定)は等幅。'content' は名前の長さに合わせ、余りを均等に配る */
+  columns?: 'equal' | 'content'
   onSelect: (value: T) => void
 }
 
 /**
  * 値を 1 つ選ぶ欄(Issue #147・#148)。実行する操作と見分けられるよう、ボタンではなくラジオボタンにする。
- * 選択肢は折り返さず等幅の 1 段に並べる。--choices(個数)と --choice-chars(いちばん長い名前の文字数)は、
- * 狭い幅で文字の大きさを決める式(globals.css の .caregiver-radio)が使う
+ * 選択肢は折り返さず 1 段に並べる。列は既定で等幅。名前の長さがそろわず、等幅だと全部が小さくなる欄は
+ * columns="content" にする。--choices(個数)、--choice-chars(いちばん長い名前の文字数)、--total-chars
+ * (全部の名前の文字数の合計)は、狭い幅で文字の大きさを決める式(globals.css の .caregiver-radio)が使う
  */
 export default function ChoiceField<T extends string>(props: ChoiceFieldProps<T>) {
   const id = createUniqueId()
-  const longest = () =>
-    Math.max(...props.options.map((option) => Array.from(props.labels[option]).length))
+  const lengths = () => props.options.map((option) => Array.from(props.labels[option]).length)
+  const longest = () => Math.max(...lengths())
+  const total = () => lengths().reduce((sum, length) => sum + length, 0)
   return (
     <div class="caregiver-field">
       <span id={`${id}-label`}>{props.label}</span>
       <div
         class="caregiver-radios"
+        classList={{ 'is-content-width': props.columns === 'content' }}
         role="radiogroup"
         aria-labelledby={`${id}-label`}
-        style={{ '--choices': String(props.options.length), '--choice-chars': String(longest()) }}
+        style={{
+          '--choices': String(props.options.length),
+          '--choice-chars': String(longest()),
+          '--total-chars': String(total()),
+        }}
       >
         <For each={props.options}>
           {(option) => (

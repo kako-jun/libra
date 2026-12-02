@@ -581,11 +581,12 @@ h1[data-fit='wrap'] {
      0.85rem 相当(--label-ratio で文字サイズ設定に追従)。予告の font-size・2行モードの
      ラベルの避け領域(margin-bottom)・山形アイコンの上端(top)が同じ値を使うので、
      式はここ1か所だけに置く。
-     最小の大きさは、とても低いセル(中身がおよそ 30px 未満。320x568 のモールス使用の緊急中で
-     高コントラストなど)ではセルの高さで頭打ちにする(標準の大きさ 0.85 × 0.85rem より小さくしない)。
-     そこではラベルが下限の大きさに固定されるので、予告だけが文字サイズ設定で大きくなるとラベルに重なる */
+     最小の大きさは 12px(#174。以前の標準は 0.85 × 0.85rem = 11.56px)。ただし、とても低いセル(中身が
+     およそ 26px 未満。320x568 のモールス使用の緊急中で高コントラストなど)ではセルの高さで頭打ちにする
+     (11.56px より小さくしない)。そこではラベルが下限の大きさに固定されるので、予告を 12px にするとラベルに
+     重なる(1.2〜1.4px)。予告だけが文字サイズ設定で大きくなっても同じ */
   --tile-preview-font: max(
-    min(calc(var(--label-ratio) * 0.85rem), max(0.7225rem, 46cqb)),
+    min(max(12px, calc(var(--label-ratio) * 0.85rem)), max(0.7225rem, 46cqb)),
     0.5 * var(--tile-label-font)
   );
 }
@@ -735,6 +736,23 @@ h1[data-fit='wrap'] {
   transform: translateY(-50%);
 }
 
+/* 予告の全文。見えない位置に置き、省いた分も支援技術から読めるようにする(見える方は aria-hidden)。
+   画面にも、スキャン枠・直接タップの当たりにも出ない */
+.tile-preview-full {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+/* 1 行の予告は改行しない(<wbr> は white-space: nowrap の中でも改行するので、消しておく) */
+.tile-preview wbr {
+  display: none;
+}
+
 .tile-preview {
   position: absolute;
   right: var(--scan-ring-inset);
@@ -771,6 +789,16 @@ h1[data-fit='wrap'] {
     -webkit-line-clamp: 2;
     line-clamp: 2;
     white-space: normal;
+    /* 改行は「・」の後(PreviewItems の <wbr>)だけ。1 行に入らない長い名前は途中で折り返す */
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    /* 2 行の長さをそろえる(対応していないブラウザでは前の行から詰める)。2 行に入らない分は
+       TilePreview が項目単位で詰めるので、line-clamp は 1 項目だけで 2 行を超えるときの保険 */
+    text-wrap: balance;
+  }
+
+  .tile-preview wbr {
+    display: inline;
   }
 
   /* 2行目が出ると予告が上へ伸び、1行目が右端の山形アイコン(top:50%)の列へ届く。
@@ -1171,6 +1199,18 @@ h1[data-fit='wrap'] {
   max-width: 40rem;
 }
 
+/* 名前の長さがそろわない欄(ChoiceField の columns="content"。明るさ)。丸が名前の上にある狭い幅では、
+   列は名前の幅を基準にして余りを均等に配り、名前の間の空きをそろえる。丸が左に来る幅では下の
+   @container を参照。文字の大きさは全部の名前が 1 段に入る大きさ。列の幅は @container で変えるので、
+   grid でなく flex にする(コンテナ自身には @container が効かないので、子の側で指定する) */
+.caregiver-radios.is-content-width {
+  display: flex;
+}
+
+.is-content-width .caregiver-radio {
+  flex: 1 1 auto;
+}
+
 .caregiver-radio {
   display: flex;
   flex-direction: column;
@@ -1186,11 +1226,27 @@ h1[data-fit='wrap'] {
   cursor: pointer;
 }
 
+/* 左右の 4px で名前の間を 8px 以上空ける(幅 240px でも 12px 以上の文字にするため。余りは均等に配るので、
+   ほとんどの幅では空きがもっと広い)。末尾の 2px は丸め誤差の余裕 */
+.is-content-width .caregiver-radio {
+  padding-inline: 4px;
+  font-size: min(1rem, calc((100cqi - var(--choices) * 8px - 2px) / var(--total-chars)));
+}
+
 @container (min-width: 28em) {
   .caregiver-radio {
     flex-direction: row;
     justify-content: flex-start;
     gap: 8px;
+  }
+
+  /* 丸が左に来る幅では、ほかの欄と丸の位置がそろうよう等幅を基本にし、名前が入らない列だけを
+     名前の幅まで広げる。名前の間の 12px は右側に取る。丸と間隔の 28px も引く */
+  .is-content-width .caregiver-radio {
+    flex: 1 1 0;
+    min-width: max-content;
+    padding-inline: 0 12px;
+    font-size: min(1rem, calc((100cqi - var(--choices) * 40px - 2px) / var(--total-chars)));
   }
 }
 
@@ -1532,6 +1588,17 @@ h1[data-fit='wrap'] {
   font-weight: 800;
 }
 
+/* 項目の区切りが分かるよう、折り返した 2 行目からは字下げする(ぶら下げ) */
+.morse-legend li {
+  padding-left: 1em;
+  text-indent: -1em;
+}
+
+/* 改行は文節の間だけ。word-break: auto-phrase は Safari で効かないので使わない */
+.morse-phrase {
+  white-space: nowrap;
+}
+
 /* Issue #57: モールス画面は案内を常に全項目見せる(本人はスイッチのみ・touch-action:none で
    スクロールできない)。案内の上に積まれる枠(緊急の帯・直前に伝えたこと)を詰め、
    狭い/低い画面(390x844・568x320・844x390・320x568)でも全項目が画面内に収まるようにする。
@@ -1610,12 +1677,29 @@ h1[data-fit='wrap'] {
     padding: 3px 12px;
   }
 
+  /* 低い画面は 1 列にして、1 項目をできるだけ 1 行にする(横に並べると語の途中や短い間隔で改行し、
+     項目の区切りが分からない)。文字の大きさは高さの 4%(12.8px 以上)。幅の狭い画面は幅でも抑える。
+     10 項目が縦に入るよう行の高さを詰める。行間の余白は0(Issue #46) */
   .morse-legend {
-    line-height: 1.2;
-    /* 行間の余白は0(Issue #46: 句点・符号の注記で行が増えても、高コントラスト+緊急中でも下端に余白を残す) */
-    gap: 0 12px;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-    font-size: clamp(0.75rem, 4vh, 1rem);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    line-height: 1.1;
+    font-size: clamp(0.75rem, min(4vh, 4.4vw), 1rem);
+  }
+}
+
+/* いちばん低い画面は、確定した文字を 1 行にする(2 行になると凡例の末尾が欠ける)。長いときは末尾を見せる。
+   row-reverse では入りきらない分が左へはみ出し、短いときは margin-right: auto で左に寄る */
+@media (max-height: 340px) {
+  .morse-text {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+  }
+
+  .morse-text span {
+    flex: none;
+    margin-right: auto;
+    white-space: nowrap;
   }
 }
 
@@ -1900,8 +1984,9 @@ h1[data-fit='wrap'] {
 }
 
 .screen-notes li {
-  /* 文として続けて流し込み、行を無駄にしない(1項目1行にすると帯が高くなる) */
-  display: inline;
+  /* 入る間は横に並べ、入らないときは 1 件ごとに次の行へ回す(文の途中で改行しない。Safari でも同じ)。
+     1 件が帯の幅より長いときだけ、その中で折り返す */
+  display: inline-block;
   margin-right: 1em;
   overflow-wrap: anywhere;
   line-break: strict;
@@ -2095,22 +2180,33 @@ h1[data-fit='wrap'] {
 }
 
 .history-slot {
-  display: grid;
+  display: flex;
   flex: none;
-  place-items: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   width: 44px;
-  /* 矢印の中心を、見出しの下の本文箱の中心に合わせる(見出しの高さぶん下げてから中央に置く。
-     欄全体の中央に置くと、本文より見出しの高さの半分だけ上にずれて見える) */
-  padding-top: calc(1rem * 1.2 + 2px);
+}
+
+/* 矢印の中心を、見出しの下の本文箱の中心に合わせる(見出しの高さぶん下げてから中央に置く。
+   欄全体の中央に置くと、本文より見出しの高さの半分だけ上にずれて見える)。
+   低い画面で見出しの高さ + 44px が欄に入らないときは、この余白だけが縮んで矢印は下端にそろう。
+   固定の padding にすると矢印が欄の下へはみ出して欠け、矢印を押してフォーカスが移ったときに
+   欄の中身が上へスクロールして見出しが切れる */
+.history-slot::before {
+  content: '';
+  flex: 0 1 calc(1rem * 1.2 + 2px);
 }
 
 .history-gap {
+  flex: none;
   width: 44px;
   height: 44px;
 }
 
 .history-nav {
   display: grid;
+  flex: none;
   place-items: center;
   width: 44px;
   height: 44px;
@@ -2145,8 +2241,8 @@ h1[data-fit='wrap'] {
   }
 
   /* 見出しが詰まるぶん、矢印の下げ幅も詰める(本文の中心と合わせ続ける) */
-  .history-slot {
-    padding-top: calc(1rem * 1.1);
+  .history-slot::before {
+    flex-basis: calc(1rem * 1.1);
   }
 }
 
@@ -2161,7 +2257,7 @@ h1[data-fit='wrap'] {
 
 /* スマホの縦長では本文の列が狭く、全角仮名の見出し(「直前に伝えたこと（もう一度）」は約 240px。
    Issue #156)が入らない。見出しは左右の矢印の列まで使って 1 行にする。矢印は見出しの高さぶん
-   下げて本文の中心に合わせる(.history-slot の padding-top)ので、見出しとは重ならない。
+   下げて本文の中心に合わせる(.history-slot::before)ので、見出しとは重ならない。
    -48px は矢印の列 44px + 列の間隔 4px */
 @media (max-width: 480px) and (min-height: 501px) {
   .message-panel-label {

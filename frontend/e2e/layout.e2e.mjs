@@ -384,7 +384,7 @@ async function checkHeadingFit(chromium, port) {
       }
       if (
         emergency.ordinaryMessageShown !== 'none' ||
-        emergency.ordinaryNone !== 'いまは、伝えたことがありません。'
+        emergency.ordinaryNone !== 'まだ伝えたことはありません。'
       ) {
         failures.push(`[heading-fit ${name} emergency] 未伝達の通常結果パネルが表示されている`)
       }
@@ -1244,6 +1244,8 @@ async function checkTilePreviewTwoLineOverlap(chromium, port) {
 // 収まり、文字が切れないことを実描画で確認する。本人はスクロールできないため全項目が見える必要がある。
 // 句点・符号の注記で行が増えても、高コントラスト+緊急中+押下時間の下限あり(凡例が最も多い)でも
 // 下端に余白(3px以上)が残り、パネルがはみ出し(scrollHeight>clientHeight)ていないことを測る。
+// #174: 改行は文節(.morse-phrase)の間だけ(全部の文字が文節の中にあり、文節は 1 行で項目の幅に収まる)。
+// 文字は 12px 以上。低くて幅 480px 以上の画面では 1 列で、2 行になる項目は緊急の説明の 1 つまで。
 async function checkMorseLegendFit(chromium, port) {
   const server = await startServer('plain', port)
   const browser = await launchBrowser(chromium)
@@ -1252,8 +1254,11 @@ async function checkMorseLegendFit(chromium, port) {
     [568, 320],
     [844, 390],
     [667, 375],
+    [480, 320],
+    [320, 480],
     [320, 568],
     [390, 844],
+    [1024, 768],
   ]
   try {
     for (const [width, height] of viewports) {
@@ -1297,11 +1302,41 @@ async function checkMorseLegendFit(chromium, port) {
             }
             await hold('モールス')
             await page.waitForSelector('.morse-legend', { timeout: 3000 })
+            // 確定した文字が長く、符号を入力中の状態(確定文字の欄が一番高くなる)で測る
+            await page.evaluate(() => {
+              document.querySelector('.morse-text span').textContent =
+                'あいうえおかきくけこ'.repeat(6)
+              document.querySelector('.morse-code').textContent = '・ ・ ・ － － － ・ ・'
+            })
             const m = await page.evaluate(() => {
               const panel = document.querySelector('.morse-panel')
               const legend = document.querySelector('.morse-legend')
               const items = [...legend.querySelectorAll('li')]
+              const phrases = [...legend.querySelectorAll('.morse-phrase')]
+              const walker = document.createTreeWalker(legend, NodeFilter.SHOW_TEXT)
+              const loose = []
+              for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                if (node.data.trim() && !node.parentElement.closest('.morse-phrase')) {
+                  loose.push(node.data)
+                }
+              }
               return {
+                loose,
+                brokenPhrases: phrases
+                  .filter(
+                    (p) =>
+                      // 行の数は矩形の上端の種類で数える(<b> を含むと同じ行でも矩形が複数返る)
+                      new Set([...p.getClientRects()].map((r) => Math.round(r.top))).size !== 1 ||
+                      p.getBoundingClientRect().right >
+                        p.closest('li').getBoundingClientRect().right + 0.5,
+                  )
+                  .map((p) => p.textContent),
+                fontSize: parseFloat(getComputedStyle(legend).fontSize),
+                itemLines: items.map((li) =>
+                  Math.round(
+                    li.getBoundingClientRect().height / parseFloat(getComputedStyle(li).lineHeight),
+                  ),
+                ),
                 panelBottom: panel.getBoundingClientRect().bottom,
                 legendBottom: Math.max(...items.map((li) => li.getBoundingClientRect().bottom)),
                 slack: panel.scrollHeight - panel.clientHeight,
@@ -1311,6 +1346,21 @@ async function checkMorseLegendFit(chromium, port) {
               }
             })
             if (m.items < 9) failures.push(`[morse-legend ${name}] 凡例が${m.items}行しかない`)
+            if (m.loose.length > 0) {
+              failures.push(`[morse-legend ${name}] 文節の外に文字がある(${m.loose.join(' / ')})`)
+            }
+            if (m.brokenPhrases.length > 0) {
+              failures.push(
+                `[morse-legend ${name}] 文節が途中で改行するか項目からはみ出す(${m.brokenPhrases.join(' / ')})`,
+              )
+            }
+            if (m.fontSize < 12) failures.push(`[morse-legend ${name}] 文字が ${m.fontSize}px`)
+            if (height <= 500 && width >= 480) {
+              const extra = m.itemLines.reduce((sum, lines) => sum + lines - 1, 0)
+              if (extra > 1) {
+                failures.push(`[morse-legend ${name}] 改行が多い(各項目の行数 ${m.itemLines})`)
+              }
+            }
             if (m.slack > 0) {
               failures.push(
                 `[morse-legend ${name}] 固定パネルがはみ出している(scrollHeight-clientHeight=${m.slack}px)`,
@@ -1349,7 +1399,7 @@ async function checkMorseLegendFit(chromium, port) {
  * - #113: パンくず先頭の家アイコンが文字と同じ色・高さ。パンくずと指示文の間隔が 10px(高さ 500px 以下は 4px)
  * - #115: ホームの全タイルのアイコンが見えていて、色は文字と同じ
  * - #120/#129: 履歴が 2 件になると左向きの矢印だけが見え(display:none でない)、押すと
- *         「過去に伝えたこと（1件前）」になって右向きだけになる。矢印の出入りで中央の文字の位置・大きさは
+ *         「過去に伝えたこと　1件前」になって右向きだけになる。矢印の出入りで中央の文字の位置・大きさは
  *         変わらない。矢印は見出しの文字(h1)と重ならず、44px 以上の押せる大きさがある
  * - #122: 好きな画像が「介助者用」ボタンの左に見え、ボタン・タイルと重ならず、ホームの全セルが画面内に収まる
  */
@@ -1590,7 +1640,7 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
                 `[realdevice ${label}] #129 矢印の出入りで中央の文字の大きさが変わる(${m.h1Font} → ${after.h1Font})`,
               )
             }
-            if (after.label !== '過去に伝えたこと（1件前）' || after.h1 !== 'はい。') {
+            if (after.label !== '過去に伝えたこと　1件前' || after.h1 !== 'はい。') {
               failures.push(
                 `[realdevice ${label}] #120 前の伝達を押しても過去の表示にならない(${after.label} / ${after.h1})`,
               )
@@ -1774,17 +1824,22 @@ async function openCaregiverTab(page, label) {
 }
 
 /**
- * Issue #147・#148・#145: 介助者用メニューの値の選択肢が、実描画で 1 段(同じ上端)・等幅・44px 以上で、
- * 名前が 1 行のまま枠に収まり、横にはみ出さないこと。文字は入る幅では 16px で、320px の 4 択(音声モード)
- * だけが小さくなる。選択中は太字で丸が塗られる。フレーズの編集先は 44px 以上の字下げした一覧
+ * Issue #147・#148・#145: 介助者用メニューの値の選択肢が、実描画で 1 段(同じ上端)・44px 以上で、
+ * 名前が 1 行のまま枠に収まり、横にはみ出さないこと。列は等幅。ただし名前の長さがそろわない明るさの欄は
+ * 名前の長さに合わせた列で、名前(と丸)の間が 8px 以上(#174 の決定)。丸が上の配置では間の空きがそろい、
+ * 丸が左の配置ではいちばん長い名前以外の列が等幅で、1280px では全部の列が等幅(ほかの欄と丸がそろう)。
+ * 文字は入る幅では 16px で、320px の 4 択(音声モード)だけが小さくなる。幅 240px と 280px は明るさの欄だけを確かめ、
+ * 12px 以上。選択中は太字で丸が塗られる。フレーズの編集先は 44px 以上の字下げした一覧
  */
 async function checkCaregiverChoices(chromium, port) {
   const server = await startServer('plain', port)
   const browser = await launchBrowser(chromium)
   const failures = []
-  const groupsByTab = { スキャン: 1, 音と振動: 2, 表示: 2 }
+  const groupsByTab = { 選び方: 1, 音と振動: 2, 表示: 2 }
   try {
     for (const viewport of [
+      { width: 240, height: 653 },
+      { width: 280, height: 653 },
       { width: 320, height: 568 },
       { width: 390, height: 844 },
       { width: 1280, height: 720 },
@@ -1804,6 +1859,7 @@ async function checkCaregiverChoices(chromium, port) {
             await openCaregiverTab(page, tab)
             const groups = await page.evaluate(() =>
               Array.from(document.querySelectorAll('.caregiver-radios'), (group) => ({
+                contentWidth: group.classList.contains('is-content-width'),
                 overflow: group.scrollWidth - group.clientWidth,
                 options: Array.from(group.querySelectorAll('.caregiver-radio'), (label) => {
                   const box = label.getBoundingClientRect()
@@ -1826,6 +1882,10 @@ async function checkCaregiverChoices(chromium, port) {
                     checked: input.checked,
                     circle: getComputedStyle(input).backgroundColor,
                     circleWidth: input.getBoundingClientRect().width,
+                    // 丸と名前を合わせた見た目の左右端
+                    inkLeft: Math.min(text.left, input.getBoundingClientRect().left),
+                    inkRight: Math.max(text.right, input.getBoundingClientRect().right),
+                    circleBeside: input.getBoundingClientRect().right <= text.left,
                     surface: getComputedStyle(label).backgroundColor,
                     border: getComputedStyle(label).borderTopWidth,
                   }
@@ -1839,10 +1899,36 @@ async function checkCaregiverChoices(chromium, port) {
               const id = `${name} ${tab} ${group.options.map((o) => o.name).join('/')}`
               if (group.overflow > 0) failures.push(`${id}: 横にはみ出す(${group.overflow}px)`)
               const [first] = group.options
-              const small = viewport.width === 320 && group.options.length === 4
+              const isTheme = first.name === '明るい'
+              // 幅 280px 以下は、名前の長さに合わせる欄だけを確かめる(ほかの欄は 320px 以上が対象)
+              if (viewport.width <= 280 && !isTheme) continue
+              if (group.contentWidth !== isTheme) {
+                failures.push(`${id}: 列の幅の決め方が違う(名前に合わせる=${group.contentWidth})`)
+              }
+              if (group.contentWidth) {
+                const gaps = group.options
+                  .slice(1)
+                  .map((o, i) => o.inkLeft - group.options[i].inkRight)
+                if (Math.min(...gaps) < 8 - 0.5) {
+                  failures.push(`${id}: 名前の間の空きが 8px 未満(${gaps.join(' / ')})`)
+                }
+                if (first.circleBeside) {
+                  const widths = group.options.slice(0, viewport.width === 1280 ? undefined : -1)
+                  if (widths.some((o) => Math.abs(o.width - first.width) > 1)) {
+                    failures.push(`${id}: 列がそろわない(${group.options.map((o) => o.width)})`)
+                  }
+                } else if (Math.max(...gaps) - Math.min(...gaps) > 1) {
+                  failures.push(`${id}: 名前の間の空きが不ぞろい(${gaps.join(' / ')})`)
+                }
+              }
+              const small =
+                (viewport.width === 320 && group.options.length === 4) || viewport.width <= 280
               for (const o of group.options) {
                 if (Math.abs(o.top - first.top) > 0.5) failures.push(`${id}: ${o.name} が別の段`)
-                if (Math.abs(o.width - first.width) > 1) failures.push(`${id}: 幅が等しくない`)
+                if (!group.contentWidth && Math.abs(o.width - first.width) > 1) {
+                  failures.push(`${id}: 幅が等しくない`)
+                }
+                if (o.fontSize !== first.fontSize) failures.push(`${id}: 文字の大きさが不ぞろい`)
                 if (o.height < 44) failures.push(`${id}: ${o.name} の高さ ${o.height}px`)
                 if (o.right > viewport.width) failures.push(`${id}: ${o.name} が画面外`)
                 if (o.textLeft < o.left - 0.5 || o.textRight > o.right + 0.5) {
@@ -1851,7 +1937,7 @@ async function checkCaregiverChoices(chromium, port) {
                 if (o.lines !== 1 || o.textHeight > o.fontSize * 1.9) {
                   failures.push(`${id}: ${o.name} が折り返す`)
                 }
-                if (small ? o.fontSize < 13 || o.fontSize >= 16 : o.fontSize !== 16) {
+                if (small ? o.fontSize < 12 || o.fontSize >= 16 : o.fontSize !== 16) {
                   failures.push(`${id}: 文字が ${o.fontSize}px`)
                 }
                 if (o.weight !== (o.checked ? '700' : '400')) {
@@ -1868,6 +1954,11 @@ async function checkCaregiverChoices(chromium, port) {
                 failures.push(`${id}: 選択中が 1 つでない`)
               }
             }
+          }
+
+          if (viewport.width <= 280) {
+            await context.close()
+            continue
           }
 
           await openCaregiverTab(page, 'フレーズ')
@@ -1894,7 +1985,7 @@ async function checkCaregiverChoices(chromium, port) {
 
           for (const tab of [
             '使用準備',
-            'スキャン',
+            '選び方',
             '音と振動',
             '表示',
             'フレーズ',
@@ -1907,7 +1998,8 @@ async function checkCaregiverChoices(chromium, port) {
               const panel = document.querySelector('.caregiver-tabpanel')
               return panel.scrollWidth - panel.clientWidth
             })
-            if (overflow > 0) failures.push(`${name} ${tab}: タブの中身が横に ${overflow}px はみ出す`)
+            if (overflow > 0)
+              failures.push(`${name} ${tab}: タブの中身が横に ${overflow}px はみ出す`)
           }
           await context.close()
         }
@@ -2529,7 +2621,7 @@ async function checkCaregiverKeyRepeat(chromium, port) {
     {
       title: '確認中の初期値に戻す',
       keys: ['Enter', 'Space'],
-      tab: 'スキャン',
+      tab: '選び方',
       prepare: (page) => page.locator('.caregiver-reset-button').click(),
     },
   ]
@@ -2572,6 +2664,228 @@ async function checkCaregiverKeyRepeat(chromium, port) {
   return failures
 }
 
+/**
+ * #174: 語の途中で改行しない。2 行の予告は「・」の後だけで改行し、3 行目が無く(下に字の端が残らない)、
+ * 字が箱の左右からはみ出さない(「…」が欠けない)。画面下の案内は 1 件ごとに 1 行にまとまる。
+ * 5 つの画面サイズ × 文字サイズ 3 段階で、ホーム・快・不快と、再起動で復元した緊急中のホームを確かめる
+ */
+async function checkWrapping(chromium, port) {
+  const server = await startServer('plain', port)
+  const browser = await launchBrowser(chromium)
+  const failures = []
+  let twoLinePreviews = 0
+  let oneLinePreviews = 0
+  let restoredNotes = 0
+  const viewports = [
+    [320, 568],
+    [390, 844],
+    [568, 320],
+    [844, 390],
+    [1280, 720],
+  ]
+  try {
+    for (const [width, height] of viewports) {
+      for (const fontSize of ['standard', 'large', 'xlarge']) {
+        const context = await browser.newContext({ viewport: { width, height } })
+        const page = await context.newPage()
+        await page.addInitScript(
+          (size) =>
+            window.localStorage.setItem(
+              'libra',
+              JSON.stringify({
+                intervalMs: 60000,
+                debounceMs: 0,
+                fontSize: size,
+                voiceMode: 'off',
+              }),
+            ),
+          fontSize,
+        )
+        const open = async () => {
+          await page.goto(`http://localhost:${port}/`)
+          await page.evaluate(() => document.fonts.ready)
+          await page.waitForTimeout(400)
+        }
+        const tap = async (label) => {
+          await page
+            .locator('.grid-board .tile')
+            .filter({ has: page.getByText(label, { exact: true }) })
+            .first()
+            .click()
+          await page.waitForTimeout(500)
+        }
+        const check = async (screen) => {
+          const tag = `[wrapping ${width}x${height} ${fontSize} ${screen}]`
+          const result = await page.evaluate(() => {
+            // 要素の文字を、描画された行ごとに分ける
+            const lines = (element) => {
+              const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+              const out = []
+              for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                for (let i = 0; i < node.length; i += 1) {
+                  const range = document.createRange()
+                  range.setStart(node, i)
+                  range.setEnd(node, i + 1)
+                  const rect = [...range.getClientRects()].find((r) => r.width > 0)
+                  if (!rect) continue
+                  const last = out[out.length - 1]
+                  if (!last || Math.abs(rect.top - last.top) > 4) {
+                    out.push({ text: '', top: rect.top, left: rect.left, right: rect.right })
+                  }
+                  const line = out[out.length - 1]
+                  line.text += node.data[i]
+                  line.left = Math.min(line.left, rect.left)
+                  line.right = Math.max(line.right, rect.right)
+                }
+              }
+              return out
+            }
+            return {
+              previews: [...document.querySelectorAll('.tile-preview')].map((p) => {
+                const box = p.getBoundingClientRect()
+                const rows = lines(p)
+                const full = p.parentElement.querySelector('.tile-preview-full')
+                return {
+                  twoLines: getComputedStyle(p).webkitLineClamp === '2',
+                  rows: rows.map((r) => r.text),
+                  shown: rows.map((r) => r.text).join(''),
+                  full: full?.textContent ?? '',
+                  fullHidden: p.getAttribute('aria-hidden') === 'true',
+                  outside: rows.some((r) => r.left < box.left - 0.5 || r.right > box.right + 0.5),
+                  overflow: p.scrollHeight - p.clientHeight,
+                  overWidth: p.scrollWidth - p.clientWidth,
+                }
+              }),
+              notes: [...document.querySelectorAll('.screen-notes li')].map((li) =>
+                lines(li).map((r) => r.text),
+              ),
+            }
+          })
+          for (const p of result.previews) {
+            if (p.twoLines) twoLinePreviews += 1
+            else oneLinePreviews += 1
+            const text = JSON.stringify(p.rows)
+            if (p.rows.length > (p.twoLines ? 2 : 1) || p.overflow > 1 || p.overWidth > 1) {
+              failures.push(
+                `${tag} 予告が ${p.twoLines ? 2 : 1} 行に収まらない(${text} ${p.overflow}px ${p.overWidth}px)`,
+              )
+            }
+            if (p.rows.slice(0, -1).some((row) => !row.endsWith('・'))) {
+              failures.push(`${tag} 予告が「・」以外で改行する(${text})`)
+            }
+            if (p.outside) failures.push(`${tag} 予告の字が箱の左右からはみ出す(${text})`)
+            // 省くときは、項目の区切り(「・」)で切って「…」を付ける(既定のフレーズでは文字の途中で切らない)
+            if (p.shown !== p.full && p.full !== '') {
+              const head = p.shown.replace(/…$/, '')
+              const cutAtItem =
+                p.shown.endsWith('…') &&
+                p.full.startsWith(head) &&
+                (p.full[head.length] === '・' || p.full[head.length - 1] === '・')
+              // 入った項目が 1 つ以下のときだけ、次の項目を文字の途中まで見せてよい(長いフレーズの編集など)
+              const wholeItems = head.split('・').length - 1
+              if (!cutAtItem && !(p.shown.endsWith('…') && wholeItems <= 1)) {
+                failures.push(`${tag} 予告を項目の途中で切っている(${p.shown})`)
+              }
+            }
+            if (!p.fullHidden || p.full === '') {
+              failures.push(`${tag} 予告の全文が読み上げ用に 1 回だけ置かれていない`)
+            }
+          }
+          // 支援技術には、タイルの名前の続きとして全文が 1 回だけ出る(省いた分も読める)
+          const snapshot = await page.locator('.grid-board').ariaSnapshot()
+          for (const p of result.previews) {
+            if (p.full && snapshot.split(p.full).length !== 2) {
+              failures.push(`${tag} 予告の全文が読み上げに 1 回だけ出ていない(${p.full})`)
+            }
+          }
+          for (const rows of result.notes) {
+            if (rows.length !== 1) {
+              failures.push(`${tag} 下の案内が途中で改行する(${JSON.stringify(rows)})`)
+            }
+          }
+          return result
+        }
+        try {
+          await open()
+          await check('ホーム')
+          for (const label of ['快', '不快']) {
+            await open()
+            await tap(label)
+            await check(label)
+          }
+          await open()
+          await tap('緊急')
+          await tap('戻る')
+          await tap('はい')
+          await open()
+          restoredNotes += (await check('緊急を復元したホーム')).notes.length === 2 ? 1 : 0
+        } catch (error) {
+          failures.push(`[wrapping ${width}x${height} ${fontSize}] ${error.message.split('\n')[0]}`)
+        }
+        await context.close()
+      }
+    }
+    if (twoLinePreviews === 0) failures.push('[wrapping] 2 行の予告が 1 つも無い(検査の空振り)')
+    if (oneLinePreviews === 0) failures.push('[wrapping] 1 行の予告が 1 つも無い(検査の空振り)')
+    // 長いフレーズに編集したときも、予告が最初の 1 項目だけにならない(次の項目を文字の途中まで見せる)
+    {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+      const page = await context.newPage()
+      const label = 'あいうえおかきくけこさしすせそ'
+      await page.addInitScript(
+        (custom) =>
+          window.localStorage.setItem(
+            'libra',
+            JSON.stringify({
+              intervalMs: 60000,
+              phrasesVersion: 1,
+              phrases: { discomfort: [{ id: 'suffering', label: custom, text: '苦しいです。' }] },
+            }),
+          ),
+        label,
+      )
+      await page.goto(`http://localhost:${port}/`)
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForTimeout(400)
+      const custom = await page.evaluate(() => {
+        const tile = [...document.querySelectorAll('.grid-board .tile')].find(
+          (t) => t.querySelector('.tile-label')?.textContent === '不快',
+        )
+        const visible = tile.querySelector('.tile-preview')
+        const box = visible.getBoundingClientRect()
+        return {
+          shown: visible.textContent,
+          full: tile.querySelector('.tile-preview-full').textContent,
+          overflow: visible.scrollHeight - visible.clientHeight,
+          right: visible.scrollWidth - visible.clientWidth,
+          box: box.height,
+        }
+      })
+      if (!custom.shown.startsWith('痛い・あい') || !custom.shown.endsWith('…')) {
+        failures.push(
+          `[wrapping custom] 長いフレーズの予告が最初の項目だけになった(${custom.shown})`,
+        )
+      }
+      if (!custom.full.includes(label)) {
+        failures.push(`[wrapping custom] 予告の全文に長いフレーズが無い(${custom.full})`)
+      }
+      if (custom.overflow > 1 || custom.right > 1) {
+        failures.push(
+          `[wrapping custom] 予告が 2 行に収まらない(${custom.overflow}px ${custom.right}px)`,
+        )
+      }
+      await context.close()
+    }
+    if (restoredNotes !== viewports.length * 3) {
+      failures.push(`[wrapping] 下の案内が 2 件の状態に達していない(${restoredNotes})`)
+    }
+  } finally {
+    await browser.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
+  return failures
+}
+
 await runChecks(
   [
     { name: 'caregiver-key-repeat', run: checkCaregiverKeyRepeat },
@@ -2591,6 +2905,7 @@ await runChecks(
     { name: 'message-panel-fixed', run: checkMessagePanelFixed },
     { name: 'breadcrumb-center', run: checkBreadcrumbCentered },
     { name: 'home-grid', run: checkHomeGrid },
+    { name: 'wrapping', run: checkWrapping },
   ],
   { basePort: 4740 },
 )
