@@ -68,15 +68,15 @@ E2E_CONCURRENCY=1 npm run e2e:layout      # 検査内の画面サイズ並列を
 
 layout の分割は `E2E_SHARD=i/N`。各検査の `weight`（ローカル実測の所要秒）で、重い順にいま最も軽い分割へ入れる貪欲法（`lib.mjs` の `assignShards`）。入力だけで決まるので、どのジョブでも同じ割り当てになる。重い 3 検査（`font-size-monotonic`・`message-panel-fixed`・`home-grid`）は、画面サイズごとに独立なので検査の中で 3 並列（`mapLimit`）にしている。検査の本数・基準・失敗メッセージは直列のときと同じ。
 
-**全検査が必ず走る保証**: 単体テスト `frontend/scripts/__tests__/e2e-shards.test.ts` が、(1) どの分割数でも各検査がちょうど 1 つの分割に入る、(2) ci.yml の layout の shard が `1/N`〜`N/N` の全部あり N が一種類、(3) layout.e2e.mjs が export する検査の宣言（`layoutChecks`、18 本）が `weight` を持ち重複しない、(4) fast の matrix が `fast: true` を持つ種類と一致する、を検査する。実行時にも、実際に走った検査名の集合が割り当てどおりであることを `runChecks` が照合する。検査を足したら `weight` も付ける。分割数を変えるときは ci.yml の shard を全部直す（足りないと単体テストが落ちる）。
-
+**全検査が必ず走る保証**: 単体テスト `frontend/scripts/__tests__/e2e-shards.test.ts` が、(1) どの分割数でも各検査がちょうど 1 つの分割に入る、(2) ci.yml の layout の shard が `1/N`〜`N/N` の全部あり N が一種類、(3) layout.e2e.mjs が export する検査の宣言（`layoutChecks`、18 本）が `weight` を持ち重複しない、(4) fast の matrix が `fast: true` を持つ種類と一致する、を検査する。実行時には、`runChecks` が重複した検査名や実行の取りこぼしを検出する（分割からの漏れを防ぐのは上記の単体テスト）。検査を足したら `weight` も付ける。分割数を変えるときは ci.yml の shard を全部直す（足りないと単体テストが落ちる）。
 
 **将来 required check にする場合**: matrix や `if` で skip されたジョブは必須チェックが pending のままになりマージできなくなる。その際は、常時走って各ジョブの結果を集約する（skip は成功扱い）ジョブを 1 つ作り、それだけを required にする。
 
-**main push・夜間の失敗通知**: `notify-failure` は固定タイトルの Issue を使い、未クローズの同題 Issue があればコメントを足し、無ければ作る（連続失敗で Issue が増えない）。PR の古い実行は `concurrency` で取り消し、main push・夜間・手動は取り消さない。
+**main push・夜間の失敗通知**: GitHub の既定で、失敗した workflow は実行を起こした人（schedule は cron を最後に変えた人）へメールが届く。それに加えて `notify-failure` ジョブが、main への push・夜間の失敗で固定タイトル `CI 失敗(main push / 夜間の全 e2e)` の Issue（実行ログへのリンク付き）を使う。未クローズの同題 Issue があればコメントを足し、無ければ作る（連続失敗で Issue が増えない）。PR の失敗は PR のチェックで見る。PR の古い実行は `concurrency` で取り消し、main push・夜間・手動は取り消さない。
 
+**ラベルでの再実行**: `full-e2e` ラベルを足すと `labeled` で再実行される（PR の古い run は cancel）。ラベルを外す `unlabeled` では再実行しない。
 
-**main・夜間で落ちたとき**: GitHub の既定で、失敗した workflow は実行を起こした人（schedule は cron を最後に変えた人）へメールが届く。それに加えて `notify-failure` ジョブが、main への push・夜間の失敗で Issue（`CI 失敗: ...`、実行ログへのリンク付き）を起こす。PR の失敗は PR のチェックで見る。
+**flaky の切り分け**: flaky が出たら `E2E_CONCURRENCY=1`（画面サイズ並列を直列にする）で切り分ける。
 
 Chromium の実行体が `playwright install` 済みでない場合は `PLAYWRIGHT_CHROMIUM_PATH` 環境変数で既存の Chromium 実行ファイルを指定する(例: `PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium-1194/chrome-linux/chrome npm run e2e`)。
 
