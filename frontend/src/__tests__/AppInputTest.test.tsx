@@ -696,3 +696,66 @@ describe('Issue #180: ポインター記録のレビュー指摘', () => {
     expect(c.querySelector('#input-test-pointer-empty')).not.toBeNull()
   })
 })
+
+describe('Issue #181: 通常画面での既定動作の抑止の範囲', () => {
+  const fire = (el: Element, type: 'mousedown' | 'mouseup', button: number) => {
+    const e = new MouseEvent(type, { button, bubbles: true, cancelable: true })
+    el.dispatchEvent(e)
+    return e.defaultPrevented
+  }
+  const append = (tag: string, attrs: Record<string, string> = {}) => {
+    const el = document.body.appendChild(document.createElement(tag))
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
+    return el
+  }
+
+  it('通常画面: 中央は止め、除外(文字を入れる欄・select・contenteditable・リンク)では止めない', () => {
+    render(() => <App />)
+    expect(fire(document.body, 'mousedown', 1)).toBe(true)
+    for (const el of [
+      append('input'),
+      append('textarea'),
+      append('select'),
+      append('div', { contenteditable: 'true' }),
+      append('a', { href: '#x' }),
+    ]) {
+      expect(fire(el, 'mousedown', 1), el.tagName).toBe(false)
+      el.remove()
+    }
+    expect(fire(append('a'), 'mousedown', 1)).toBe(true) // href の無い a は対象
+  })
+
+  it('通常画面: 戻る・進むは止め、文字を入れる欄・select・contenteditable の上だけ止めない', () => {
+    render(() => <App />)
+    for (const b of [3, 4]) expect(fire(document.body, 'mouseup', b)).toBe(true)
+    expect(fire(append('a', { href: '#x' }), 'mouseup', 3)).toBe(true)
+    for (const el of [
+      append('input'),
+      append('textarea'),
+      append('select'),
+      append('div', { contenteditable: 'true' }),
+    ]) {
+      expect(fire(el, 'mouseup', 3), el.tagName).toBe(false)
+      el.remove()
+    }
+  })
+
+  it('介助者用パネル内(入力テスト以外): 中央は止めず(オートスクロール)、戻る・進むは止める', () => {
+    const c = render(() => <App />).container
+    openCaregiverMenu(c)
+    const panel = c.querySelector('.caregiver-panel') as Element
+    expect(fire(panel, 'mousedown', 1)).toBe(false)
+    expect(fire(panel, 'mouseup', 3)).toBe(true)
+    expect(fire(panel, 'mouseup', 4)).toBe(true)
+  })
+
+  it('入力テスト表示中: パネル内でも中央を止めて記録する(従来どおり)', () => {
+    const c = render(() => <App />).container
+    openCaregiverMenu(c)
+    selectCaregiverTab(c, '入力テスト')
+    const panel = c.querySelector('.caregiver-panel') as Element
+    expect(fire(panel, 'mousedown', 1)).toBe(true)
+    expect(fire(panel, 'mouseup', 3)).toBe(true)
+    expect(fire(append('input'), 'mousedown', 1)).toBe(false)
+  })
+})

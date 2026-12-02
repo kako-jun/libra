@@ -111,6 +111,8 @@ describe('Issue #38: タイル直接選択', () => {
 
   afterEach(() => {
     cleanup()
+    // テストが body へ直接足した押下の宛先(ボタン)を残さない
+    document.body.querySelectorAll(':scope > button').forEach((el) => el.remove())
     vi.useRealTimers()
     vi.restoreAllMocks()
     window.localStorage.clear()

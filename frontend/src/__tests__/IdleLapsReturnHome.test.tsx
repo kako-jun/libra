@@ -117,6 +117,8 @@ describe('Issue #76: 下位画面の無入力3周でホームへ自動復帰', (
 
   afterEach(() => {
     cleanup()
+    // テストが body へ直接足した押下の宛先(ボタン)を残さない
+    document.body.querySelectorAll(':scope > button').forEach((el) => el.remove())
     vi.useRealTimers()
     vi.restoreAllMocks()
     window.localStorage.clear()
