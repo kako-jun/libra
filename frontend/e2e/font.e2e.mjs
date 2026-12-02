@@ -24,7 +24,17 @@ const LICENSE_SOURCE = new URL('../src/assets/fonts/OFL.txt', import.meta.url)
 // ラベルは20字までなので2つのフレーズに分ける
 const RARE = '→←⇒✓●○◎△※㎝㎖℃'
 const RARE_2 = '髙﨑頰剝吞瘙搔𠮟ⅠⅰΑα≒‾'
-const TABS = ['status', 'scan', 'input', 'feedback', 'display', 'phrases', 'backup', 'about']
+const TABS = [
+  'status',
+  'scan',
+  'input',
+  'inputtest',
+  'feedback',
+  'display',
+  'phrases',
+  'backup',
+  'about',
+]
 
 /** selector の要素とその中(UA の shadow DOM を含む)の字を描いた書体の一覧 */
 async function fontsInside(cdp, selector) {

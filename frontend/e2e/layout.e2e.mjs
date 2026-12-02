@@ -1990,6 +1990,7 @@ async function checkCaregiverChoices(chromium, port) {
             '表示',
             'フレーズ',
             'モールス',
+            '入力テスト',
             'データ',
             'このアプリ',
           ]) {
