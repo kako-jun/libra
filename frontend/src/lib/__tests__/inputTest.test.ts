@@ -8,6 +8,15 @@ import {
   isInputTestIgnoredKey,
   recordKeyUp,
   releaseInputTest,
+  INITIAL_POINTER_TEST,
+  formatPointerButton,
+  formatPointerHold,
+  formatPointerType,
+  isPointerPressing,
+  recordPointerCancel,
+  recordPointerDown,
+  recordPointerUp,
+  releasePointerTest,
 } from '../inputTest'
 
 const down = (key: string, code = key, repeat = false) => ({ key, code, repeat })
@@ -142,5 +151,141 @@ describe('Issue #7: 別 code の keyup・解放・Tab', () => {
   it('Tab だけが記録の対象外', () => {
     expect(isInputTestIgnoredKey('Tab')).toBe(true)
     expect(isInputTestIgnoredKey('ArrowRight')).toBe(false)
+  })
+})
+
+describe('Issue #180: ポインターの記録', () => {
+  const ev = (button: number, pointerType = 'mouse', pointerId = 1) => ({
+    pointerId,
+    button,
+    pointerType,
+  })
+
+  it('押下で count 1・押している間、離すと押下時間(ms)が出る', () => {
+    const d = recordPointerDown(INITIAL_POINTER_TEST, ev(0), 1000)
+    expect(d.last).toMatchObject({ button: 0, pointerType: 'mouse', holdMs: null, count: 1 })
+    expect(isPointerPressing(d)).toBe(true)
+    const u = recordPointerUp(d, ev(0), 1350)
+    expect(u.last?.holdMs).toBe(350)
+    expect(u.last?.count).toBe(1)
+    expect(isPointerPressing(u)).toBe(false)
+  })
+
+  it('押すたびに回数が増える(右・中央・戻る・進むも同じ)', () => {
+    let s = INITIAL_POINTER_TEST
+    for (const b of [0, 1, 2, 3, 4]) {
+      s = recordPointerDown(s, ev(b), 0)
+      s = recordPointerUp(s, ev(b), 10)
+    }
+    expect(s.last?.count).toBe(5)
+    expect(s.last?.button).toBe(4)
+  })
+
+  it('同時押し(別のポインター)は取り違えず、それぞれの時間を出す', () => {
+    let s = recordPointerDown(INITIAL_POINTER_TEST, ev(0, 'touch', 1), 1000)
+    s = recordPointerDown(s, ev(0, 'touch', 2), 1100)
+    s = recordPointerUp(s, ev(0, 'touch', 2), 1500)
+    expect(s.last?.holdMs).toBe(400)
+    expect(Object.keys(s.downs)).toEqual(['1:0']) // 1 本目はまだ押している
+    s = recordPointerUp(s, ev(0, 'touch', 1), 2000)
+    expect(s.last?.holdMs).toBe(1000)
+    expect(isPointerPressing(s)).toBe(false)
+  })
+
+  it('マウスの左右同時押しは、ボタンごとに時間を出す。見つからない解放は同じポインターの押下で補う', () => {
+    let s = recordPointerDown(INITIAL_POINTER_TEST, ev(0), 0)
+    s = recordPointerDown(s, ev(2), 100)
+    s = recordPointerUp(s, ev(2), 300)
+    expect(s.last?.holdMs).toBe(200)
+    s = recordPointerUp(s, ev(2), 500) // 残りの左の解放がボタン 2 で届いた場合
+    expect(s.last?.holdMs).toBe(500)
+    expect(isPointerPressing(s)).toBe(false)
+  })
+
+  it('押下を受けずに離しだけ届いたときは時間 null・回数 0', () => {
+    const u = recordPointerUp(INITIAL_POINTER_TEST, ev(1), 500)
+    expect(u.last).toMatchObject({ button: 1, holdMs: null, count: 0, canceled: false })
+  })
+
+  it('pointercancel は取り消しとして残り、押下中を解放し、button -1 でも直前のボタンを使う', () => {
+    let s = recordPointerDown(INITIAL_POINTER_TEST, ev(2, 'pen'), 0)
+    s = recordPointerCancel(s, ev(-1, 'pen'))
+    expect(s.last).toMatchObject({ button: 2, canceled: true, holdMs: null, count: 1 })
+    expect(isPointerPressing(s)).toBe(false)
+    expect(formatPointerHold(s.last!, false)).toBe('取り消し')
+  })
+
+  it('取り消しは別のポインターの押下を残す', () => {
+    let s = recordPointerDown(INITIAL_POINTER_TEST, ev(0, 'touch', 1), 0)
+    s = recordPointerDown(s, ev(0, 'touch', 2), 0)
+    s = recordPointerCancel(s, ev(0, 'touch', 2))
+    expect(Object.keys(s.downs)).toEqual(['1:0'])
+  })
+
+  it('releasePointerTest は押下中だけ解放し、結果は残す', () => {
+    const d = recordPointerDown(INITIAL_POINTER_TEST, ev(0), 0)
+    const r = releasePointerTest(d)
+    expect(isPointerPressing(r)).toBe(false)
+    expect(r.last).toEqual(d.last)
+    expect(releasePointerTest(INITIAL_POINTER_TEST)).toBe(INITIAL_POINTER_TEST)
+  })
+
+  it('入力の state を書き換えない', () => {
+    const before = recordPointerDown(INITIAL_POINTER_TEST, ev(0), 0)
+    const snapshot = JSON.stringify(before)
+    recordPointerUp(before, ev(0), 10)
+    recordPointerCancel(before, ev(0))
+    expect(JSON.stringify(before)).toBe(snapshot)
+  })
+
+  it('整形: ボタン名・種別・押している間', () => {
+    expect(formatPointerButton(0, 'mouse')).toBe('左')
+    expect(formatPointerButton(1, 'mouse')).toBe('中央')
+    expect(formatPointerButton(2, 'mouse')).toBe('右')
+    expect(formatPointerButton(3, 'mouse')).toBe('戻る')
+    expect(formatPointerButton(4, 'mouse')).toBe('進む')
+    expect(formatPointerButton(0, 'touch')).toBe('タッチ')
+    expect(formatPointerButton(0, 'pen')).toBe('ペン先')
+    expect(formatPointerButton(2, 'pen')).toBe('右（ペンのボタン）')
+    expect(formatPointerButton(5, 'pen')).toBe('ペンの消しゴム')
+    expect(formatPointerButton(7, 'mouse')).toBe('その他（button 7）')
+    expect(formatPointerType('touch')).toBe('タッチ（touch）')
+    expect(formatPointerType('')).toBe('(なし)')
+    const rec = recordPointerDown(INITIAL_POINTER_TEST, ev(0), 0).last!
+    expect(formatPointerHold(rec, true)).toBe('押している間')
+    expect(formatPointerHold(rec, false)).toBe('不明')
+  })
+})
+
+describe('Issue #180: レビュー指摘', () => {
+  const ev = (button: number, pointerType = 'mouse', pointerId = 1) => ({
+    pointerId,
+    button,
+    pointerType,
+  })
+
+  it('複数ポインターで、取り消されたポインターのボタンを downs から復元する', () => {
+    let s = recordPointerDown(INITIAL_POINTER_TEST, ev(2, 'pen', 1), 0)
+    s = recordPointerDown(s, ev(0, 'touch', 2), 10) // last は別のポインター
+    s = recordPointerCancel(s, ev(-1, 'pen', 1))
+    expect(s.last).toMatchObject({ pointerId: 1, button: 2, canceled: true })
+    expect(isPointerPressing(s)).toBe(false) // 取り消された 1 は押していない(2 は押しているが表示対象ではない)
+  })
+
+  it('isPointerPressing は表示中のポインターが押されているときだけ true', () => {
+    let s = recordPointerDown(INITIAL_POINTER_TEST, ev(0, 'touch', 1), 0)
+    s = recordPointerUp(s, ev(0, 'touch', 2), 5) // 離しだけ(last は pointerId 2)
+    expect(s.last).toMatchObject({ pointerId: 2, holdMs: null, count: 1 })
+    expect(isPointerPressing(s)).toBe(false) // 1 は押しているが、表示中は 2
+    expect(isPointerPressing(INITIAL_POINTER_TEST)).toBe(false)
+    const only = recordPointerUp(INITIAL_POINTER_TEST, ev(0), 5)
+    expect(isPointerPressing(only)).toBe(false)
+  })
+
+  it('同じ pointerId の再 pointerdown は押下時刻を更新し、回数を数える', () => {
+    let s = recordPointerDown(INITIAL_POINTER_TEST, ev(0), 0)
+    s = recordPointerDown(s, ev(0), 5000)
+    s = recordPointerUp(s, ev(0), 5200)
+    expect(s.last).toMatchObject({ holdMs: 200, count: 2 })
   })
 })

@@ -82,6 +82,11 @@ import {
   recordKeyDown,
   recordKeyUp,
   releaseInputTest,
+  INITIAL_POINTER_TEST,
+  recordPointerCancel,
+  recordPointerDown,
+  recordPointerUp,
+  releasePointerTest,
 } from './lib/inputTest'
 import CaregiverInputTestPanel from './CaregiverInputTestPanel'
 import { clearEmergencyState, loadEmergencyState, saveEmergencyState } from './lib/emergencyState'
@@ -477,6 +482,7 @@ export default function App() {
   const [caregiverTab, setCaregiverTab] = createSignal<CaregiverTabId>('status')
   // Issue #7: 入力テスト(診断)。受けたキーを記録するだけで、スキャン・選択は実行しない
   const [inputTest, setInputTest] = createSignal(INITIAL_INPUT_TEST)
+  const [pointerTest, setPointerTest] = createSignal(INITIAL_POINTER_TEST)
   // 他のタブから矢印キーで入力テストへ移ったとき、その押下(の keyup)は記録しない。移動のためのキーなので
   let tabNavKeyCode: string | null = null
   const [letterText, setLetterText] = createSignal('')
@@ -1178,6 +1184,12 @@ export default function App() {
   const SAME_TAP_CLICK_DISTANCE_PX = 25
   // 直近の click(capture で判定)が pointerdown に裏付けられていたか。タイルの click が読む
   let clickBackedByPointer = false
+  // PointerEvent はスプレッドできない(getter)ので、記録に要るフィールドだけを取り出す
+  const pointerFields = (event: PointerEvent) => ({
+    pointerId: event.pointerId,
+    button: event.button,
+    pointerType: event.pointerType,
+  })
   onMount(() => {
     const onPointerDownCapture = (event: PointerEvent) => {
       const now = Date.now()
@@ -1283,6 +1295,13 @@ export default function App() {
       if (target?.closest('.caregiver-button')) return
 
       if (caregiverMenuOpen()) {
+        // Issue #180: 入力テスト表示中は、ポインターの押下を記録するだけ。パネル外の押下でもメニューを閉じない
+        // (無線マウスのどのボタンが届くかを診断する。タブ・ボタンの操作は、それぞれの click が従来どおり行う)
+        if (caregiverTab() === 'inputtest') {
+          setPointerTest((s) => recordPointerDown(s, pointerFields(event), performance.now()))
+          if (target?.closest('.caregiver-panel')) resetCaregiverIdleTimer()
+          return
+        }
         // M3(b): パネル内のタップは通常の介助者操作。パネル外(オーバーレイ背景)へのタップは
         // メニューを閉じてスキャンをホーム先頭から再開する。この押下自体では項目を実行しない。
         // 全画面パネル化(#68)後は実ブラウザでパネル外が存在せず到達しない。合成イベント/支援技術への防御として残す
@@ -1304,6 +1323,15 @@ export default function App() {
     }
 
     const onPointerUp = (event: PointerEvent) => {
+      // 「介助者用」ボタンは、メニュー表示中は全画面のメニューに覆われて押せない(pointerdown を記録しない)ので、
+      // その離しも記録しない(離しだけの記録にならないように)
+      if (
+        caregiverMenuOpen() &&
+        caregiverTab() === 'inputtest' &&
+        !(event.target as Element | null)?.closest?.('.caregiver-button')
+      ) {
+        setPointerTest((s) => recordPointerUp(s, pointerFields(event), performance.now()))
+      }
       const rec = pointerSeen.get(event.pointerId)
       if (rec) {
         rec.upAt = Date.now()
@@ -1317,6 +1345,9 @@ export default function App() {
     }
     // 取り消された押下は決定しない(離して決定でも実行しない)。他の入力元の押下は残す
     const onPointerCancel = (event: PointerEvent) => {
+      if (caregiverMenuOpen() && caregiverTab() === 'inputtest') {
+        setPointerTest((s) => recordPointerCancel(s, pointerFields(event)))
+      }
       pointerSeen.delete(event.pointerId) // 他のポインターの記録は残す
       contacts.delete(event.pointerId)
       heldInputs.delete(`pointer:${event.pointerId}`)
@@ -1425,6 +1456,7 @@ export default function App() {
       resetIdleSteps()
       input.cancelAll()
       setInputTest(releaseInputTest) // 入力テストの押下中も解放する(keyup の取りこぼし)
+      setPointerTest(releasePointerTest) // ポインターも同じ(pointerup の取りこぼし)
       tabNavKeyCode = null // タブ移動の押下も keyup を取りこぼすので忘れる
     }
     const onBlur = () => releaseAll()
@@ -1438,6 +1470,19 @@ export default function App() {
 
     // 右クリック等でコンテキストメニューを出さない(介助者ボタンの誤操作対策 S3含む)
     const onContextMenu = (event: Event) => event.preventDefault()
+    // Issue #180: 入力テスト表示中は、マウスの「戻る」「進む」ボタン(3・4)でブラウザの履歴移動をさせない
+    // (押下を確かめたいだけなのに、ボタンを押すとアプリを離れてしまうため)。mouseup の既定動作を止める
+    // 中央ボタン(1)の mousedown も止める(Windows のブラウザはオートスクロールを始めることがある)
+    const onMouseDownMiddle = (event: MouseEvent) => {
+      if (event.button === 1 && caregiverMenuOpen() && caregiverTab() === 'inputtest') {
+        event.preventDefault()
+      }
+    }
+    const onMouseUpHistoryButtons = (event: MouseEvent) => {
+      if (event.button >= 3 && caregiverMenuOpen() && caregiverTab() === 'inputtest') {
+        event.preventDefault()
+      }
+    }
 
     window.addEventListener('pointerdown', onPointerDownCapture, true)
     window.addEventListener('click', onClickCapture, true)
@@ -1452,6 +1497,8 @@ export default function App() {
     window.addEventListener('touchend', onUserActivation, true)
     window.addEventListener('click', onUserActivation, true)
     window.addEventListener('contextmenu', onContextMenu)
+    window.addEventListener('mouseup', onMouseUpHistoryButtons)
+    window.addEventListener('mousedown', onMouseDownMiddle)
     const stopVisibilityResume = initToneVisibilityResume()
 
     onCleanup(() => {
@@ -1469,6 +1516,8 @@ export default function App() {
       window.removeEventListener('touchend', onUserActivation, true)
       window.removeEventListener('click', onUserActivation, true)
       window.removeEventListener('contextmenu', onContextMenu)
+      window.removeEventListener('mouseup', onMouseUpHistoryButtons)
+      window.removeEventListener('mousedown', onMouseDownMiddle)
       stopVisibilityResume()
       clearCaregiverIdleTimer()
       morseInput.stop()
@@ -1560,7 +1609,10 @@ export default function App() {
   /** タブを選ぶ。選択済みのタブ(矢印で一部だけ見えている状態)を押したときも全部見せる */
   const selectCaregiverTab = (id: CaregiverTabId) => {
     // 入力テストを離れたら初期状態に戻す。古い結果を残さない
-    if (caregiverTab() === 'inputtest' && id !== 'inputtest') setInputTest(INITIAL_INPUT_TEST)
+    if (caregiverTab() === 'inputtest' && id !== 'inputtest') {
+      setInputTest(INITIAL_INPUT_TEST)
+      setPointerTest(INITIAL_POINTER_TEST)
+    }
     setCaregiverTab(id)
     revealSelectedTab()
   }
@@ -1608,6 +1660,7 @@ export default function App() {
     input.cancelAll()
     setCaregiverTab('status')
     setInputTest(INITIAL_INPUT_TEST)
+    setPointerTest(INITIAL_POINTER_TEST)
     // 開く前に数え直す(右下の円が、前に開いたときの時刻で描かれないように。Issue #139)
     resetCaregiverIdleTimer()
     setCaregiverMenuOpen(true)
@@ -2303,7 +2356,11 @@ export default function App() {
             <Show when={caregiverTab() === 'inputtest'}>
               <CaregiverInputTestPanel
                 state={inputTest()}
-                onClear={() => setInputTest(INITIAL_INPUT_TEST)}
+                pointerState={pointerTest()}
+                onClear={() => {
+                  setInputTest(INITIAL_INPUT_TEST)
+                  setPointerTest(INITIAL_POINTER_TEST)
+                }}
               />
             </Show>
 
