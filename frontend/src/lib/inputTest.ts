@@ -52,7 +52,7 @@ export function recordKeyUp(
   const prev = state.last
   // keydown を受けずに keyup だけ届いた場合も、キーは届いているので記録する(時間は不明)
   if (!prev) {
-    return { last: { ...event, repeat: false, holdMs: null, count: 0 }, downAt: null }
+    return { last: { key: event.key, code: event.code, repeat: false, holdMs: null, count: 0 }, downAt: null }
   }
   const holdMs = state.downAt === null ? null : Math.max(0, Math.round(now - state.downAt))
   return { last: { ...prev, key: event.key, code: event.code, holdMs }, downAt: null }
