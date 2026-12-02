@@ -1252,7 +1252,8 @@ h1[data-fit='wrap'] {
 
 /* 縦に積む欄(ChoiceField の layout="stack"。Issue #181「画面を押したとき」)。名前が 12 文字あり、
    幅 320px 以下では 1 段に入らないので、1 つずつ縦に並べる。各選択肢は丸が左で 1 行・44px 以上。
-   文字は 1rem、入らない幅だけ縮める(丸と間隔の 28px と、丸め誤差の 2px を引く) */
+   文字は 1rem、入らない幅だけ縮める(丸と間隔の 28px と、丸め誤差の 2px を引く)。下限は 12px で、
+   それ以下の幅では枠からはみ出す */
 .caregiver-radios.is-stacked {
   display: flex;
   flex-direction: column;
@@ -1262,7 +1263,7 @@ h1[data-fit='wrap'] {
   flex-direction: row;
   justify-content: flex-start;
   gap: 8px;
-  font-size: min(1rem, calc((100cqi - 30px) / var(--choice-chars)));
+  font-size: max(12px, min(1rem, calc((100cqi - 30px) / var(--choice-chars))));
 }
 
 /* ラジオの丸(値の選択肢と、フレーズの編集先で共通)。選択中は丸を塗り、名前を太字にする(色だけに頼らない)。

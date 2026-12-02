@@ -104,6 +104,19 @@ beforeEach(() => {
 })
 afterEach(teardownApp)
 
+describe('Issue #181: 積み欄は「画面を押したとき」だけ', () => {
+  it('is-stacked は「画面を押したとき」の欄にだけ付き、ほかの欄には付かない', () => {
+    for (const field of FIELDS) {
+      const { panel, unmount } = openTab(field.tab)
+      const group = radioGroup(panel, field.label)
+      expect(group.classList.contains('is-stacked'), field.label).toBe(
+        field.label === '画面を押したとき',
+      )
+      unmount()
+    }
+  })
+})
+
 describe('Issue #148: 値を選ぶ欄はラジオボタン', () => {
   it.each(FIELDS)('$label: 名前と順番、今の値の選択、選んだ値の保存', (field) => {
     const { panel } = openTab(field.tab)
