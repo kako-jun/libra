@@ -15,6 +15,8 @@ export const SW_UPDATE_STORAGE_KEY = 'libra:sw-update-time'
 export const DEFER_CHECK_INTERVAL_MS = 3_000
 /** 入力中が続いても、これだけ待ったら更新を進める最大 defer 時間（ミリ秒）。 */
 export const MAX_DEFER_MS = 60_000
+/** 更新確認（registration.update()）の定期間隔（ミリ秒）。 */
+export const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000
 /** overlay を見せてから reload するまでの猶予（ミリ秒）。controllerchange が来ない場合の fallback も兼ねる。 */
 export const OVERLAY_DELAY_MS = 1_500
 
@@ -45,13 +47,18 @@ export function isEditingElement(el: Element | null): boolean {
   return (el as HTMLElement).isContentEditable === true
 }
 
-/** まだ待つべきか。入力中でも deferredMs が上限に達したら false（無限 defer 防止）。 */
+/**
+ * まだ待つべきか。
+ * - 緊急が成立中・復元中なら上限なしで待つ（overlay が緊急表示と本人操作を覆わない。M2）
+ * - 通常入力（text 入力中・アプリ状態が busy）は deferredMs が上限に達したら false（無限 defer 防止）
+ */
 export function shouldContinueDeferring(
-  el: Element | null,
+  state: { el: Element | null; busy: boolean; emergency: boolean },
   deferredMs: number,
   maxDeferMs: number = MAX_DEFER_MS,
 ): boolean {
-  return isEditingElement(el) && deferredMs < maxDeferMs
+  if (state.emergency) return true
+  return (isEditingElement(state.el) || state.busy) && deferredMs < maxDeferMs
 }
 
 /** 更新フローを新たに開始してよいか（進行中なら false。cooldown より先に評価する一次ガード）。 */
@@ -61,6 +68,10 @@ export function canStartUpdateFlow(isApplying: boolean): boolean {
 
 export interface UpdateFlowDeps {
   getActiveElement: () => Element | null
+  /** アプリ状態から見た本人入力の最中か（appBusy.isAppBusy）。未送信テキスト・押下中・階層の途中など */
+  isBusy: () => boolean
+  /** 緊急が成立中・復元中か（appBusy.isEmergencyHeld）。真の間は無期限に待つ */
+  isEmergency: () => boolean
   now: () => number
   readLastUpdatedAt: () => number | null
   markUpdated: (at: number) => void
@@ -80,19 +91,33 @@ export function createUpdateFlow(deps: UpdateFlowDeps): UpdateFlow {
   // reload でページごと消えるので、成功パスでは false に戻さない
   let applying = false
   let disposed = false
+  let retryScheduled = false
 
   function trigger(activate?: () => void): boolean {
     if (disposed) return false
     if (!canStartUpdateFlow(applying)) return false
-    if (isUpdateCooldownActive(deps.readLastUpdatedAt(), deps.now())) return false
+    const last = deps.readLastUpdatedAt()
+    const now = deps.now()
+    if (isUpdateCooldownActive(last, now)) {
+      // 捨てずに、cooldown が明けたら 1 回だけ再試行する（ページごと 1 回。waiting が残り続けても reload ループにしない）。
+      // 次回起動では新 SW が既に制御しているので、再試行できなくても更新は適用される
+      if (!retryScheduled && last !== null) {
+        retryScheduled = true
+        deps.setTimeout(() => trigger(activate), Math.max(0, UPDATE_COOLDOWN_MS - (now - last)) + 1)
+      }
+      return false
+    }
     applying = true
-    // defer 待機に入る前に記録する（待機中に複数回検知しても 2 本目が走らない）
-    deps.markUpdated(deps.now())
 
     let deferredMs = 0
     const waitForIdle = () => {
       if (disposed) return
-      if (shouldContinueDeferring(deps.getActiveElement(), deferredMs)) {
+      if (
+        shouldContinueDeferring(
+          { el: deps.getActiveElement(), busy: deps.isBusy(), emergency: deps.isEmergency() },
+          deferredMs,
+        )
+      ) {
         deferredMs += DEFER_CHECK_INTERVAL_MS
         deps.setTimeout(waitForIdle, DEFER_CHECK_INTERVAL_MS)
         return
@@ -102,6 +127,8 @@ export function createUpdateFlow(deps: UpdateFlowDeps): UpdateFlow {
       // controllerchange 済み（または来ない）場合の両方をこの 1 本のタイマーで受ける
       deps.setTimeout(() => {
         if (disposed) return
+        // cooldown の記録は reload の直前（検知時でなく）。defer 中の二重起動は applying で防ぐ
+        deps.markUpdated(deps.now())
         deps.reload()
       }, OVERLAY_DELAY_MS)
     }
@@ -123,28 +150,31 @@ export function showUpdateOverlay(doc: Document = document): void {
   const overlay = doc.createElement('div')
   overlay.id = 'pwa-update-overlay'
   overlay.setAttribute('role', 'status')
-  overlay.style.cssText =
-    'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.8);'
+  // 見た目は globals.css の .pwa-update-overlay（テーマ変数）。色・寸法をここに直書きしない
+  overlay.className = 'pwa-update-overlay'
   const message = doc.createElement('div')
-  message.style.cssText =
-    'color:#fff;font-size:1.25rem;text-align:center;padding:1.5rem 2rem;background:rgba(255,255,255,0.1);border-radius:8px;'
+  message.className = 'pwa-update-overlay-message'
   message.textContent = UPDATE_OVERLAY_TEXT
   overlay.appendChild(message)
   doc.body.appendChild(overlay)
 }
 
 /**
- * SW 登録後に呼ぶ配線。起動時に update() を確認し、controllerchange（初回 install 由来は除く）と
- * waiting な SW を検知したら flow を起動する。返り値は解除関数。
+ * SW 登録後に呼ぶ配線。起動時・1 時間ごと・画面が visible に戻った時に update() を確認し、
+ * controllerchange（初回 install 由来は除く）と waiting な SW を検知したら flow を起動する。
+ * hadControllerAtStart は register() 呼び出し前に読んだ controller の有無（register 後に読むと、
+ * 初回 install の claim 済みで true になり、初回でも reload してしまう恐れがある）。返り値は解除関数。
  */
 export function watchServiceWorkerUpdate(
   registration: ServiceWorkerRegistration,
   flow: UpdateFlow,
   container: ServiceWorkerContainer = navigator.serviceWorker,
+  hadControllerAtStart: boolean = !!container.controller,
+  doc: Document = document,
 ): () => void {
   // 初回 install の clients.claim() でも controllerchange は来るので、「元々 controller があった」
   // ときだけ更新とみなす
-  let hadController = !!container.controller
+  let hadController = hadControllerAtStart
 
   const onControllerChange = () => {
     if (!hadController) {
@@ -169,10 +199,21 @@ export function watchServiceWorkerUpdate(
   }
   registration.addEventListener('updatefound', onUpdateFound)
 
-  // 起動時に更新を確認（オフライン等の失敗は無視）
-  registration.update().catch(() => {})
+  // 起動時・定期・visible 復帰時に更新を確認（オフライン等の失敗は無視）。
+  // 長時間つけっぱなしの端末は起動時の 1 回だけでは新しい版に気づけない
+  const checkUpdate = () => {
+    registration.update().catch(() => {})
+  }
+  checkUpdate()
+  const intervalId = setInterval(checkUpdate, UPDATE_CHECK_INTERVAL_MS)
+  const onVisibility = () => {
+    if (doc.visibilityState === 'visible') checkUpdate()
+  }
+  doc.addEventListener('visibilitychange', onVisibility)
 
   return () => {
+    clearInterval(intervalId)
+    doc.removeEventListener('visibilitychange', onVisibility)
     container.removeEventListener('controllerchange', onControllerChange)
     registration.removeEventListener('updatefound', onUpdateFound)
   }

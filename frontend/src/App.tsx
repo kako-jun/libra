@@ -21,6 +21,7 @@ import {
   type Tone,
 } from './lib/menus'
 import { advanceIdleSteps } from './lib/idleLaps'
+import { computeBusy, registerAppBusy } from './lib/appBusy'
 import { press, resync, startScan, tick, type ScanConfig, type ScanState } from './lib/scan'
 import {
   DEBOUNCE_MS_MIN,
@@ -723,6 +724,36 @@ export default function App() {
         completeTransmission(event.text, 'neutral')
       }
     },
+  })
+
+  // Issue #187: PWA 更新の自動再起動に「今 reload してよいか」を教える。reload で消えるメモリ上状態
+  // (文字盤・モールスの未送信テキスト、押下中、階層の途中、入力テストなど)を守る。緊急は無期限に守る
+  let lastUserInputAt = Number.NEGATIVE_INFINITY
+  onMount(() => {
+    const mark = () => {
+      lastUserInputAt = Date.now()
+    }
+    const events = ['keydown', 'pointerdown'] as const
+    for (const name of events) window.addEventListener(name, mark, true)
+    const unregister = registerAppBusy({
+      busy: () =>
+        computeBusy({
+          letterText: letterText(),
+          morseText: morseText(),
+          morseCode: morseView()?.code ?? '',
+          morseHolding: morseHold() !== null,
+          holdProgressing: holdProgress() !== null,
+          inputHeld: heldInputs.size > 0,
+          caregiverMenuOpen: caregiverMenuOpen(),
+          screen: screen(),
+          sinceLastInputMs: Date.now() - lastUserInputAt,
+        }),
+      emergency: () => emergencyActive() || awaitingFirstTouch(),
+    })
+    onCleanup(() => {
+      for (const name of events) window.removeEventListener(name, mark, true)
+      unregister()
+    })
   })
 
   const goTo = (next: ScreenId) => {

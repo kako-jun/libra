@@ -1,6 +1,7 @@
 /* @refresh reload */
 import { render } from 'solid-js/web'
 import App from './App'
+import { isAppBusy, isEmergencyHeld } from './lib/appBusy'
 import { initInstallCapture } from './lib/install'
 import {
   SW_UPDATE_STORAGE_KEY,
@@ -26,6 +27,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   // Issue #187: 新しい版を検知したら overlay を出して自動で再起動する（入力中は待つ）
   const updateFlow = createUpdateFlow({
     getActiveElement: () => document.activeElement,
+    isBusy: isAppBusy,
+    isEmergency: isEmergencyHeld,
     now: () => Date.now(),
     readLastUpdatedAt: () => {
       try {
@@ -47,10 +50,18 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     reload: () => window.location.reload(),
     setTimeout: (fn, ms) => window.setTimeout(fn, ms),
   })
+  // 初回 install（controller なし）かの判定は register() より前に取る（S4）
+  const hadControllerAtStart = !!navigator.serviceWorker.controller
   navigator.serviceWorker
     .register('/sw.js', { scope: '/' })
     .then((registration) => {
-      watchServiceWorkerUpdate(registration, updateFlow)
+      // 解除関数は捨てる: このページは常駐し、監視はページの寿命と同じなので解除する場面がない
+      watchServiceWorkerUpdate(
+        registration,
+        updateFlow,
+        navigator.serviceWorker,
+        hadControllerAtStart,
+      )
     })
     .catch((error: unknown) => {
       console.error('Service Worker registration failed:', error)

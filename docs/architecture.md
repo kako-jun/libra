@@ -52,12 +52,22 @@ Hono on Cloudflare Workers。現時点では薄い API に留める。
 
 ### 更新の自動再起動（Issue #187）
 
-`frontend/src/lib/pwaUpdate.ts`（配線は `src/index.tsx`）。新しい版を検知したら「新しいバージョンがあります。再起動します...」を出して自動で reload する。`sw.js` は install 完了時に自分で `skipWaiting()` するので、起動中のページには新 SW が制御を取った `controllerchange` として届く（元から controller があったときだけ更新とみなし、初回 install の claim では reload しない）。起動時に `registration.update()` も呼ぶ。waiting な SW が残っていれば defer 後に `SKIP_WAITING` を送る。
+`frontend/src/lib/pwaUpdate.ts`（配線は `src/index.tsx`、アプリ状態の問い合わせは `src/lib/appBusy.ts`）。新しい版を検知したら「新しいバージョンがあります。再起動します...」を出して自動で reload する。`sw.js` は install 完了時に自分で `skipWaiting()` するので、起動中のページには新 SW が制御を取った `controllerchange` として届く。元から controller があったときだけ更新とみなし（初回 install の claim では reload しない）、その判定は `register()` を呼ぶ前に読んだ `navigator.serviceWorker.controller` で行う。waiting な SW が残っていれば defer 後に `SKIP_WAITING` を送る。更新の確認（`registration.update()`）は起動時・1時間ごと・画面が visible に戻った時に行う（つけっぱなしの端末向け）。
 
-- 文字入力中（text 系 input・textarea・contentEditable にフォーカス。スライダー等は対象外）は overlay も reload も保留し、3秒ごとに見直す。最大60秒で強制的に進める。設定・緊急状態は localStorage に即時保存済みなので reload で失われない
-- overlay 表示の1.5秒後に reload する（`controllerchange` が来ない場合の fallback も兼ねる）
-- reload ループ防止: 更新フロー進行中の二重起動は無視し、sessionStorage `libra:sw-update-time` で10秒の cooldown を持つ
+**reload してよいか（defer）**: reload するとメモリ上の状態は消える。本人の入力を壊さないよう、次のいずれかが真の間は overlay も reload も出さず、3秒ごとに見直す。
+
+- 文字入力中（text 系 input・textarea・contentEditable にフォーカス。スライダー等は対象外）
+- アプリ状態が busy（`appBusy.computeBusy`。App.tsx が `registerAppBusy` で登録）: 文字盤の未送信テキスト（`letterText`）／モールスの未送信テキスト・入力途中の符号（`morseText`・`morseView.code`）／モールス・押下時間の下限の長押し中（`morseHold`・`holdProgress`）／スイッチ・キー・ポインターを押している最中／介助者用メニューを開いている間（設定編集・入力テストを含む）／ホーム以外の画面（痛み部位選択など階層の途中。`screen`・`painChoice`・`scanState` は画面に紐づく）／直近30秒以内に入力があった
+- 通常入力の defer は最大60秒で打ち切り、強制的に進める（永久に更新できなくならないため）
+- **緊急が成立中・復元中（`emergencyActive`／`awaitingFirstTouch`）は上限なしで defer する**。overlay は緊急表示（上部の帯）と本人の操作を覆うので、緊急が解除されるまで出さず reload もしない。解除後の次の見直し（3秒以内）で通常どおり進む
+
+保存済みの設定・緊急状態は localStorage にあるので reload で失われないが、上の未保存のメモリ状態は失われるため busy で守る。
+
+- overlay 表示の1.5秒後に reload する（`controllerchange` が来ない場合の fallback も兼ねる）。見た目は `globals.css` の `.pwa-update-overlay`（テーマ変数 `--message-bg` / `--message-text`、文字の大きさは `--font-scale`）なので、ハイコントラスト・ダークでも読める
+- reload ループ防止: 更新フロー進行中の二重起動は無視し、sessionStorage `libra:sw-update-time` で10秒の cooldown を持つ。cooldown の記録は **reload 実行の直前**（検知時や defer 中ではない）。cooldown 中に届いた更新は捨てず、cooldown が明けたあとページごとに1回だけ再試行する。再試行できなくても、新 SW は既に制御を取っているので次回起動で適用される
 - `offlineReady.ts` も `controllerchange` を購読するが、あちらは判定の再計算だけで互いに干渉しない
+- `watchServiceWorkerUpdate` の解除関数は index.tsx では捨てている（ページ常駐で監視をやめる場面がないため）
+- libra には shadow DOM・iframe が無いので、`document.activeElement` の1段だけで入力中の判定は足りる
 
 ## Storage
 

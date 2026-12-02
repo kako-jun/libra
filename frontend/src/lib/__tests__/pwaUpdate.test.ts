@@ -3,6 +3,7 @@ import {
   DEFER_CHECK_INTERVAL_MS,
   MAX_DEFER_MS,
   OVERLAY_DELAY_MS,
+  UPDATE_CHECK_INTERVAL_MS,
   UPDATE_COOLDOWN_MS,
   canStartUpdateFlow,
   createUpdateFlow,
@@ -43,10 +44,19 @@ describe('isEditingElement / shouldContinueDeferring', () => {
 
   it('入力中でも上限に達したら待たない', () => {
     const ta = document.createElement('textarea')
-    expect(shouldContinueDeferring(ta, 0)).toBe(true)
-    expect(shouldContinueDeferring(ta, MAX_DEFER_MS - 1)).toBe(true)
-    expect(shouldContinueDeferring(ta, MAX_DEFER_MS)).toBe(false)
-    expect(shouldContinueDeferring(null, 0)).toBe(false)
+    const st = (el: Element | null, busy = false, emergency = false) => ({ el, busy, emergency })
+    expect(shouldContinueDeferring(st(ta), 0)).toBe(true)
+    expect(shouldContinueDeferring(st(ta), MAX_DEFER_MS - 1)).toBe(true)
+    expect(shouldContinueDeferring(st(ta), MAX_DEFER_MS)).toBe(false)
+    expect(shouldContinueDeferring(st(null), 0)).toBe(false)
+  })
+
+  it('アプリ状態が busy でも通常入力と同じく上限で進む。緊急は上限なしで待つ', () => {
+    const st = (busy: boolean, emergency: boolean) => ({ el: null, busy, emergency })
+    expect(shouldContinueDeferring(st(true, false), MAX_DEFER_MS - 1)).toBe(true)
+    expect(shouldContinueDeferring(st(true, false), MAX_DEFER_MS)).toBe(false)
+    expect(shouldContinueDeferring(st(false, true), MAX_DEFER_MS * 100)).toBe(true)
+    expect(shouldContinueDeferring(st(false, false), 0)).toBe(false)
   })
 
   it('canStartUpdateFlow は進行中なら false', () => {
@@ -55,12 +65,21 @@ describe('isEditingElement / shouldContinueDeferring', () => {
   })
 })
 
-function makeFlow(overrides: { active?: () => Element | null; last?: number | null } = {}) {
+function makeFlow(
+  overrides: {
+    active?: () => Element | null
+    busy?: () => boolean
+    emergency?: () => boolean
+    last?: number | null
+  } = {},
+) {
   vi.useFakeTimers()
   let last: number | null = overrides.last ?? null
   const calls = { overlay: 0, reload: 0, marks: [] as number[] }
   const flow = createUpdateFlow({
     getActiveElement: overrides.active ?? (() => null),
+    isBusy: overrides.busy ?? (() => false),
+    isEmergency: overrides.emergency ?? (() => false),
     now: () => Date.now(),
     readLastUpdatedAt: () => last,
     markUpdated: (at) => {
@@ -133,10 +152,64 @@ describe('createUpdateFlow', () => {
     vi.useRealTimers()
   })
 
-  it('cooldown は defer 待機に入る前に記録する', () => {
+  it('cooldown は reload の直前に記録する（検知時・defer 中は記録しない）', () => {
     const { flow, calls } = makeFlow({ active: () => document.createElement('textarea') })
     flow.trigger()
+    expect(calls.marks).toHaveLength(0)
+    vi.advanceTimersByTime(MAX_DEFER_MS + DEFER_CHECK_INTERVAL_MS + OVERLAY_DELAY_MS)
+    expect(calls.reload).toBe(1)
     expect(calls.marks).toHaveLength(1)
+    vi.useRealTimers()
+  })
+
+  it('cooldown 中の更新は捨てず、明けたら 1 回だけ再試行して reload する', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(100_000)
+    const { flow, calls } = makeFlow({ last: Date.now() - 1000 })
+    expect(flow.trigger()).toBe(false)
+    expect(flow.trigger()).toBe(false)
+    vi.advanceTimersByTime(UPDATE_COOLDOWN_MS)
+    expect(calls.overlay).toBe(1)
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS)
+    expect(calls.reload).toBe(1)
+    vi.useRealTimers()
+  })
+
+  it('アプリ状態が busy の間は overlay も reload も出さず、空いてから進む', () => {
+    let busy = true
+    const { flow, calls } = makeFlow({ busy: () => busy })
+    flow.trigger()
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS * 5)
+    expect(calls.overlay).toBe(0)
+    expect(calls.reload).toBe(0)
+    busy = false
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS)
+    expect(calls.overlay).toBe(1)
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS)
+    expect(calls.reload).toBe(1)
+    vi.useRealTimers()
+  })
+
+  it('busy が続いても通常入力は上限で進む', () => {
+    const { flow, calls } = makeFlow({ busy: () => true })
+    flow.trigger()
+    vi.advanceTimersByTime(MAX_DEFER_MS + DEFER_CHECK_INTERVAL_MS + OVERLAY_DELAY_MS)
+    expect(calls.reload).toBe(1)
+    vi.useRealTimers()
+  })
+
+  it('緊急中は上限なしで待ち、overlay も reload も出さない。解除後に進む', () => {
+    let emergency = true
+    const { flow, calls } = makeFlow({ emergency: () => emergency })
+    flow.trigger()
+    vi.advanceTimersByTime(MAX_DEFER_MS * 10)
+    expect(calls.overlay).toBe(0)
+    expect(calls.reload).toBe(0)
+    emergency = false
+    vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS)
+    expect(calls.overlay).toBe(1)
+    vi.advanceTimersByTime(OVERLAY_DELAY_MS)
+    expect(calls.reload).toBe(1)
     vi.useRealTimers()
   })
 
@@ -179,12 +252,19 @@ describe('showUpdateOverlay', () => {
     const els = document.querySelectorAll('#pwa-update-overlay')
     expect(els).toHaveLength(1)
     expect(els[0].textContent).toBe('新しいバージョンがあります。再起動します...')
+    // 色・寸法は直書きせず globals.css のクラスに乗せる
+    expect(els[0].className).toBe('pwa-update-overlay')
+    expect((els[0] as HTMLElement).getAttribute('style')).toBeNull()
     els[0].remove()
   })
 })
 
 describe('watchServiceWorkerUpdate', () => {
-  function setup(hasController: boolean, waiting: ServiceWorker | null = null) {
+  function setup(
+    hasController: boolean,
+    waiting: ServiceWorker | null = null,
+    hadControllerAtStart?: boolean,
+  ) {
     const container = new EventTarget() as EventTarget & { controller: unknown }
     container.controller = hasController ? {} : null
     const registration = Object.assign(new EventTarget(), {
@@ -197,6 +277,7 @@ describe('watchServiceWorkerUpdate', () => {
       registration as unknown as ServiceWorkerRegistration,
       flow,
       container as unknown as ServiceWorkerContainer,
+      hadControllerAtStart ?? hasController,
     )
     return { container, registration, flow, stop }
   }
@@ -232,6 +313,32 @@ describe('watchServiceWorkerUpdate', () => {
   it('controller が無いときの waiting は無視する', () => {
     const { flow } = setup(false, { postMessage: vi.fn() } as unknown as ServiceWorker)
     expect(flow.trigger).not.toHaveBeenCalled()
+  })
+
+  it('register() 前に読んだ controller の有無を使う（登録後に controller があっても、初回なら reload しない）', () => {
+    const { container, flow } = setup(true, null, false)
+    container.dispatchEvent(new Event('controllerchange'))
+    expect(flow.trigger).not.toHaveBeenCalled()
+  })
+
+  it('1 時間ごと・visible 復帰時に update() を呼ぶ。hidden では呼ばない。解除で止まる', () => {
+    vi.useFakeTimers()
+    const { registration, stop } = setup(true)
+    expect(registration.update).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(UPDATE_CHECK_INTERVAL_MS)
+    expect(registration.update).toHaveBeenCalledTimes(2)
+    const vis = vi.spyOn(document, 'visibilityState', 'get')
+    vis.mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(registration.update).toHaveBeenCalledTimes(2)
+    vis.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(registration.update).toHaveBeenCalledTimes(3)
+    stop()
+    vi.advanceTimersByTime(UPDATE_CHECK_INTERVAL_MS * 2)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(registration.update).toHaveBeenCalledTimes(3)
+    vi.useRealTimers()
   })
 
   it('解除後は controllerchange に反応しない', () => {
