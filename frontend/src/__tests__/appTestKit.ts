@@ -60,10 +60,8 @@ export function setupApp(): void {
 /** afterEach で呼ぶ */
 export function teardownApp(): void {
   cleanup()
-  // テストが body へ直接足した要素(押下の宛先に使うボタン等)を残さない
-  document.body
-    .querySelectorAll(':scope > button, :scope > input, :scope > textarea')
-    .forEach((el) => el.remove())
+  // テストが body へ直接足した要素(押下の宛先に使う要素等)を残さない。render の container は cleanup が外した後
+  document.body.replaceChildren()
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()

@@ -19,7 +19,7 @@
 //   背景 pointerdown     | 閉             | 別の接触あり   | 通常/モールス   | 何も実行しない(押下の記録だけ残る)
 //   タイル pointerdown   | 閉             | 背景の押下中   | 通常            | 何も実行しない
 //   背景 click 単独      | 閉             | -              | 通常/緊急       | 何も実行しない
-//   背景 主ボタン以外    | 閉             | -              | 通常            | 何も実行しない(押下の記録だけ残る)
+//   背景 全ボタン        | 閉             | -              | 通常            | 黄色のタイル(どのボタンでもオン。Issue #181)
 //   キー/外部スイッチ    | 閉             | 各モード       | 通常            | 現在のスキャン対象
 //   キー                 | 開             | -              | 通常            | 何も実行しない(閉じる)
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -112,7 +112,7 @@ describe('Issue #38: タイル直接選択', () => {
   afterEach(() => {
     cleanup()
     // テストが body へ直接足した押下の宛先(ボタン)を残さない
-    document.body.querySelectorAll(':scope > button').forEach((el) => el.remove())
+    document.body.replaceChildren()
     vi.useRealTimers()
     vi.restoreAllMocks()
     window.localStorage.clear()
