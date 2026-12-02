@@ -261,7 +261,6 @@ describe('Issue #76: 下位画面の無入力3周でホームへ自動復帰', (
       expect(isHome(container)).toBe(true)
     })
 
-
     it('ページが非表示になると押下中の扱いは解除され、数え直す(visibilitychange)', () => {
       setSettings({ activateOn: 'release' })
       const { container } = render(() => <App />)
@@ -270,7 +269,10 @@ describe('Issue #76: 下位画面の無入力3周でホームへ自動復帰', (
       fireEvent.keyDown(window, { key: ' ', code: 'Space' })
       advanceSteps(container, n * 3 + 5)
       expect(isHome(container)).toBe(false)
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'hidden',
+      })
       try {
         document.dispatchEvent(new Event('visibilitychange')) // keyup を取りこぼした
       } finally {
@@ -297,6 +299,106 @@ describe('Issue #76: 下位画面の無入力3周でホームへ自動復帰', (
       expect(screenLabel(container)).toContain('不快') // 主ボタン以外は何も実行しない
       advanceToJustBeforeReturn(container, n)
       expect(isHome(container)).toBe(false) // 離してから 3周ぶんに足りない
+      advanceSteps(container, 1)
+      expect(isHome(container)).toBe(true)
+    })
+  })
+
+  describe('Issue #169: 押下の終わりの通知が届かなかった接触は、次の pointerdown で捨てる(保険)', () => {
+    // pointerdown だけ送り、pointerup / pointercancel を送らない(取りこぼした接触の合成)。
+    // 背景の主ボタン以外の押下は何も実行しないので、画面は変わらない
+    const backgroundDown = (
+      c: HTMLElement,
+      pointerId: number,
+      pointerType: string,
+      isPrimary: boolean,
+    ) =>
+      fireEvent.pointerDown(c.querySelector('.grid-board') as HTMLElement, {
+        pointerId,
+        pointerType,
+        isPrimary,
+        button: 2,
+      })
+
+    it('終わりが届かない接触が残っても、別の pointerId で押して離すと、そこから3周ぶんで戻る', () => {
+      const { container } = render(() => <App />)
+      openDiscomfort(container)
+      const n = tileCount(container)
+      backgroundDown(container, 21, 'touch', true)
+      advanceSteps(container, n * 3 + 5) // 押している最中(10秒を超えても)は戻らない
+      expect(isHome(container)).toBe(false)
+      backgroundDown(container, 22, 'touch', true)
+      fireEvent.pointerUp(window, { pointerId: 22 })
+      advanceToJustBeforeReturn(container, n)
+      expect(isHome(container)).toBe(false) // 離してから 3周ぶんに足りない
+      advanceSteps(container, 1)
+      expect(isHome(container)).toBe(true)
+    })
+
+    it('10秒以内の接触は、同じ種類の主ではない接触が触れても捨てない(押している間は戻らない)', () => {
+      const { container } = render(() => <App />)
+      openDiscomfort(container)
+      backgroundDown(container, 31, 'touch', true)
+      vi.advanceTimersByTime(3000)
+      backgroundDown(container, 32, 'touch', false)
+      fireEvent.pointerUp(window, { pointerId: 32 })
+      advanceSteps(container, 3) // 31 の押下から10秒以内
+      expect(isHome(container)).toBe(false)
+    })
+
+    it('離して決定・押下時間の下限の設定でも、押している最中は時間が経っても戻らない', () => {
+      setSettings({ activateOn: 'release', minHoldMs: 1000 })
+      const { container } = render(() => <App />)
+      // 押下時間の下限(1秒)以上押してから離して、不快を開く
+      vi.advanceTimersByTime(600)
+      fireEvent.pointerDown(tile(container, '不快'), {
+        pointerId: 40,
+        pointerType: 'touch',
+        isPrimary: true,
+      })
+      vi.advanceTimersByTime(1200)
+      fireEvent.pointerUp(window, { pointerId: 40 })
+      expect(isHome(container)).toBe(false)
+      const n = tileCount(container)
+      fireEvent.pointerDown(tile(container, scanningLabel(container) as string), {
+        pointerId: 41,
+        pointerType: 'touch',
+        isPrimary: true,
+      })
+      advanceSteps(container, n * 3 + 5)
+      expect(isHome(container)).toBe(false)
+      fireEvent.pointerCancel(window, { pointerId: 41 })
+      advanceToJustBeforeReturn(container, n)
+      expect(isHome(container)).toBe(false)
+      advanceSteps(container, 1)
+      expect(isHome(container)).toBe(true)
+    })
+
+    it('blur では従来どおり解ける', () => {
+      const { container } = render(() => <App />)
+      openDiscomfort(container)
+      const n = tileCount(container)
+      backgroundDown(container, 51, 'touch', true)
+      advanceSteps(container, n * 3 + 5)
+      expect(isHome(container)).toBe(false)
+      fireEvent.blur(window)
+      advanceToJustBeforeReturn(container, n)
+      expect(isHome(container)).toBe(false)
+      advanceSteps(container, 1)
+      expect(isHome(container)).toBe(true)
+    })
+
+    it('マウスは同じ pointerId の押下で置き換わり、離すと数え直す(従来どおり)', () => {
+      const { container } = render(() => <App />)
+      openDiscomfort(container)
+      const n = tileCount(container)
+      backgroundDown(container, 1, 'mouse', true)
+      advanceSteps(container, n * 3 + 5)
+      expect(isHome(container)).toBe(false)
+      backgroundDown(container, 1, 'mouse', true)
+      fireEvent.pointerUp(window, { pointerId: 1 })
+      advanceToJustBeforeReturn(container, n)
+      expect(isHome(container)).toBe(false)
       advanceSteps(container, 1)
       expect(isHome(container)).toBe(true)
     })
