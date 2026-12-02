@@ -25,7 +25,7 @@ It does not replace a nurse call or hospital system. It sits beside them: a last
 
 | Area                                                                   | Status                                                               |
 | ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Single-switch scanning (any key) + direct tile tap        | Working                                                              |
+| Single-switch scanning (any key) + direct tile tap                     | Working                                                              |
 | Safety-ordered screens (home: Emergency; sub-screens: Back, Emergency) | Working                                                              |
 | Emergency (silent)                                                     | Working                                                              |
 | Yes / No                                                               | Working                                                              |

@@ -1001,7 +1001,7 @@ export default function App() {
     activateIndex(result.activatedIndex)
   }
 
-  // Issue #6: 押下時間の下限・離して決定。キー/タイルの直接タップ/Bluetooth シャッターすべてここを通す。
+  // Issue #6: 押下時間の下限・離して決定。キー/タイルの直接タップ/ボタン以外の押下すべてここを通す。
   // 決定するのは押し始めの対象(キーはカーソルが乗っていた項目、タイルの直接タップは押したタイル)。
   const switchInput = createSwitchInput<{
     index: number
@@ -1150,7 +1150,7 @@ export default function App() {
   })
 
   // 本人の入力は2経路。①パネルの直接タップ/クリック(押したパネルを実行。onTilePointerDown)
-  // ②黄色のパネル(現在のスキャン対象)を実行する「オン」。任意キー / Bluetooth シャッターと、
+  // ②黄色のパネル(現在のスキャン対象)を実行する「オン」。任意キーと、
   // パネル・ボタン・リンク以外の場所の押下(Issue #134)がこれに当たる。介助者用メニュー表示中は働かない。
   // pointerdown を見たポインターの記録(ポインター単位)。続く click は同じ操作の一部なのでパネルは実行しない。
   // pointerdown を伴わない click だけを支援技術の合成として実行する。背景・オーバーレイ・介助者
@@ -1325,7 +1325,7 @@ export default function App() {
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      resetIdleSteps() // キー/シャッターは(連打無視・長押しの繰り返しも)本人の入力
+      resetIdleSteps() // キーは(連打無視・長押しの繰り返しも)本人の入力
       heldInputs.add(`key:${event.code || event.key}`)
       if (!event.repeat) resumeToneAudioContext()
 
