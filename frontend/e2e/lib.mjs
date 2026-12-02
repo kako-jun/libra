@@ -62,9 +62,60 @@ export function launchBrowser(chromium) {
 }
 
 /**
+ * items の各要素に fn を適用する。同時に走らせるのは limit 件まで(既定は E2E_CONCURRENCY か 3)。
+ * 結果は items の並びのまま返す(失敗メッセージの順序が実行の速さで変わらない)。
+ * 1 つの検査の中の、互いに独立な画面サイズなどを並列に回すのに使う(Issue #186)。
+ */
+export async function mapLimit(items, fn, limit = Number(process.env.E2E_CONCURRENCY) || 3) {
+  const results = new Array(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await fn(items[index], index)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return results
+}
+
+/**
+ * 検査を N 個の分割(shard)へ振り分ける。各検査の weight(実測の所要秒。無ければ 1)が大きい順に、
+ * いまの合計が最小の分割へ入れる貪欲法。入力だけで決まるので、どのジョブでも同じ割り当てになる。
+ * 各検査はちょうど 1 つの分割に入る(返り値は分割ごとの検査名の配列)。
+ */
+export function assignShards(checks, count) {
+  const shards = Array.from({ length: count }, () => ({ names: [], total: 0 }))
+  const order = checks
+    .map((check, index) => ({ name: check.name, weight: check.weight ?? 1, index }))
+    .sort((a, b) => b.weight - a.weight || a.index - b.index)
+  for (const { name, weight } of order) {
+    const target = shards.reduce((min, shard) => (shard.total < min.total ? shard : min))
+    target.names.push(name)
+    target.total += weight
+  }
+  return shards.map((shard) => shard.names)
+}
+
+/** E2E_SHARD=i/N(1 始まり)を解釈する。不正なら例外。 */
+export function parseShard(value) {
+  const match = /^(\d+)\/(\d+)$/.exec(value)
+  const index = match ? Number(match[1]) : 0
+  const count = match ? Number(match[2]) : 0
+  if (!match || count < 1 || index < 1 || index > count) {
+    throw new Error(`E2E_SHARD は i/N(1 <= i <= N)で指定する: ${value}`)
+  }
+  return { index, count }
+}
+
+/**
  * 検査を順に実行する。各検査は (chromium, port) => 失敗メッセージの配列 を返す。
  * 検査名を CI ログに出し、失敗があれば exit code 1 にする。
  * E2E_ONLY=name1,name2 を指定すると、その名前の検査だけを実行する(未知の名前は失敗。種類ごとの e2e:<suite> と併用する)。
+ * E2E_SHARD=i/N を指定すると、検査を N 分割した i 番目だけを実行する(CI の並列ジョブ用。割り当ては assignShards)。
+ * 分割に入る検査数と全体の検査数をログに出す。E2E_ONLY との併用は不可。
+ * E2E_TIER=fast を指定すると、`fast: true` を付けた検査(緊急・PWA・主要導線の要点)だけを実行する(CI の速い層)。
+ * 付けた検査が無いファイルは何もせず成功する。E2E_ONLY / E2E_SHARD とは併用できない。
  */
 export async function runChecks(checks, { basePort }) {
   if (!fs.existsSync(DIST_DIR)) {
@@ -88,21 +139,65 @@ export async function runChecks(checks, { basePort }) {
       return
     }
   }
+  const fast = process.env.E2E_TIER === 'fast'
+  if (process.env.E2E_TIER && !fast) {
+    console.error(`E2E_TIER は fast だけ指定できる: ${process.env.E2E_TIER}`)
+    process.exitCode = 1
+    return
+  }
+  if (fast && (only || process.env.E2E_SHARD)) {
+    console.error('E2E_TIER=fast と E2E_ONLY / E2E_SHARD は同時に指定できない')
+    process.exitCode = 1
+    return
+  }
+  let shardNames = null
+  if (process.env.E2E_SHARD) {
+    if (only) {
+      console.error('E2E_SHARD と E2E_ONLY は同時に指定できない')
+      process.exitCode = 1
+      return
+    }
+    let shard
+    try {
+      shard = parseShard(process.env.E2E_SHARD)
+    } catch (error) {
+      console.error(error.message)
+      process.exitCode = 1
+      return
+    }
+    const shards = assignShards(checks, shard.count)
+    shardNames = shards[shard.index - 1]
+    const assigned = shards.reduce((sum, names) => sum + names.length, 0)
+    if (assigned !== checks.length) {
+      console.error(`分割の合計 ${assigned} 本が全体 ${checks.length} 本と一致しない`)
+      process.exitCode = 1
+      return
+    }
+    console.log(
+      `shard ${shard.index}/${shard.count}: ${shardNames.length} / ${checks.length} 本を実行する(${shardNames.join(', ')})`,
+    )
+  }
   const { chromium } = await import('playwright')
   const allFailures = []
   // E2E_PORT を指定すると、全検査をそのポート 1 つで順に実行する(並行して別の作業ツリーで e2e を
   // 回すときの衝突を避ける。各検査はサーバーを閉じてから次へ進む)
   const fixedPort = Number(process.env.E2E_PORT) || 0
   let port = fixedPort || basePort
-  for (const { name, run } of checks) {
-    if (only && !only.includes(name)) {
+  for (const { name, run, fast: isFast } of checks) {
+    if (
+      (fast && !isFast) ||
+      (only && !only.includes(name)) ||
+      (shardNames && !shardNames.includes(name))
+    ) {
       if (!fixedPort) port += 1
       continue
     }
     console.log(`--- checking: ${name} (port ${port}) ---`)
+    const startedAt = Date.now()
     const failures = await run(chromium, port)
+    const seconds = ((Date.now() - startedAt) / 1000).toFixed(1)
     if (failures.length === 0) {
-      console.log(`[${name}] OK`)
+      console.log(`[${name}] OK (${seconds}s)`)
     } else {
       console.error(`[${name}] FAILED`)
       failures.forEach((f) => console.error(f))

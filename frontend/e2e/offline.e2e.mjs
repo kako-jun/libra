@@ -349,12 +349,13 @@ async function checkLicenseOffline(chromium, port) {
 
 await runChecks(
   [
-    { name: 'license-offline', run: checkLicenseOffline },
+    { name: 'license-offline', fast: true, run: checkLicenseOffline },
     ...MODES.map((mode) => ({
       name: mode,
+      fast: true,
       run: (chromium, port) => checkMode(chromium, mode, port),
     })),
-    { name: 'install-5xx', run: checkInstallFailureKeepsOldVersion },
+    { name: 'install-5xx', fast: true, run: checkInstallFailureKeepsOldVersion },
   ],
   { basePort: 4700 },
 )

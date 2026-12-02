@@ -643,9 +643,10 @@ await runChecks(
   [
     {
       name: 'back-navigation-and-emergency-retention',
+      fast: true,
       run: checkBackNavigationAndEmergencyRetention,
     },
-    { name: 'breadcrumb-not-truncated', run: checkBreadcrumbNotTruncated },
+    { name: 'breadcrumb-not-truncated', fast: true, run: checkBreadcrumbNotTruncated },
     { name: 'press-anywhere', run: checkPressAnywhere },
     { name: 'idle-ring', run: checkIdleRing },
   ],

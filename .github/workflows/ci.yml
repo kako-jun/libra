@@ -1,13 +1,66 @@
 name: CI
 
+# CI は 2 つの層に分ける(Issue #186。全 PR で全 e2e を回す運用は、検査が増えると待ちで破綻する)
+# - 速い層(コードに触る PR): tsc・単体テスト・build と、e2e の要点(E2E_TIER=fast。緊急・PWA・主要導線の数本)
+# - 全部の層(全 e2e。layout は分割して並列): 次のどれか
+#     main への push / 毎晩の schedule / 手動(workflow_dispatch) / PR の full-e2e ラベル /
+#     PR が画面・レイアウト・e2e・Service Worker・ビルド設定に触れる(判定は changes ジョブ。広めに取る)
+# - docs・台帳だけの PR は e2e も tsc も回さない
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: '0 18 * * *' # 毎晩 3:00(日本時間)
+  workflow_dispatch:
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.judge.outputs.code }}
+      full: ${{ steps.judge.outputs.full }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: judge
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only "origin/$BASE...HEAD")
+          echo "$files"
+          # docs・台帳だけ(docs/ 配下、*.md、LICENSE)なら code=false
+          code=false
+          full=false
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              docs/*|*.md|LICENSE) ;;
+              *) code=true ;;
+            esac
+            # 全 e2e を回す対象(広め): 画面・CSS・e2e・Service Worker・ビルド設定・CI 自身。単体テストだけの変更は含めない
+            case "$f" in
+              frontend/src/__tests__/*|frontend/scripts/__tests__/*) ;;
+              frontend/src/*|frontend/e2e/*|frontend/public/*|frontend/scripts/*|frontend/index.html|frontend/vite.config.*|frontend/package.json|frontend/package-lock.json|.github/workflows/*) full=true ;;
+            esac
+          done <<< "$files"
+          case ",$LABELS," in *,full-e2e,*) full=true; code=true ;; esac
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+
   frontend:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -26,13 +79,65 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  e2e-fast:
+    name: e2e (fast ${{ matrix.suite }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [offline, navigation, layout, theme]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      # 要点だけ(各 e2e ファイルで fast: true の検査)。全部の層は e2e ジョブが回す
+      - run: npm run e2e:${{ matrix.suite }}
+        env:
+          E2E_TIER: fast
+          SCAN_RING_REPORT_DIR: ${{ runner.temp }}/e2e-report/fast-${{ matrix.suite }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-report-fast-${{ matrix.suite }}
+          path: ${{ runner.temp }}/e2e-report/fast-${{ matrix.suite }}
+          if-no-files-found: ignore
+
   e2e:
+    name: e2e (${{ matrix.label }})
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # layout は検査が多く直列だと約 24 分かかるため、検査を所要の重みで分けて並列に回す(Issue #186)。
+      # shard は i/N。N と 1..N の全部が揃っていること、各検査がちょうど 1 つの分割に入ることは
+      # 単体テスト frontend/scripts/__tests__/e2e-shards.test.ts が検査する(分割を足し引きしたら N も直す)
       matrix:
-        suite: [offline, navigation, layout, theme, font]
+        include:
+          - { suite: offline, label: offline }
+          - { suite: navigation, label: navigation }
+          - { suite: layout, label: layout-1, shard: '1/5' }
+          - { suite: layout, label: layout-2, shard: '2/5' }
+          - { suite: layout, label: layout-3, shard: '3/5' }
+          - { suite: layout, label: layout-4, shard: '4/5' }
+          - { suite: layout, label: layout-5, shard: '5/5' }
+          - { suite: theme, label: theme }
+          - { suite: font, label: font }
     defaults:
       run:
         working-directory: frontend
@@ -51,15 +156,18 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e:${{ matrix.suite }}
         env:
-          SCAN_RING_REPORT_DIR: ${{ runner.temp }}/e2e-report/${{ matrix.suite }}
+          E2E_SHARD: ${{ matrix.shard }}
+          SCAN_RING_REPORT_DIR: ${{ runner.temp }}/e2e-report/${{ matrix.label }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: e2e-report-${{ matrix.suite }}
-          path: ${{ runner.temp }}/e2e-report/${{ matrix.suite }}
+          name: e2e-report-${{ matrix.label }}
+          path: ${{ runner.temp }}/e2e-report/${{ matrix.label }}
           if-no-files-found: ignore
 
   backend:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -75,3 +183,20 @@ jobs:
 
       - run: npm ci
       - run: npm run typecheck
+
+  # main への push・夜間(schedule)で落ちたら Issue を起こして気づけるようにする(既定のメール通知に加えて)
+  notify-failure:
+    needs: [frontend, e2e, backend]
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'push') && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          gh issue create -R "${{ github.repository }}" \
+            --title "CI 失敗: ${EVENT}(${GITHUB_SHA::7})" \
+            --body "main への push または夜間の全 e2e が失敗した。ログ: ${RUN_URL}"
