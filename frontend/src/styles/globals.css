@@ -2627,3 +2627,22 @@ h1[data-fit='wrap'] {
   margin: -8px 0 -8px;
   padding: 0;
 }
+
+/* Issue #7: 入力テストの表示。見出しと値を 2 列で並べる */
+.input-test-list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.input-test-list dt {
+  color: var(--text-muted);
+}
+
+.input-test-list dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}

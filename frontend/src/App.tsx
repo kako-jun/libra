@@ -76,6 +76,13 @@ import {
   type MorseSymbol,
 } from './lib/morse'
 import { buildBehaviorNoteMap, buildScreenNotes } from './lib/guidance'
+import {
+  INITIAL_INPUT_TEST,
+  formatHold,
+  formatKeyName,
+  recordKeyDown,
+  recordKeyUp,
+} from './lib/inputTest'
 import { clearEmergencyState, loadEmergencyState, saveEmergencyState } from './lib/emergencyState'
 
 /** 案内を短縮形にする画面(globals.css の低い/狭い画面のブレークポイントと同じ) */
@@ -106,6 +113,7 @@ const CAREGIVER_TABS = [
   { id: 'display', label: '表示' },
   { id: 'phrases', label: 'フレーズ' },
   { id: 'input', label: 'モールス' },
+  { id: 'inputtest', label: '入力テスト' },
   { id: 'backup', label: 'データ' },
   { id: 'about', label: 'このアプリ' },
 ] as const
@@ -149,16 +157,20 @@ const VOICE_MODES: Settings['voiceMode'][] = ['off', 'tone', 'short', 'full']
 // 'active' 以外は本人の入力が届かなくなる恐れがあるため、端末側の自動ロック解除を促す。
 export const WAKE_LOCK_LABELS: Record<WakeLockStatus, string> = {
   active: '画面を消さない設定: できています',
-  unsupported: '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
-  error: '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
-  released: '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
+  unsupported:
+    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
+  error:
+    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
+  released:
+    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
 }
 
 // PR #11 レビュー対応(should-1): オフラインで動く準備(Service Worker がこのページを
 // 制御しているか)を Wake Lock と同じ扱いで介助者用メニューに表示する。
 export const OFFLINE_READY_LABELS: Record<OfflineReadyStatus, string> = {
   ready: '通信なしで使える準備: できています',
-  'not-ready': '通信なしで使える準備: できていません — 通信できる場所で、このページを開き直してください。',
+  'not-ready':
+    '通信なしで使える準備: できていません — 通信できる場所で、このページを開き直してください。',
 }
 
 function speak(mode: Settings['voiceMode'], text: string, shortText = text, legacyVibrate = false) {
@@ -296,9 +308,7 @@ export default function App() {
     document.documentElement.dataset.highContrast = String(settings().highContrast)
     // PR#16 Opus レビュー nit: ブラウザ/OSのUI色(タブバー等)もテーマに追従させる
     const meta = document.querySelector('meta[name="theme-color"]')
-    const token = getComputedStyle(document.documentElement)
-      .getPropertyValue('--message-bg')
-      .trim()
+    const token = getComputedStyle(document.documentElement).getPropertyValue('--message-bg').trim()
     if (meta) meta.setAttribute('content', token || THEME_COLOR[resolvedTheme()])
   })
   const scanConfig = createMemo<ScanConfig>(() => ({
@@ -462,6 +472,8 @@ export default function App() {
 
   const [caregiverMenuOpen, setCaregiverMenuOpen] = createSignal(false)
   const [caregiverTab, setCaregiverTab] = createSignal<CaregiverTabId>('status')
+  // Issue #7: 入力テスト(診断)。受けたキーを記録するだけで、スキャン・選択は実行しない
+  const [inputTest, setInputTest] = createSignal(INITIAL_INPUT_TEST)
   const [letterText, setLetterText] = createSignal('')
   // 痛みの強さの画面で使う、直前に選んだ痛い場所(Issue #12)
   const [painChoice, setPainChoice] = createSignal<PainChoice | undefined>(undefined)
@@ -1324,6 +1336,12 @@ export default function App() {
         // 無操作 60 秒タイマーは延ばさない(タブにフォーカスが残ったまま本人が矢印/Home/End の
         // スイッチを押し続けても、メニューが永久に開いたまま取り残されないようにする)
         if (onTab && isCaregiverTabNavKey(event)) return
+        // Issue #7: 入力テスト表示中は、キーを記録するだけ。閉じない・スキャンも選択もしない(Tab はフォーカス移動に残す)
+        if (caregiverTab() === 'inputtest') {
+          if (event.key !== 'Tab') event.preventDefault()
+          setInputTest((s) => recordKeyDown(s, event, performance.now()))
+          return
+        }
         // M3(b): 介助者はタッチで操作する想定。メニュー表示中の keydown は閉じて
         // ホーム先頭から再開する(その押下では項目を実行しない)
         event.preventDefault()
@@ -1360,6 +1378,9 @@ export default function App() {
     }
 
     const onKeyUp = (event: KeyboardEvent) => {
+      if (caregiverMenuOpen() && caregiverTab() === 'inputtest') {
+        setInputTest((s) => recordKeyUp(s, event, performance.now()))
+      }
       heldInputs.delete(`key:${event.code || event.key}`)
       resetIdleSteps() // 離した時点から数え直す
       input.up(`key:${event.code || event.key}`)
@@ -2128,7 +2149,9 @@ export default function App() {
                     />
                     <span>枠が移るたびに読み上げる</span>
                   </label>
-                  <p class="caregiver-hint">黄色の枠が次のタイルへ移るたびに、そのタイルの名前を読み上げます。</p>
+                  <p class="caregiver-hint">
+                    黄色の枠が次のタイルへ移るたびに、そのタイルの名前を読み上げます。
+                  </p>
                   <Show when={behaviorNotes().speech}>
                     {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
                   </Show>
@@ -2189,7 +2212,9 @@ export default function App() {
                     >
                       <p class="caregiver-hint">
                         押したと数える長さが設定されているため、実際は{' '}
-                        {(effectiveDashMs(settings().morseDashMs, settings().minHoldMs) / 1000).toFixed(1)}{' '}
+                        {(
+                          effectiveDashMs(settings().morseDashMs, settings().minHoldMs) / 1000
+                        ).toFixed(1)}{' '}
                         秒です。
                       </p>
                     </Show>
@@ -2234,6 +2259,51 @@ export default function App() {
               </div>
             </Show>
 
+            <Show when={caregiverTab() === 'inputtest'}>
+              <div
+                class="caregiver-tabpanel"
+                role="tabpanel"
+                id="caregiver-tabpanel"
+                aria-labelledby="caregiver-tab-inputtest"
+                tabindex="0"
+              >
+                {/* Issue #7: Bluetooth リモコン等のキーが届くかの診断。この画面ではスキャン・選択・モールスを実行しない */}
+                <p class="caregiver-lead">
+                  リモコンやキーボードのボタンを押してください。受けたキーを表示します。この画面では、押しても選択や読み上げは実行されません。
+                </p>
+                <div class="caregiver-item" role="status" aria-live="off" id="input-test-result">
+                  <Show
+                    when={inputTest().last}
+                    fallback={<p id="input-test-empty">まだ何も受けていません</p>}
+                  >
+                    {(last) => (
+                      <dl class="input-test-list">
+                        <dt>key</dt>
+                        <dd id="input-test-key">{formatKeyName(last().key)}</dd>
+                        <dt>code</dt>
+                        <dd id="input-test-code">{last().code || '(なし)'}</dd>
+                        <dt>押してから離すまで</dt>
+                        <dd id="input-test-hold">
+                          {formatHold(last().holdMs, inputTest().downAt !== null)}
+                        </dd>
+                        <dt>押しっぱなしの繰り返し</dt>
+                        <dd id="input-test-repeat">{last().repeat ? 'あり' : 'なし'}</dd>
+                        <dt>受けた回数</dt>
+                        <dd id="input-test-count">{last().count} 回</dd>
+                      </dl>
+                    )}
+                  </Show>
+                </div>
+                <button
+                  type="button"
+                  class="caregiver-action"
+                  onClick={() => setInputTest(INITIAL_INPUT_TEST)}
+                >
+                  表示を消す
+                </button>
+              </div>
+            </Show>
+
             <Show when={caregiverTab() === 'feedback'}>
               <div
                 class="caregiver-tabpanel"
@@ -2260,7 +2330,9 @@ export default function App() {
                   />
                   <span>本人に振動で知らせる</span>
                 </label>
-                <p class="caregiver-hint">押したとき・はい/いいえを伝えたとき・緊急のときに振動します。</p>
+                <p class="caregiver-hint">
+                  押したとき・はい/いいえを伝えたとき・緊急のときに振動します。
+                </p>
 
                 <Show when={settings().hapticsEnabled}>
                   <div class="caregiver-sub">
@@ -2292,7 +2364,9 @@ export default function App() {
                           updateSettings({ hapticSoundWhenVoiceOff: event.currentTarget.checked })
                         }
                       />
-                      <span>振動できない端末では、音声モードが「読まない」でも短い効果音で知らせる</span>
+                      <span>
+                        振動できない端末では、音声モードが「読まない」でも短い効果音で知らせる
+                      </span>
                     </label>
                   </div>
                 </Show>
