@@ -30,7 +30,7 @@ It does not replace a nurse call or hospital system. It sits beside them: a last
 | Emergency (silent)                                                     | Working                                                              |
 | Yes / No                                                               | Working                                                              |
 | Discomfort / mood / pain location                                      | Working                                                              |
-| Letter board (2-stage: row, then character; 46 kana + long-vowel mark) | Working (real-device check pending, #4)                              |
+| Letter board (2-stage: row, then character; 46 kana + long-vowel mark) | Working (verified in a Chromium production build; real-device check pending)                              |
 | Speech mode                                                            | Working                                                              |
 | Morse input (optional; SOS = emergency)                                | Working (real-device check pending)                                  |
 | Haptic feedback (vibration patterns)                                   | Working (Android real-device check pending, #13)                     |
