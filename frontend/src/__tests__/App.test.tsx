@@ -2561,6 +2561,24 @@ describe('App', () => {
       expect(JSON.parse(window.localStorage.getItem('libra') ?? '{}').intervalMs).toBe(2000)
     })
 
+    it('取り込み欄の data-draft は貼り付けた未取り込みの値だけに付く（書き出し結果・取り込み成功後は付かない）', () => {
+      const { container } = render(() => <App />)
+      openCaregiverMenu(container)
+      selectCaregiverTab(container, 'データ')
+      const textarea = container.querySelector('textarea') as HTMLTextAreaElement
+      expect(textarea.hasAttribute('data-draft')).toBe(false)
+      fireEvent.click(buttonByText(container, '書き出し'))
+      expect(textarea.value).not.toBe('')
+      expect(textarea.hasAttribute('data-draft')).toBe(false) // 書き出し結果の表示
+      const exported = JSON.parse(textarea.value)
+      fireEvent.input(textarea, { target: { value: JSON.stringify({ ...exported, intervalMs: 2000 }) } })
+      expect(textarea.hasAttribute('data-draft')).toBe(true) // 貼り付けた未取り込み
+      fireEvent.click(buttonByText(container, '取り込み'))
+      fireEvent.click(buttonByText(container, '取り込み'))
+      expect(textarea.hasAttribute('data-draft')).toBe(false) // 取り込み成功後
+      expect(textarea.value).toBe('')
+    })
+
     it('スキャンタブのスライダー値は別タブへ移って戻っても保持される', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)

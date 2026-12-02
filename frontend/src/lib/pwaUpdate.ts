@@ -23,8 +23,6 @@ export const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000
 export const OVERLAY_DELAY_MS = 1_500
 /** overlay 表示中に緊急・hard busy を見張る間隔（ミリ秒）。緊急が成立したら 1 周期以内に overlay を外す。 */
 export const OVERLAY_WATCH_INTERVAL_MS = 100
-/** 直近の入力がこの時間（ミリ秒）以内なら、soft の経過カウントを進めず上限を延長する（本人が操作の最中）。 */
-export const ACTIVE_INPUT_EXTEND_MS = 5_000
 
 export const UPDATE_OVERLAY_TEXT = '新しいバージョンがあります。再起動します...'
 
@@ -90,7 +88,7 @@ export interface UpdateFlowDeps {
   isBusy: () => BusyLevel
   /** 緊急が成立中・復元中か（appBusy.isEmergencyHeld）。真の間は無期限に待つ */
   isEmergency: () => boolean
-  /** 直近 ACTIVE_INPUT_EXTEND_MS 以内に本人の入力があったか（soft の経過カウントを進めない判定）。省略時は false */
+  /** 直近 ACTIVE_INPUT_MS（appBusy）以内に本人の入力があったか（soft の経過カウントを進めない判定）。省略時は false */
   isInputActive?: () => boolean
   now: () => number
   readLastUpdatedAt: () => number | null
@@ -173,8 +171,9 @@ export function createUpdateFlow(deps: UpdateFlowDeps): UpdateFlow {
           deps.setTimeout(watch, OVERLAY_WATCH_INTERVAL_MS)
           return
         }
-        // 最終確認: soft busy・入力中（上限未満）なら overlay を外して待機に戻る（本人の操作を飲まない）
-        if (shouldContinueDeferring(state, deferredMs)) {
+        // 最終確認: soft busy・入力中（上限未満）、または 60 秒到達直後に本人が入力を始めた場合は
+        // overlay を外して待機に戻る（本人の操作を飲まない）
+        if (shouldContinueDeferring(state, deferredMs) || deps.isInputActive?.()) {
           deps.hideOverlay()
           waitForIdle()
           return

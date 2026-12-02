@@ -59,7 +59,7 @@ export function computeBusy(s: BusyState): BusyLevel {
   return 'none'
 }
 
-/** 直近の入力がこの時間以内なら、soft の経過カウントを進めない（pwaUpdate.ACTIVE_INPUT_EXTEND_MS と同値）。 */
+/** 直近の入力がこの時間以内なら、soft の経過カウントを進めない（pwaUpdate の soft 経過カウント停止にも使う）。 */
 export const ACTIVE_INPUT_MS = 5_000
 
 interface Probes {
