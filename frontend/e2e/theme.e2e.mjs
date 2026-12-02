@@ -492,7 +492,7 @@ await runChecks(
   [
     { name: 'scan-ring-surface', run: checkScanRingSurface },
     { name: 'theme-parity', run: checkThemeParity },
-    { name: 'urgent-panel', run: checkUrgentPanel },
+    { name: 'urgent-panel', fast: true, run: checkUrgentPanel },
   ],
   { basePort: 4780 },
 )

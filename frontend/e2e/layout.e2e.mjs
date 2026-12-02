@@ -12,7 +12,8 @@
 // - breadcrumb-center: パンくずの家アイコン・項目名・区切りが上下中央に揃い、階層を移っても動かない(#128)
 // - home-grid: ホームは 8 項目で空きマス無し・モールス使用の 9 項目は空き 1 マス。はい と いいえ は同じ段で隣り合う(#126/#127)
 
-import { launchBrowser, runChecks, startServer } from './lib.mjs'
+import { pathToFileURL } from 'node:url'
+import { launchBrowser, mapLimit, runChecks, startServer } from './lib.mjs'
 
 /**
  * 文字盤の行段階(14 項目)は、スクロールさせず 15 セルの固定格子(縦長 3x5 / 横長 5x3)に全項目を
@@ -552,7 +553,10 @@ async function checkFontSizeMonotonicity(chromium, port) {
   const LABEL_FLOOR_PX = 1.05 * 16
 
   try {
-    for (const [vw, vh] of VPS) {
+    // 画面サイズごとの検査は互いに独立(context が別)なので、画面サイズ単位で並列に回す(Issue #186)。
+    // 検査の内容・基準・失敗メッセージは直列のときと同じ。失敗は画面サイズの並び順にまとめて出す。
+    const checkViewport = async ([vw, vh]) => {
+      const vpFailures = []
       for (const [screenName, keys, extraSettings = {}] of SCREENS) {
         let prevSize = null
         let prevFont = ''
@@ -587,7 +591,7 @@ async function checkFontSizeMonotonicity(chromium, port) {
           })
           if (font === 'standard') standardSize = size
           if (size != null && prevSize != null && size < prevSize - 0.1) {
-            failures.push(
+            vpFailures.push(
               `[monotonic ${vw}x${vh} ${screenName}] ${prevFont}=${prevSize.toFixed(1)}px > ${font}=${size.toFixed(1)}px(文字サイズを上げたのにラベルが縮んだ)`,
             )
           }
@@ -603,7 +607,7 @@ async function checkFontSizeMonotonicity(chromium, port) {
             // (PR #124 レビュー S1。一時 1.05 倍に緩めていたのを、ラベルの式を直して戻した)
             const minRatio = 1.15
             if (!atFloor && size < standardSize * minRatio - 0.1) {
-              failures.push(
+              vpFailures.push(
                 `[ratio ${vw}x${vh} ${screenName}] 標準=${standardSize.toFixed(1)}px 特大=${size.toFixed(1)}px(${minRatio}倍未満、セル上限張り付きでもない)`,
               )
             }
@@ -613,7 +617,9 @@ async function checkFontSizeMonotonicity(chromium, port) {
           await context.close()
         }
       }
+      return vpFailures
     }
+    for (const vpFailures of await mapLimit(VPS, checkViewport)) failures.push(...vpFailures)
 
     // 見出し(h1)のサイズが、文字サイズ設定の影響を受けないことを確認する
     // (3巡目 must-1: h1 は --font-scale の対象外に戻した)。基準値は旧来の式(clamp の上限側)で、
@@ -2167,7 +2173,10 @@ async function checkMessagePanelFixed(chromium, port) {
   // 文字盤で打てる文は長さの上限が無いので、定型の上限(100 字)より長い 200 字まで確かめる
   const LONG = 'とても長いメッセージでも全部の文が欄の中に見えること。'.repeat(8).slice(0, 200)
   try {
-    for (const [width, height] of viewports) {
+    // 画面サイズごとの検査は互いに独立(context が別)なので、画面サイズ単位で並列に回す(Issue #186)。
+    // 検査の内容・基準・失敗メッセージは直列のときと同じ。失敗は画面サイズの並び順にまとめて出す。
+    const checkViewport = async ([width, height]) => {
+      const failures = []
       // 高コントラストは低い画面で欄の高さが違うので、低い画面だけ別の組として確かめる
       const looks = [['light', false], ['dark', false], ...(height <= 500 ? [['light', true]] : [])]
       for (const [theme, highContrast] of looks) {
@@ -2343,7 +2352,9 @@ async function checkMessagePanelFixed(chromium, port) {
           )
         }
       }
+      return failures
     }
+    for (const vpFailures of await mapLimit(viewports, checkViewport)) failures.push(...vpFailures)
   } finally {
     await browser.close()
     await new Promise((resolve) => server.close(resolve))
@@ -2479,7 +2490,10 @@ async function checkHomeGrid(chromium, port) {
     ['緊急中', ['1', '2', '3']], // 緊急 → 苦しい(詳細の 2 番目)でホームへ戻り、はい を伝える
   ]
   try {
-    for (const [width, height] of viewports) {
+    // 画面サイズごとの検査は互いに独立(context が別)なので、画面サイズ単位で並列に回す(Issue #186)。
+    // 検査の内容・基準・失敗メッセージは直列のときと同じ。失敗は画面サイズの並び順にまとめて出す。
+    const checkViewport = async ([width, height]) => {
+      const failures = []
       for (const morseEnabled of [false, true]) {
         for (const [fontSize, highContrast] of looks) {
           for (const [stateName, keys] of states) {
@@ -2632,7 +2646,9 @@ async function checkHomeGrid(chromium, port) {
           }
         }
       }
+      return failures
     }
+    for (const vpFailures of await mapLimit(viewports, checkViewport)) failures.push(...vpFailures)
   } finally {
     await browser.close()
     await new Promise((resolve) => server.close(resolve))
@@ -2930,26 +2946,36 @@ async function checkWrapping(chromium, port) {
   return failures
 }
 
-await runChecks(
-  [
-    { name: 'caregiver-key-repeat', run: checkCaregiverKeyRepeat },
-    { name: 'caregiver-choices', run: checkCaregiverChoices },
-    { name: 'caregiver-tab-reveal', run: checkCaregiverTabReveal },
-    { name: 'letters-scroll', run: checkLettersScrollLayout },
-    { name: 'no-overlap', run: checkNoOverlapWithFixedControls },
-    { name: 'heading-fit', run: checkHeadingFit },
-    { name: 'xlarge-fit', run: checkLabelsFitAtXlarge },
-    { name: 'font-size-monotonic', run: checkFontSizeMonotonicity },
-    { name: 'issue37-small-viewport', run: checkIssue37SmallViewport },
-    { name: 'preview-two-lines-overlap', run: checkTilePreviewTwoLineOverlap },
-    { name: 'tight-labels-and-ring', run: checkTightScreenLabelsAndRing },
-    { name: 'morse-legend-fit', run: checkMorseLegendFit },
-    { name: 'realdevice-feedback', run: checkRealDeviceFeedbackLayout },
-    { name: 'repeat-pulse-reduced-motion', run: checkRepeatPulseReducedMotion },
-    { name: 'message-panel-fixed', run: checkMessagePanelFixed },
-    { name: 'breadcrumb-center', run: checkBreadcrumbCentered },
-    { name: 'home-grid', run: checkHomeGrid },
-    { name: 'wrapping', run: checkWrapping },
-  ],
-  { basePort: 4740 },
-)
+// weight は CI(PR #190 の実行ログ)で実測した各検査の所要秒(font-size-monotonic / message-panel-fixed /
+// home-grid は画面サイズ並列にした後の値)。CI で検査を分割するときの振り分けに使う(lib.mjs の assignShards)。
+// 検査を足したら weight も付けること(単体テスト e2e-shards.test.ts が見ている)。
+// 単体テストが import できるよう export する(直接実行したときだけ走らせる)。
+export const layoutChecks = [
+  { name: 'caregiver-key-repeat', fast: true, weight: 12, run: checkCaregiverKeyRepeat },
+  { name: 'caregiver-choices', weight: 41, run: checkCaregiverChoices },
+  { name: 'caregiver-tab-reveal', weight: 19, run: checkCaregiverTabReveal },
+  { name: 'letters-scroll', weight: 31, run: checkLettersScrollLayout },
+  { name: 'no-overlap', fast: true, weight: 6, run: checkNoOverlapWithFixedControls },
+  { name: 'heading-fit', fast: true, weight: 7, run: checkHeadingFit },
+  { name: 'xlarge-fit', weight: 51, run: checkLabelsFitAtXlarge },
+  { name: 'font-size-monotonic', weight: 101, run: checkFontSizeMonotonicity },
+  { name: 'issue37-small-viewport', weight: 33, run: checkIssue37SmallViewport },
+  { name: 'preview-two-lines-overlap', weight: 76, run: checkTilePreviewTwoLineOverlap },
+  { name: 'tight-labels-and-ring', weight: 52, run: checkTightScreenLabelsAndRing },
+  { name: 'morse-legend-fit', weight: 69, run: checkMorseLegendFit },
+  { name: 'realdevice-feedback', weight: 27, run: checkRealDeviceFeedbackLayout },
+  {
+    name: 'repeat-pulse-reduced-motion',
+    fast: true,
+    weight: 6,
+    run: checkRepeatPulseReducedMotion,
+  },
+  { name: 'message-panel-fixed', weight: 114, run: checkMessagePanelFixed },
+  { name: 'breadcrumb-center', fast: true, weight: 15, run: checkBreadcrumbCentered },
+  { name: 'home-grid', weight: 146, run: checkHomeGrid },
+  { name: 'wrapping', weight: 85, run: checkWrapping },
+]
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await runChecks(layoutChecks, { basePort: 4740 })
+}
