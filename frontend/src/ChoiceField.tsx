@@ -7,6 +7,8 @@ interface ChoiceFieldProps<T extends string> {
   value: T
   /** 列の幅の決め方。'equal'(既定)は等幅。'content' は名前の長さに合わせ、余りを均等に配る */
   columns?: 'equal' | 'content'
+  /** 並べ方。'row'(既定)は 1 段。'stack' は縦に積む(名前が長く、狭い幅で 1 段に入らない欄。Issue #181) */
+  layout?: 'row' | 'stack'
   onSelect: (value: T) => void
 }
 
@@ -26,7 +28,10 @@ export default function ChoiceField<T extends string>(props: ChoiceFieldProps<T>
       <span id={`${id}-label`}>{props.label}</span>
       <div
         class="caregiver-radios"
-        classList={{ 'is-content-width': props.columns === 'content' }}
+        classList={{
+          'is-content-width': props.columns === 'content',
+          'is-stacked': props.layout === 'stack',
+        }}
         role="radiogroup"
         aria-labelledby={`${id}-label`}
         style={{

@@ -19,7 +19,7 @@
 //   背景 pointerdown     | 閉             | 別の接触あり   | 通常/モールス   | 何も実行しない(押下の記録だけ残る)
 //   タイル pointerdown   | 閉             | 背景の押下中   | 通常            | 何も実行しない
 //   背景 click 単独      | 閉             | -              | 通常/緊急       | 何も実行しない
-//   背景 主ボタン以外    | 閉             | -              | 通常            | 何も実行しない(押下の記録だけ残る)
+//   背景 全ボタン        | 閉             | -              | 通常            | 黄色のタイル(どのボタンでもオン。Issue #181)
 //   キー/外部スイッチ    | 閉             | 各モード       | 通常            | 現在のスキャン対象
 //   キー                 | 開             | -              | 通常            | 何も実行しない(閉じる)
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -76,10 +76,13 @@ function screenLabel(container: HTMLElement): string {
 const pointerClick = (el: Element, pointerId: number) =>
   fireEvent(el, new PointerEvent('click', { pointerId, bubbles: true, cancelable: true }))
 const setSettings = (value: object) => window.localStorage.setItem('libra', JSON.stringify(value))
-// 何も選ばずに押下の記録だけを残す押下(主ボタン以外)。主ボタンの背景の押下は黄色を選んで画面が変わるので、
-// click の記録の消費を見るテストはこれを使う
-const nonSelectingDown = (el: Element, pointerId: number) =>
-  fireEvent.pointerDown(el, { pointerId, button: 2 })
+// 何も選ばずに押下の記録だけを残す押下(ボタン=それ自身の操作を持つ要素への押下)。背景の押下は
+// どのボタンでも黄色を選んで画面が変わるので(Issue #181)、click の記録の消費を見るテストはこれを使う
+const nonSelectingDown = (_el: Element, pointerId: number) => {
+  const button = document.createElement('button')
+  document.body.appendChild(button)
+  fireEvent.pointerDown(button, { pointerId })
+}
 
 describe('Issue #38: タイル直接選択', () => {
   let vibrate: ReturnType<typeof vi.fn>
@@ -108,6 +111,8 @@ describe('Issue #38: タイル直接選択', () => {
 
   afterEach(() => {
     cleanup()
+    // テストが body へ直接足した押下の宛先(ボタン)を残さない
+    document.body.replaceChildren()
     vi.useRealTimers()
     vi.restoreAllMocks()
     window.localStorage.clear()
@@ -331,16 +336,20 @@ describe('Issue #38: タイル直接選択', () => {
       expect(h1Text(container)).toBe('はい。')
     })
 
-    it('右/中クリック・ペンのバレルボタンの pointerdown ではタイルを実行しない', () => {
-      const { container } = render(() => <App />)
-      for (const button of [1, 2, 5]) {
+    it.each([
+      ['中央', 1],
+      ['右', 2],
+      ['戻る', 3],
+      ['進む', 4],
+      ['ペンの消しゴム', 5],
+    ])(
+      'Issue #181: %sボタンの pointerdown でも、押したタイルを実行する(どのボタンでもオン)',
+      (_n, button) => {
+        const { container } = render(() => <App />)
         fireEvent.pointerDown(tile(container, 'はい'), { pointerId: 1, button })
-        fireEvent.pointerUp(window, { pointerId: 1, button })
-      }
-      expect(h1Text(container)).not.toBe('はい。')
-      fireEvent.pointerDown(tile(container, 'はい'), { pointerId: 1, button: 0 })
-      expect(h1Text(container)).toBe('はい。')
-    })
+        expect(h1Text(container)).toBe('はい。')
+      },
+    )
 
     it('pointercancel した押下の記録は残らず、次の合成 click は捨てられない', () => {
       const { container } = render(() => <App />)

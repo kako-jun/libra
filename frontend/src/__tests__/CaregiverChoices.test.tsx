@@ -2,7 +2,7 @@
 // 1 段に並ぶこと・高さ・文字の大きさは実寸なので e2e(layout.e2e.mjs の caregiver-choices)で測る。
 //
 // 観点
-//   値の欄       | 5 欄すべてラジオ(ボタンではない)。名前と順番・今の値がチェックされる・選ぶと保存・グループ名
+//   値の欄       | 値の欄すべてラジオ(ボタンではない)。名前と順番・今の値がチェックされる・選ぶと保存・グループ名
 //   打鍵         | ラジオ・チェックボックス(フレーズの編集先を含む)にフォーカスが残っていても、どのキーも
 //                | 本人のスイッチ: 既定の動作を止めて閉じ、値は変わらない。スライダーは矢印だけ閉じない
 //   押しっぱなし | repeat: true の打鍵も同じ扱い(既定の動作を止めて閉じる)。2 回押しの確認を通さない。
@@ -33,6 +33,15 @@ const FIELDS = [
     pick: '離した瞬間',
     key: 'activateOn',
     saved: 'release',
+  },
+  {
+    tab: '選び方',
+    label: '画面を押したとき',
+    options: ['押した場所のパネルを選ぶ', 'どこを押しても黄色を選ぶ'],
+    initial: '押した場所のパネルを選ぶ',
+    pick: 'どこを押しても黄色を選ぶ',
+    key: 'pressMode',
+    saved: 'anywhere',
   },
   {
     tab: '音と振動',
@@ -94,6 +103,19 @@ beforeEach(() => {
   setSettings({ hapticsEnabled: true })
 })
 afterEach(teardownApp)
+
+describe('Issue #181: 積み欄は「画面を押したとき」だけ', () => {
+  it('is-stacked は「画面を押したとき」の欄にだけ付き、ほかの欄には付かない', () => {
+    for (const field of FIELDS) {
+      const { panel, unmount } = openTab(field.tab)
+      const group = radioGroup(panel, field.label)
+      expect(group.classList.contains('is-stacked'), field.label).toBe(
+        field.label === '画面を押したとき',
+      )
+      unmount()
+    }
+  })
+})
 
 describe('Issue #148: 値を選ぶ欄はラジオボタン', () => {
   it.each(FIELDS)('$label: 名前と順番、今の値の選択、選んだ値の保存', (field) => {

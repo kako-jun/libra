@@ -7,7 +7,7 @@
 //   介助者用ボタン・矢印(押せない側も)| 通常                 | そのボタンの操作だけ
 //   パンくずの祖先(中のアイコンを含む)| 通常                 | その画面へ移動するだけ
 //   パンくずの現在地(リンクでない)    | 通常                 | 黄色のパネル
-//   背景                              | 主ボタン以外         | 何も起きない
+//   背景                              | 中央・右・戻る・進む  | 黄色のパネル(どのボタンでもオン。Issue #181)
 //   背景の click だけ(押下なし)       | 通常                 | 何も起きない
 //   背景                              | 下限・離して決定・連打| キーと同じ判定(押し始めの黄色)
 //   どこでも                          | 介助者用メニュー表示中 | 黄色は選ばない。閉じた押下の click は背後へ届かない
@@ -60,6 +60,13 @@ function press(el: Element, pointerId = 1) {
   const releasedOn = el.isConnected ? el : document.body
   fireEvent.pointerUp(releasedOn, { pointerId })
   pointerClick(releasedOn, pointerId)
+}
+
+// それ自身の操作を持つ要素(ボタン)。背景としては何も選ばない押下の宛先に使う(Issue #181)
+const ownButton = (): HTMLButtonElement => {
+  const button = document.createElement('button')
+  document.body.appendChild(button)
+  return button
 }
 
 const historyButton = (c: HTMLElement, name: '前' | '次') =>
@@ -192,12 +199,18 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
   })
 
   describe('押下の判定はキーと同じ', () => {
-    it.each([1, 2, 5])('主ボタン以外(button=%i)では何も起きない', (button) => {
+    it.each([
+      ['中央', 1],
+      ['右', 2],
+      ['戻る', 3],
+      ['進む', 4],
+      ['ペンの消しゴム', 5],
+    ])('Issue #181: %sボタン(button=%i)でも黄色を選ぶ(どのボタンでもオン)', (_name, button) => {
       const { container } = render(() => <App />)
       scanToYes(container)
       fireEvent.pointerDown($(container, '.grid-board'), { pointerId: 1, button })
       fireEvent.pointerUp(window, { pointerId: 1, button })
-      expect(shownMessage(container)).toBeNull()
+      expect(shownMessage(container)).toBe('はい。')
     })
 
     it('背景の click だけ(押下なし)では何も起きない', () => {
@@ -548,8 +561,8 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       '離した通知を取りこぼしても、背景は効かないままにならない: %s',
       (_name, recover, primary) => {
         const { container } = renderMinDebounce()
-        // 主ボタンでない押下で、離さないままの接触だけを残す
-        fireEvent.pointerDown(board(container), { ...finger(1, true), button: 2 })
+        // 何も選ばない押下(ボタンへの押下)で、離さないままの接触だけを残す
+        fireEvent.pointerDown(ownButton(), finger(1, true))
         recover()
         for (let i = 0; i < 400 && scanningLabel(container) !== 'はい'; i += 1)
           vi.advanceTimersByTime(100)
@@ -622,9 +635,9 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       const { container } = render(() => <App />)
       tap(container, '不快')
       vi.advanceTimersByTime(600)
-      // click が出ない背景のタップ(主ボタン以外なので何も選ばない)
-      fireEvent.pointerDown($(container, '.screen-guide'), { pointerId: 5, button: 2 })
-      fireEvent.pointerUp(document.body, { pointerId: 5, button: 2 })
+      // click が出ないボタンへのタップ(背景としては何も選ばない)
+      fireEvent.pointerDown(ownButton(), { pointerId: 5 })
+      fireEvent.pointerUp(document.body, { pointerId: 5 })
       vi.advanceTimersByTime(100)
       const link = $(container, '.breadcrumb-link')
       fireEvent.pointerDown(link, { pointerId: 6 })

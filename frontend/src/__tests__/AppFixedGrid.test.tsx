@@ -606,13 +606,12 @@ describe('Issue #47: App の固定格子・空きセル', () => {
       }
     })
 
-    it('背景(grid-board 自体・container)の主ボタン以外の押下と click は何も実行しない', () => {
+    it('背景(grid-board 自体・container)の押下を伴わない click は何も実行しない', () => {
       setViewport(390, 844)
       const { container } = render(() => <App />)
       const hBefore = container.querySelector('h1')?.textContent
-      fireEvent.pointerDown(board(container), { pointerId: 1, button: 2 })
       fireEvent.click(board(container))
-      fireEvent.pointerDown(container.firstElementChild as Element, { pointerId: 1, button: 1 })
+      fireEvent.click(container.firstElementChild as Element)
       expect(container.querySelector('h1')?.textContent).toBe(hBefore)
       expect(container.querySelector('.emergency-status')).toBeNull()
     })
