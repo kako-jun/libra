@@ -2,7 +2,8 @@ import { defineConfig } from 'vitest/config'
 import solidPlugin from 'vite-plugin-solid'
 
 export default defineConfig({
-  plugins: [solidPlugin()],
+  // Windows で solid-refresh の HMR が file:///@solid-refresh を解決できず落ちるため無効化
+  plugins: [solidPlugin({ hot: false })],
   test: {
     environment: 'jsdom',
     globals: false,
