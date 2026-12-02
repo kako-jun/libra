@@ -2661,3 +2661,25 @@ h1[data-fit='wrap'] {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* Issue #187: PWA 更新の自動再起動の overlay。色はテーマ変数(ハイコントラストでも読める
+   --message-bg / --message-text の組)、文字の大きさは --font-scale に従う。色・寸法を直書きしない */
+.pwa-update-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  /* 緊急・入力の再確認で外すまでの間も、本人のタップを飲まない */
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--message-bg);
+  color: var(--message-text);
+}
+
+.pwa-update-overlay-message {
+  font-size: calc(1.5rem * var(--font-scale, 1));
+  font-weight: 700;
+  text-align: center;
+  padding: 1.5rem 2rem;
+}

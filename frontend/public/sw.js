@@ -122,6 +122,11 @@ self.addEventListener('message', (event) => {
   if (event.data?.type === 'GET_CACHE_NAME') {
     event.source?.postMessage({ type: 'CACHE_NAME', name: CACHE_NAME })
   }
+  // Issue #187: waiting 状態の SW をページ側の合図で有効化する(通常は install 時に自動で
+  // skipWaiting 済みなので保険)
+  if (event.data?.type === 'SKIP_WAITING') {
+    self.skipWaiting()
+  }
 })
 
 /** ms 経過したら reject するタイムアウト付き fetch。lie-fi(繋がっているのに極端に遅い)対策。 */

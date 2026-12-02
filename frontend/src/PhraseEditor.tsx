@@ -250,12 +250,16 @@ interface SettingsBackupProps {
 /** 設定の書き出し/取り込み(端末の入れ替え用)。介助者用メニューの「データ」タブ */
 export function SettingsBackup(props: SettingsBackupProps) {
   const [backupText, setBackupText] = createSignal('')
+  // 利用者が貼り付け・入力した未取り込みの値か（PWA 更新の再起動で守る対象。pwaUpdate の data-draft）。
+  // 書き出し結果の表示・取り込み成功後は false（消えても貼り直しにならない）
+  const [pastedDraft, setPastedDraft] = createSignal(false)
   const [backupStatus, setBackupStatus] = createSignal('')
   // 取り込みは今の設定を上書きするため、1回目は確認の表示だけにして2回目で実行する
   const [importArmed, setImportArmed] = createSignal(false)
   const doExport = () => {
     const json = exportSettingsJson(props.settings)
     setBackupText(json)
+    setPastedDraft(false)
     // 端末によってはクリップボードが使えない。使えなければ下の欄から手でコピーしてもらう
     const fallback = () => setBackupStatus('書き出しました。下の欄からコピーしてください。')
     if (!navigator.clipboard) {
@@ -285,6 +289,8 @@ export function SettingsBackup(props: SettingsBackupProps) {
     }
     setImportArmed(false)
     props.replaceSettings(next)
+    setBackupText('')
+    setPastedDraft(false)
     setBackupStatus('取り込みました。')
   }
 
@@ -294,9 +300,11 @@ export function SettingsBackup(props: SettingsBackupProps) {
         <span>設定の書き出しと取り込み</span>
         <textarea
           rows="4"
+          data-draft={pastedDraft() ? '' : undefined}
           value={backupText()}
           onInput={(event) => {
             setBackupText(event.currentTarget.value)
+            setPastedDraft(true)
             setImportArmed(false)
           }}
           placeholder="書き出した設定をここに貼り付けて取り込みます。"
