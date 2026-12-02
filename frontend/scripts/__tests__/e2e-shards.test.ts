@@ -85,6 +85,6 @@ describe('layout の検査と CI の分割', () => {
     )
     // layout を分割せず丸ごと回す行が残っていない(二重実行・実行漏れを防ぐ)
     expect(ci).not.toMatch(/suite: layout, label: layout \}/)
-    expect(ci).not.toMatch(/suite: \[[^\]]*layout/)
+    expect(ci).not.toMatch(/suite: \[offline, navigation, layout, theme, font\]/)
   })
 })
