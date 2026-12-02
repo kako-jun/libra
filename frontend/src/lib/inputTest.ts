@@ -52,11 +52,26 @@ export function recordKeyUp(
   const prev = state.last
   // keydown を受けずに keyup だけ届いた場合も、キーは届いているので記録する(時間は不明)
   if (!prev) {
-    return { last: { key: event.key, code: event.code, repeat: false, holdMs: null, count: 0 }, downAt: null }
+    return {
+      last: { key: event.key, code: event.code, repeat: false, holdMs: null, count: 0 },
+      downAt: null,
+    }
   }
-  const holdMs = state.downAt === null ? null : Math.max(0, Math.round(now - state.downAt))
+  // 時間は、押したキー(直近の keydown)と同じ code の keyup のときだけ出す。別のキーの keyup は記録するが、時間は取り違えない
+  const holdMs =
+    state.downAt === null || event.code !== prev.code
+      ? null
+      : Math.max(0, Math.round(now - state.downAt))
   return { last: { ...prev, key: event.key, code: event.code, holdMs }, downAt: null }
 }
+
+/** 押下中の状態だけを解放する(keyup を取りこぼしても「押している間」が出続けないように) */
+export function releaseInputTest(state: InputTestState): InputTestState {
+  return state.downAt === null ? state : { ...state, downAt: null }
+}
+
+/** Tab はフォーカス移動に使うので、入力テストでは記録しない */
+export const isInputTestIgnoredKey = (key: string) => key === 'Tab'
 
 /** key の表示。空白(Space)や空は見えないので名前で示す */
 export function formatKeyName(key: string): string {

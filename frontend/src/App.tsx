@@ -78,11 +78,12 @@ import {
 import { buildBehaviorNoteMap, buildScreenNotes } from './lib/guidance'
 import {
   INITIAL_INPUT_TEST,
-  formatHold,
-  formatKeyName,
+  isInputTestIgnoredKey,
   recordKeyDown,
   recordKeyUp,
+  releaseInputTest,
 } from './lib/inputTest'
+import CaregiverInputTestPanel from './CaregiverInputTestPanel'
 import { clearEmergencyState, loadEmergencyState, saveEmergencyState } from './lib/emergencyState'
 
 /** 案内を短縮形にする画面(globals.css の低い/狭い画面のブレークポイントと同じ) */
@@ -157,16 +158,20 @@ const VOICE_MODES: Settings['voiceMode'][] = ['off', 'tone', 'short', 'full']
 // 'active' 以外は本人の入力が届かなくなる恐れがあるため、端末側の自動ロック解除を促す。
 export const WAKE_LOCK_LABELS: Record<WakeLockStatus, string> = {
   active: '画面を消さない設定: できています',
-  unsupported: '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
-  error: '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
-  released: '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
+  unsupported:
+    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
+  error:
+    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
+  released:
+    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
 }
 
 // PR #11 レビュー対応(should-1): オフラインで動く準備(Service Worker がこのページを
 // 制御しているか)を Wake Lock と同じ扱いで介助者用メニューに表示する。
 export const OFFLINE_READY_LABELS: Record<OfflineReadyStatus, string> = {
   ready: '通信なしで使える準備: できています',
-  'not-ready': '通信なしで使える準備: できていません — 通信できる場所で、このページを開き直してください。',
+  'not-ready':
+    '通信なしで使える準備: できていません — 通信できる場所で、このページを開き直してください。',
 }
 
 function speak(mode: Settings['voiceMode'], text: string, shortText = text, legacyVibrate = false) {
@@ -304,9 +309,7 @@ export default function App() {
     document.documentElement.dataset.highContrast = String(settings().highContrast)
     // PR#16 Opus レビュー nit: ブラウザ/OSのUI色(タブバー等)もテーマに追従させる
     const meta = document.querySelector('meta[name="theme-color"]')
-    const token = getComputedStyle(document.documentElement)
-      .getPropertyValue('--message-bg')
-      .trim()
+    const token = getComputedStyle(document.documentElement).getPropertyValue('--message-bg').trim()
     if (meta) meta.setAttribute('content', token || THEME_COLOR[resolvedTheme()])
   })
   const scanConfig = createMemo<ScanConfig>(() => ({
@@ -472,6 +475,8 @@ export default function App() {
   const [caregiverTab, setCaregiverTab] = createSignal<CaregiverTabId>('status')
   // Issue #7: 入力テスト(診断)。受けたキーを記録するだけで、スキャン・選択は実行しない
   const [inputTest, setInputTest] = createSignal(INITIAL_INPUT_TEST)
+  // 他のタブから矢印キーで入力テストへ移ったとき、その押下(の keyup)は記録しない。移動のためのキーなので
+  let tabNavKeyCode: string | null = null
   const [letterText, setLetterText] = createSignal('')
   // 痛みの強さの画面で使う、直前に選んだ痛い場所(Issue #12)
   const [painChoice, setPainChoice] = createSignal<PainChoice | undefined>(undefined)
@@ -1333,13 +1338,20 @@ export default function App() {
         const onTab = (event.target as HTMLElement | null)?.closest?.('.caregiver-tab')
         // 無操作 60 秒タイマーは延ばさない(タブにフォーカスが残ったまま本人が矢印/Home/End の
         // スイッチを押し続けても、メニューが永久に開いたまま取り残されないようにする)
-        if (onTab && isCaregiverTabNavKey(event)) return
-        // Issue #7: 入力テスト表示中は、キーを記録するだけ。閉じない・スキャンも選択もしない(Tab はフォーカス移動に残す)
+        // Issue #7: 入力テスト表示中は、キーを記録するだけ。閉じない・スキャンも選択もしない。
+        // ←/→/Home/End もタブ移動に使わず他のキーと同様に記録する(ページめくり型リモコンは矢印を送る機種が多い)。
+        // タブの切り替えはタップ/クリックで行う
         if (caregiverTab() === 'inputtest') {
-          if (event.key !== 'Tab') event.preventDefault()
-          setInputTest((s) => recordKeyDown(s, event, performance.now()))
+          // タブ移動(onCaregiverTabKeyDown)で今この押下により入力テストへ着いたときは、その押下は記録しない
+          if (event.defaultPrevented && onTab && isCaregiverTabNavKey(event)) return
+          // Tab はフォーカス移動に残す(記録も preventDefault もしない)
+          if (!isInputTestIgnoredKey(event.key)) {
+            event.preventDefault()
+            setInputTest((s) => recordKeyDown(s, event, performance.now()))
+          }
           return
         }
+        if (onTab && isCaregiverTabNavKey(event)) return
         // M3(b): 介助者はタッチで操作する想定。メニュー表示中の keydown は閉じて
         // ホーム先頭から再開する(その押下では項目を実行しない)
         event.preventDefault()
@@ -1376,7 +1388,16 @@ export default function App() {
     }
 
     const onKeyUp = (event: KeyboardEvent) => {
-      if (caregiverMenuOpen() && caregiverTab() === 'inputtest') {
+      const navCode = tabNavKeyCode
+      tabNavKeyCode = null
+      if (
+        caregiverMenuOpen() &&
+        caregiverTab() === 'inputtest' &&
+        !(navCode !== null && navCode === event.code) &&
+        !isInputTestIgnoredKey(event.key)
+      ) {
+        // 「表示を消す」にフォーカスがあるとき、Space の keyup でクリックになる(Firefox)のを止める
+        event.preventDefault()
         setInputTest((s) => recordKeyUp(s, event, performance.now()))
       }
       heldInputs.delete(`key:${event.code || event.key}`)
@@ -1389,6 +1410,7 @@ export default function App() {
       contacts.clear()
       resetIdleSteps()
       input.cancelAll()
+      setInputTest(releaseInputTest) // 入力テストの押下中も解放する(keyup の取りこぼし)
     }
     const onBlur = () => releaseAll()
     const onVisibilityHidden = () => {
@@ -1471,6 +1493,7 @@ export default function App() {
   // ARIA tablist: フォーカスを動かすと同時に選択する(自動アクティベーション)
   const onCaregiverTabKeyDown = (event: KeyboardEvent) => {
     if (!isCaregiverTabNavKey(event)) return
+    if (caregiverTab() === 'inputtest') return // 入力テストでは矢印も記録する(window の keydown 側)
     const last = CAREGIVER_TABS.length - 1
     const current = CAREGIVER_TABS.findIndex((tab) => tab.id === caregiverTab())
     let next = current
@@ -1479,6 +1502,7 @@ export default function App() {
     else if (event.key === 'Home') next = 0
     else if (event.key === 'End') next = last
     event.preventDefault()
+    tabNavKeyCode = event.code
     selectCaregiverTab(CAREGIVER_TABS[next].id)
     // フォーカスによるブラウザ任せのスクロールはさせず、見える位置への移動は revealSelectedTab だけが行う
     document
@@ -1520,6 +1544,8 @@ export default function App() {
   }
   /** タブを選ぶ。選択済みのタブ(矢印で一部だけ見えている状態)を押したときも全部見せる */
   const selectCaregiverTab = (id: CaregiverTabId) => {
+    // 入力テストを離れたら初期状態に戻す。古い結果を残さない
+    if (caregiverTab() === 'inputtest' && id !== 'inputtest') setInputTest(INITIAL_INPUT_TEST)
     setCaregiverTab(id)
     revealSelectedTab()
   }
@@ -1565,6 +1591,7 @@ export default function App() {
     resetIdleSteps()
     input.cancelAll()
     setCaregiverTab('status')
+    setInputTest(INITIAL_INPUT_TEST)
     // 開く前に数え直す(右下の円が、前に開いたときの時刻で描かれないように。Issue #139)
     resetCaregiverIdleTimer()
     setCaregiverMenuOpen(true)
@@ -2147,7 +2174,9 @@ export default function App() {
                     />
                     <span>枠が移るたびに読み上げる</span>
                   </label>
-                  <p class="caregiver-hint">黄色の枠が次のタイルへ移るたびに、そのタイルの名前を読み上げます。</p>
+                  <p class="caregiver-hint">
+                    黄色の枠が次のタイルへ移るたびに、そのタイルの名前を読み上げます。
+                  </p>
                   <Show when={behaviorNotes().speech}>
                     {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
                   </Show>
@@ -2208,7 +2237,9 @@ export default function App() {
                     >
                       <p class="caregiver-hint">
                         押したと数える長さが設定されているため、実際は{' '}
-                        {(effectiveDashMs(settings().morseDashMs, settings().minHoldMs) / 1000).toFixed(1)}{' '}
+                        {(
+                          effectiveDashMs(settings().morseDashMs, settings().minHoldMs) / 1000
+                        ).toFixed(1)}{' '}
                         秒です。
                       </p>
                     </Show>
@@ -2254,48 +2285,10 @@ export default function App() {
             </Show>
 
             <Show when={caregiverTab() === 'inputtest'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-inputtest"
-                tabindex="0"
-              >
-                {/* Issue #7: Bluetooth リモコン等のキーが届くかの診断。この画面ではスキャン・選択・モールスを実行しない */}
-                <p class="caregiver-lead">
-                  リモコンやキーボードのボタンを押してください。受けたキーを表示します。この画面では、押しても選択や読み上げは実行されません。
-                </p>
-                <div class="caregiver-item" role="status" aria-live="off" id="input-test-result">
-                  <Show
-                    when={inputTest().last}
-                    fallback={<p id="input-test-empty">まだ何も受けていません。</p>}
-                  >
-                    {(last) => (
-                      <dl class="input-test-list">
-                        <dt>key</dt>
-                        <dd id="input-test-key">{formatKeyName(last().key)}</dd>
-                        <dt>code</dt>
-                        <dd id="input-test-code">{last().code || '(なし)'}</dd>
-                        <dt>押してから離すまで</dt>
-                        <dd id="input-test-hold">
-                          {formatHold(last().holdMs, inputTest().downAt !== null)}
-                        </dd>
-                        <dt>押しっぱなしの繰り返し</dt>
-                        <dd id="input-test-repeat">{last().repeat ? 'あり' : 'なし'}</dd>
-                        <dt>受けた回数</dt>
-                        <dd id="input-test-count">{last().count} 回</dd>
-                      </dl>
-                    )}
-                  </Show>
-                </div>
-                <button
-                  type="button"
-                  class="caregiver-action"
-                  onClick={() => setInputTest(INITIAL_INPUT_TEST)}
-                >
-                  表示を消す
-                </button>
-              </div>
+              <CaregiverInputTestPanel
+                state={inputTest()}
+                onClear={() => setInputTest(INITIAL_INPUT_TEST)}
+              />
             </Show>
 
             <Show when={caregiverTab() === 'feedback'}>
@@ -2324,7 +2317,9 @@ export default function App() {
                   />
                   <span>本人に振動で知らせる</span>
                 </label>
-                <p class="caregiver-hint">押したとき・はい/いいえを伝えたとき・緊急のときに振動します。</p>
+                <p class="caregiver-hint">
+                  押したとき・はい/いいえを伝えたとき・緊急のときに振動します。
+                </p>
 
                 <Show when={settings().hapticsEnabled}>
                   <div class="caregiver-sub">
@@ -2356,7 +2351,9 @@ export default function App() {
                           updateSettings({ hapticSoundWhenVoiceOff: event.currentTarget.checked })
                         }
                       />
-                      <span>振動できない端末では、音声モードが「読まない」でも短い効果音で知らせる</span>
+                      <span>
+                        振動できない端末では、音声モードが「読まない」でも短い効果音で知らせる
+                      </span>
                     </label>
                   </div>
                 </Show>

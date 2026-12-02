@@ -5,7 +5,9 @@ import {
   formatHold,
   formatKeyName,
   recordKeyDown,
+  isInputTestIgnoredKey,
   recordKeyUp,
+  releaseInputTest,
 } from '../inputTest'
 
 const down = (key: string, code = key, repeat = false) => ({ key, code, repeat })
@@ -117,5 +119,28 @@ describe('Issue #7: formatKeyName / formatHold', () => {
     expect(formatHold(0, true)).toBe('0 ms') // 値があれば押下中の印より優先
     expect(formatHold(null, true)).toBe('押している間')
     expect(formatHold(null, false)).toBe('不明')
+  })
+})
+
+describe('Issue #7: 別 code の keyup・解放・Tab', () => {
+  it('別の code の keyup は記録するが holdMs は null', () => {
+    const d = recordKeyDown(INITIAL_INPUT_TEST, down('a', 'KeyA'), 1000)
+    const u = recordKeyUp(d, up('b', 'KeyB'), 1300)
+    expect(u.last?.key).toBe('b')
+    expect(u.last?.holdMs).toBeNull()
+    expect(u.downAt).toBeNull()
+  })
+
+  it('releaseInputTest は downAt だけを null にし、結果は残す', () => {
+    const d = recordKeyDown(INITIAL_INPUT_TEST, down('a', 'KeyA'), 1000)
+    const r = releaseInputTest(d)
+    expect(r.downAt).toBeNull()
+    expect(r.last).toEqual(d.last)
+    expect(releaseInputTest(INITIAL_INPUT_TEST)).toBe(INITIAL_INPUT_TEST)
+  })
+
+  it('Tab だけが記録の対象外', () => {
+    expect(isInputTestIgnoredKey('Tab')).toBe(true)
+    expect(isInputTestIgnoredKey('ArrowRight')).toBe(false)
   })
 })

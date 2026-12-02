@@ -102,7 +102,33 @@ describe('Issue #7: 入力テストタブの表示', () => {
     expect(isEmpty(c)).toBe(false)
     expect(text(c, 'input-test-key')).toBe('F5')
     expect(text(c, 'input-test-hold')).toBe('不明')
-    expect(text(c, 'input-test-count')).toBe('0 回')
+    // keydown を数えていないので「受けた回数」は行ごと出さない
+    expect(c.querySelector('#input-test-count')).toBeNull()
+    expect(c.textContent).not.toContain('0 回')
+  })
+
+  it('別の code の keyup は記録するが、押してから離すまでの時間は出さない', () => {
+    const c = openInputTest()
+    keyDown({ key: 'a', code: 'KeyA' })
+    vi.advanceTimersByTime(400)
+    keyUp({ key: 'b', code: 'KeyB' })
+    expect(text(c, 'input-test-key')).toBe('b')
+    expect(text(c, 'input-test-hold')).toBe('不明')
+  })
+
+  it('window の blur / 非表示で、押下中は解放される(「押している間」が出続けない)', () => {
+    const c = openInputTest()
+    keyDown({ key: 'a', code: 'KeyA' })
+    expect(text(c, 'input-test-hold')).toBe('押している間')
+    window.dispatchEvent(new Event('blur'))
+    expect(text(c, 'input-test-hold')).toBe('不明')
+    expect(text(c, 'input-test-key')).toBe('a') // 結果は残る
+    keyDown({ key: 'b', code: 'KeyB' })
+    expect(text(c, 'input-test-hold')).toBe('押している間')
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    hidden.mockRestore()
+    expect(text(c, 'input-test-hold')).toBe('不明')
   })
 
   it('メニューが閉じているとき・他のタブのときの keyup は記録しない', () => {
@@ -128,12 +154,38 @@ describe('Issue #7: 入力テスト表示中のキーの扱い', () => {
     expect(selectedLabel(c)).toBe('入力テスト')
   })
 
-  it('Tab は preventDefault されない(フォーカス移動に残す)が、記録はされ、メニューは閉じない', () => {
+  it('Tab は記録も preventDefault もされない(フォーカス移動に残す)。メニューは閉じない', () => {
     const c = openInputTest()
     const event = keyDown({ key: 'Tab', code: 'Tab' })
     expect(event.defaultPrevented).toBe(false)
+    const up = new KeyboardEvent('keyup', {
+      key: 'Tab',
+      code: 'Tab',
+      bubbles: true,
+      cancelable: true,
+    })
+    window.dispatchEvent(up)
+    expect(up.defaultPrevented).toBe(false)
     expect(menuOpen(c)).toBe(true)
-    expect(text(c, 'input-test-key')).toBe('Tab')
+    expect(isEmpty(c)).toBe(true)
+  })
+
+  it('keyup も preventDefault する(「表示を消す」にフォーカスがあっても Space の keyup で消えない)', () => {
+    const c = openInputTest()
+    const clear = Array.from(c.querySelectorAll('button')).find(
+      (b) => b.textContent === '表示を消す',
+    ) as HTMLElement
+    clear.focus()
+    keyDown({ key: ' ', code: 'Space' })
+    const up = new KeyboardEvent('keyup', {
+      key: ' ',
+      code: 'Space',
+      bubbles: true,
+      cancelable: true,
+    })
+    clear.dispatchEvent(up)
+    expect(up.defaultPrevented).toBe(true)
+    expect(text(c, 'input-test-key')).toBe('Space')
   })
 
   it('他のタブでは従来どおり、キーでメニューが閉じて何も記録されない', () => {
@@ -199,18 +251,48 @@ describe('Issue #7: 入力テスト表示中のキーの扱い', () => {
 })
 
 describe('Issue #7: タブ移動・リセット・保持・自動クローズ', () => {
-  it('タブにフォーカスがあるときの ←→ は従来どおりタブ移動で、記録されない', () => {
+  it('入力テストタブ表示中は、タブにフォーカスがあっても ←/→/Home/End を記録し、タブ移動しない', () => {
     const c = openInputTest()
     const tab = Array.from(c.querySelectorAll<HTMLElement>('[role="tab"]')).find(
       (t) => t.textContent === '入力テスト',
     ) as HTMLElement
     tab.focus()
-    fireEvent.keyDown(tab, { key: 'ArrowRight' })
-    expect(selectedLabel(c)).toBe('データ')
-    expect(menuOpen(c)).toBe(true)
-    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowLeft' })
+    for (const key of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        code: key,
+        bubbles: true,
+        cancelable: true,
+      })
+      tab.dispatchEvent(event)
+      expect(event.defaultPrevented, key).toBe(true)
+      expect(selectedLabel(c), key).toBe('入力テスト')
+      expect(text(c, 'input-test-key'), key).toBe(key)
+      expect(menuOpen(c), key).toBe(true)
+    }
+    expect(text(c, 'input-test-count')).toBe('4 回')
+    tab.dispatchEvent(
+      new KeyboardEvent('keyup', { key: 'End', code: 'End', bubbles: true, cancelable: true }),
+    )
+    expect(text(c, 'input-test-key')).toBe('End')
     expect(selectedLabel(c)).toBe('入力テスト')
-    expect(isEmpty(c)).toBe(true)
+  })
+
+  it('ほかのタブでは従来どおり ←/→ でタブ移動する(入力テストへ入っても、その後は記録に切り替わる)', () => {
+    const c = openInputTest()
+    selectCaregiverTab(c, 'モールス')
+    const tab = Array.from(c.querySelectorAll<HTMLElement>('[role="tab"]')).find(
+      (t) => t.textContent === 'モールス',
+    ) as HTMLElement
+    tab.focus()
+    fireEvent.keyDown(tab, { key: 'ArrowRight', code: 'ArrowRight' })
+    expect(selectedLabel(c)).toBe('入力テスト')
+    expect(isEmpty(c)).toBe(true) // 移動に使った押下は記録しない
+    keyUp({ key: 'ArrowRight', code: 'ArrowRight' })
+    expect(isEmpty(c)).toBe(true) // その keyup も
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowRight' })
+    expect(selectedLabel(c)).toBe('入力テスト') // 記録に切り替わる
+    expect(text(c, 'input-test-key')).toBe('ArrowRight')
   })
 
   it('「表示を消す」で初期表示(まだ何も受けていません)に戻り、次の押下は 1 回から数え直す', () => {
@@ -230,14 +312,22 @@ describe('Issue #7: タブ移動・リセット・保持・自動クローズ', 
     expect(text(c, 'input-test-key')).toBe('b')
   })
 
-  it('別のタブへ移って戻っても表示は残る(現状の仕様)', () => {
+  it('別のタブへ移って戻ると、表示は初期化されている', () => {
     const c = openInputTest()
     keyDown({ key: 'z', code: 'KeyZ' })
     keyUp({ key: 'z', code: 'KeyZ' })
     selectCaregiverTab(c, 'データ')
     selectCaregiverTab(c, '入力テスト')
-    expect(text(c, 'input-test-key')).toBe('z')
-    expect(text(c, 'input-test-count')).toBe('1 回')
+    expect(isEmpty(c)).toBe(true)
+  })
+
+  it('メニューを閉じて開き直すと、入力テストの表示も初期化されている', () => {
+    const c = openInputTest()
+    keyDown({ key: 'z', code: 'KeyZ' })
+    fireEvent.click(c.querySelector('.caregiver-close') as HTMLElement)
+    openCaregiverMenu(c)
+    selectCaregiverTab(c, '入力テスト')
+    expect(isEmpty(c)).toBe(true)
   })
 
   it('メニューを閉じて開き直すと「使用準備」から始まる(入力テストのまま残らない)', () => {
