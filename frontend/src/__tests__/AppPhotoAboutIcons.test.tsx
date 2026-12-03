@@ -57,7 +57,7 @@ describe('Issue #122: 好きな画像(本人画面・介助者用メニュー「
     const { container } = render(() => <App />)
     const img = guidePhoto(container)
     expect(img?.getAttribute('src')).toBe(PHOTO)
-    expect(img?.getAttribute('alt')).toBe('好きな画像')
+    expect(img?.getAttribute('alt')).toBe('')
     expect(img?.closest('.screen-guide')).toBe(container.querySelector('.screen-guide'))
     // ボタンより前(左)に置く
     const button = container.querySelector('.caregiver-button') as HTMLElement
@@ -425,6 +425,14 @@ describe('Issue #113 / #115: パンくずの家アイコン・タイルのアイ
     for (const label of phraseLabels) {
       expect(tile(container, label).querySelector('svg.tile-icon'), label).toBeNull()
     }
+  })
+
+  it('痛い場所の「背中腰」(フレーズの id が back)にはアイコンが付かず、「戻る」だけに付く(Issue #194)', () => {
+    const { container } = render(() => <App />)
+    tap(container, '不快')
+    tap(container, '痛い')
+    expect(tile(container, '背中腰').querySelector('svg.tile-icon')).toBeNull()
+    expect(tile(container, '戻る').querySelector('svg.tile-icon')).not.toBeNull()
   })
 
   it('アイコンを付けても、選んだときの読み上げ・振動は変わらない', () => {

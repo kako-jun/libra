@@ -24,6 +24,7 @@ export default function IdleRing(props: {
       ? Math.floor(value * REDUCED_MOTION_STAGES) / REDUCED_MOTION_STAGES
       : value
   }
+  const has = () => (props.caption?.length ?? 0) > 0
   const [value, setValue] = createSignal(read())
   const id = window.setInterval(() => {
     // 画面が見えない間は描き直さない。値は時刻から出すので、見えたときの描き直しで追いつく
@@ -35,9 +36,9 @@ export default function IdleRing(props: {
     <div
       class="idle-ring-slot"
       classList={{ 'in-empty-cell': props.inEmptyCell === true }}
-      aria-hidden={props.caption?.length ? undefined : 'true'}
+      aria-hidden={has() ? undefined : 'true'}
     >
-      <Show when={props.caption?.length ? props.caption : undefined}>
+      <Show when={has() ? props.caption : undefined}>
         {(phrases) => (
           <p class="idle-ring-caption">
             <For each={phrases()}>
