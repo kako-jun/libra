@@ -2442,6 +2442,10 @@ async function checkNavEdgeBand(chromium, port) {
   return failures
 }
 
+/**
+ * Issue #128: パンくずの家アイコン・項目名・区切りの中心の高さが行の中で揃い(1px 以内)、
+ * 階層を移っても家アイコンが上下に動かない。2 行に折り返す階層でも行ごとに揃う
+ */
 async function checkBreadcrumbCentered(chromium, port) {
   const server = await startServer('plain', port)
   const browser = await launchBrowser(chromium)
