@@ -609,3 +609,44 @@ describe('痛みの強さ・快/要望・気分(Issue #12)', () => {
     ])
   })
 })
+
+describe('アイコンは項目の id でなく icon(種類)で決まる(Issue #194)', () => {
+  it('痛い場所の「背中腰」(id back)にアイコンは無く、「戻る」だけが back のアイコンを持つ', () => {
+    const items = buildMenu('painLocation', {})
+    const backPhrase = items.find((i) => i.label === '背中腰')
+    expect(backPhrase?.id).toBe('back')
+    expect(backPhrase?.icon).toBeUndefined()
+    expect(items.find((i) => i.label === '戻る')?.icon).toBe('back')
+  })
+
+  it('介助者が追加したフレーズの id が icon キーと同じでも、アイコンは付かない', () => {
+    const keys = ['emergency', 'repeat', 'yes', 'no', 'comfort', 'discomfort', 'requests', 'back']
+    const phrases = {
+      discomfort: keys.map((id) => ({ id, label: `x${id}`, text: `${id}。` })),
+    }
+    const items = buildMenu('discomfort', { phrases })
+    for (const id of keys) {
+      const it = items.find((i) => i.label === `x${id}`)
+      expect(it, id).toBeDefined()
+      expect(it?.icon, id).toBeUndefined()
+    }
+  })
+
+  it('ホームのシステム項目と全下位画面の「戻る」は従来どおりアイコンを持つ', () => {
+    const home = buildHomeMenu({ morseEnabled: true })
+    expect(home.map((i) => [i.id, i.icon])).toEqual([
+      ['emergency', 'emergency'],
+      ['repeat', 'repeat'],
+      ['yes', 'yes'],
+      ['no', 'no'],
+      ['comfort-nav', 'comfort'],
+      ['discomfort-nav', 'discomfort'],
+      ['requests-nav', 'requests'],
+      ['letters-nav', 'letters'],
+      ['morse-nav', 'morse'],
+    ])
+    for (const screen of ALL_SCREENS.filter((s) => s !== 'home')) {
+      expect(buildMenu(screen, {}).find((i) => i.action.type === 'back')?.icon, screen).toBe('back')
+    }
+  })
+})
