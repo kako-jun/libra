@@ -38,6 +38,9 @@
   /* Issue #33: 黄色一本の枠を隣接色に対し3:1以上で見せるため、スキャン中のタイルは
      暗い面に反転する(白縁・二重枠は持たない)。文字色もここで反転する */
   --scan-text: #f3fbf7;
+  /* Issue #195: 下位へ進むパネルの右端の帯(.tile-nav::before)。通常は文字色を、スキャン中(暗い面)は黒を透明へ混ぜる */
+  --nav-edge-tint: color-mix(in srgb, var(--text) 13%, transparent);
+  --nav-edge-tint-scanning: color-mix(in srgb, #000000 24%, transparent);
   --scan-text-muted: #c9ecd9;
   --caregiver-panel-bg: #ffffff;
   --caregiver-status-ok-bg: #eafaf1;
@@ -71,6 +74,8 @@
   --tile-urgent-line: #a87459;
   --scan-ring: #facc15;
   --scan-text: #eafaf1;
+  --nav-edge-tint: color-mix(in srgb, var(--text) 13%, transparent);
+  --nav-edge-tint-scanning: color-mix(in srgb, #000000 24%, transparent);
   --scan-text-muted: #c9ecd9;
   --caregiver-panel-bg: #14261f;
   --caregiver-status-ok-bg: #123a29;
@@ -644,6 +649,7 @@ h1[data-fit='wrap'] {
    黄色(--scan-ring)は暗い面に対し3:1を大きく超える(DESIGN §2 の実測表)ので、
    白縁・二重枠の box-shadow は持たない。 */
 .tile.scanning {
+  --nav-edge-tint: var(--nav-edge-tint-scanning);
   color: var(--scan-text);
   background: var(--surface-scanning);
   z-index: 1;
@@ -713,6 +719,23 @@ h1[data-fit='wrap'] {
   max-width: calc(100% - clamp(20px, 12cqi, 36px));
   margin-right: clamp(20px, 12cqi, 36px);
   margin-bottom: calc(var(--font-scale) * clamp(22px, 20cqb, 48px));
+}
+
+/* Issue #195: 下位画面へ進むパネルは、右端(山形アイコンのあたり)に、上端・下端・右端へぴったり接する縦長の帯を敷く。
+   右が濃く、左へ向かって透明に消える。「下に階層がある」を一目で示す。色は --nav-edge-tint(テーマの文字色を
+   透明へ少し混ぜた色。面・枠の色を少し濃くした程度で、新しい色相は足さない)。スキャン中は面が反転するので
+   --nav-edge-tint-scanning(.tile.scanning)。幅は山形アイコン(右の --scan-ring-inset から)と、ラベルが山形を
+   避ける余白(.tile-nav .tile-label と同じ clamp)までで、ラベル・アイコン・番号にかからない。.tile の
+   overflow:hidden で角は切れる。ヒット領域は変えない(pointer-events:none)。スキャン枠(::after)より下に描く */
+.tile-nav::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: calc(var(--scan-ring-inset) + clamp(20px, 12cqi, 36px));
+  background: linear-gradient(to left, var(--nav-edge-tint), transparent);
+  pointer-events: none;
 }
 
 .tile-detail {
