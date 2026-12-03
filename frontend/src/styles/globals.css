@@ -2558,6 +2558,9 @@ h1[data-fit='wrap'] {
   margin: 0;
   color: var(--text-muted);
   padding-left: 1.5em;
+  /* 説明文は文節の間で折り返し、「開きま/す。」のような語の途中の改行を避ける(対応ブラウザのみ) */
+  word-break: auto-phrase;
+  line-break: strict;
 }
 
 /* ===================================================================
