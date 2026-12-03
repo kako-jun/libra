@@ -591,7 +591,8 @@ async function checkFontSizeMonotonicity(chromium, port) {
           })
           // Issue #193: ホームの低いセル(中身の高さ 100px 未満。320x568・360x640 など)は、アイコンを
           // ラベルと同じ行に置く(上に積む高さが無い)。アイコンを隠さないので、ラベルは「アイコン + 4 文字」の
-          // 幅の上限(5.3 文字ぶん)で頭打ちになり、特大でも標準の 1.15 倍に届かない(単調増加は求める)
+          // 幅の上限(--label-fit-chars の 5.3 文字ぶん。ホームの同じ行のラベルの大きさの上限)で頭打ちになり、
+          // 特大でも標準の 1.15 倍に届かない(単調増加は求める)
           const inlineHomeIcon = await page.evaluate(() =>
             [...document.querySelectorAll('.grid-home .tile-icon')].some(
               (el) => getComputedStyle(el).display === 'inline-block',
@@ -2694,6 +2695,10 @@ async function checkHomeGrid(chromium, port) {
                   iconOverlap,
                   // 出ているアイコンの大きさ ÷ ラベルの文字の大きさ
                   iconRatio: ir ? ir.height / parseFloat(getComputedStyle(label).fontSize) : null,
+                  contentH:
+                    r.height -
+                    parseFloat(getComputedStyle(el).paddingTop) -
+                    parseFloat(getComputedStyle(el).paddingBottom),
                   previewOverlap: l && pr && pr.height > 0 ? l.bottom - pr.top : 0,
                   text: label?.textContent ?? '',
                   display: getComputedStyle(el).display,
@@ -2781,7 +2786,8 @@ async function checkHomeGrid(chromium, port) {
                 failures.push(`${name} 「${t.text}」のアイコンが出ていない(非表示)`)
               }
               // Issue #193: ホームの低いセル(中身 100〜150px)もアイコンを上に積むので、文字の 0.6 倍まで縮めることを許す
-              const minIconRatio = 0.6
+              // 150px 以上のセルは従来の下限(通常 0.98、高コントラスト 0.85)。100〜150px の積みセルだけ 0.6
+              const minIconRatio = t.contentH >= 150 ? (highContrast ? 0.85 : 0.98) : 0.6
               if (t.iconRatio !== null && t.iconRatio < minIconRatio) {
                 failures.push(
                   `${name} 「${t.text}」のアイコンが小さすぎる(文字の ${t.iconRatio.toFixed(2)} 倍。下限 ${minIconRatio})`,
