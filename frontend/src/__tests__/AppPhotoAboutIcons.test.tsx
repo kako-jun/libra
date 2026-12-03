@@ -209,6 +209,19 @@ describe('Issue #118: 「このアプリ」タブ', () => {
     )
   })
 
+  it('利用回数・バージョンは「見出し、値、説明文」の順で、説明文の文言が決まっている(Issue #191)', () => {
+    const { container } = render(() => <App />)
+    const panel = openAbout(container)
+    const rows = Array.from(panel.querySelectorAll('.app-info > div')).slice(-2)
+    expect(rows.map((r) => r.querySelector('dt')?.textContent)).toEqual(['利用回数', 'バージョン'])
+    expect(rows.map((r) => r.querySelectorAll('dd')[1]?.textContent)).toEqual([
+      'このアプリを使った回数。',
+      'このアプリの公開日。',
+    ])
+    expect(rows[0].querySelector('dd')?.classList.contains('app-usage-count')).toBe(true)
+    expect(rows[1].querySelector('dd')?.classList.contains('app-version')).toBe(true)
+  })
+
   it('3 つのリンクは仕様の行き先で、別の画面で開き、開いた先へ参照元を渡さない', () => {
     const { container } = render(() => <App />)
     const panel = openAbout(container)

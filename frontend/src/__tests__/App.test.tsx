@@ -2480,7 +2480,7 @@ describe('App', () => {
       expect(selectedLabel(container)).toBe('表示')
     })
 
-    it('緊急中は全 9 タブで「緊急を解除」と「閉じる」が常設される', () => {
+    it('緊急中は全 10 タブで「緊急を解除」と「閉じる」が常設される', () => {
       const { container } = render(() => <App />)
       activateEmergency()
       openCaregiverMenu(container)
@@ -2615,7 +2615,7 @@ describe('App', () => {
       expect((container.querySelector('textarea') as HTMLTextAreaElement).value).toBe('')
     })
 
-    it('全 9 タブのクリック巡回と矢印巡回で console.error / console.warn が出ない', () => {
+    it('全 10 タブのクリック巡回と矢印巡回で console.error / console.warn が出ない', () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {})
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const { container } = render(() => <App />)

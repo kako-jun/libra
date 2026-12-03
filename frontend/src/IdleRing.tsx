@@ -35,9 +35,9 @@ export default function IdleRing(props: {
     <div
       class="idle-ring-slot"
       classList={{ 'in-empty-cell': props.inEmptyCell === true }}
-      aria-hidden={props.caption ? undefined : 'true'}
+      aria-hidden={props.caption?.length ? undefined : 'true'}
     >
-      <Show when={props.caption}>
+      <Show when={props.caption?.length ? props.caption : undefined}>
         {(phrases) => (
           <p class="idle-ring-caption">
             <For each={phrases()}>
