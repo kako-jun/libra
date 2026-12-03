@@ -2404,7 +2404,9 @@ h1[data-fit='wrap'] {
    ホームのラベルの大きさ(Issue #115・#123、PR #124 レビュー M2)。
    ホームは全項目がアイコン付き。アイコンをラベルと同じ行に置くセルだけ、アイコン + 4 文字
    (もう一度・モールス)が 1 行に入る 5.3 文字ぶんを上限にする。アイコンを上に置くセル
-   (高さ 150px 以上)と、大・特大(同じ行のアイコンは隠す)は通常の 4.02 文字ぶんに戻す。
+   (高さ 150px 以上)は通常の 4.02 文字ぶんに戻す。文字サイズが大・特大でもアイコンは隠さない
+   (Issue #193。以前は大・特大で同じ行のアイコンを隠して 4.02 に戻していたが、スマホで常にアイコンを
+   出す方針に変えた。大・特大のラベルは幅の上限(5.3 文字ぶん)で頭打ちになりうる)。
    ホームのラベルは全部 1 行の短い語(フレーズのような 2 行のラベルは無い)なので、cqb(セルの高さ)の
    係数を引き上げ、低くなるセル(10 セルのときなど)でも文字を大きくする(--label-cqb-min)。cqi も、
    幅の広い画面の係数(15)では小さくなるので、下限を持たせる(--label-cqi-min)
@@ -2446,7 +2448,15 @@ h1[data-fit='wrap'] {
    文字の大きさの上限(--label-max)は文字サイズ設定の比率(--label-ratio)に比例させる(標準は 0.85 × 4rem =
    ほかの画面と同じ 3.4rem。大・特大はその上まで)。一律 3.4rem のままだと、大きい画面で標準が上限に近づき、
    特大にしても大きくならない */
-@container (min-height: 150px) {
+@container (min-height: 100px) {
+  /* Issue #193: ホームは、中身の高さが 100px 以上なら(スマホの縦持ち・横持ちを含む)アイコンをラベルの上に置く。
+     同じ行に置くと、大・特大でラベルの幅の上限(5.3 文字ぶん)に当たって文字が大きくならず、かといって
+     隠せば(以前の仕様)アイコンが出ない。高さが足りないぶんはアイコンを縮める(下のサイズの式) */
+  .grid-board.grid-home .tile-icon {
+    display: block;
+    margin: 0 auto 0.12em;
+  }
+
   .grid-board.grid-home .tile > * {
     --label-fit-chars: 4.02;
     --label-max: calc(var(--label-ratio) * 4rem);
@@ -2460,22 +2470,6 @@ h1[data-fit='wrap'] {
   .grid-board.grid-home .tile-icon {
     width: min(1.9em, calc(100cqb - 2.45em));
     height: min(1.9em, calc(100cqb - 2.45em));
-  }
-}
-
-/* 大・特大: 同じ行のアイコンを隠して 4 文字ぶんの大きさに戻す(文字の大きさを優先する)。
-   アイコンを上に置けるセル(高さ 150px 以上)では上に出したまま */
-:root:is([data-font-size='large'], [data-font-size='xlarge']) .grid-board.grid-home .tile {
-  --label-fit-chars: 4.02;
-}
-
-:root:is([data-font-size='large'], [data-font-size='xlarge']) .grid-board.grid-home .tile-icon {
-  display: none;
-}
-
-@container (min-height: 150px) {
-  :root:is([data-font-size='large'], [data-font-size='xlarge']) .grid-board.grid-home .tile-icon {
-    display: block;
   }
 }
 

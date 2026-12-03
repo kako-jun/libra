@@ -589,6 +589,14 @@ async function checkFontSizeMonotonicity(chromium, port) {
             )
             return labels.length > 0 ? Math.min(...labels) : null
           })
+          // Issue #193: ホームの低いセル(中身の高さ 100px 未満。320x568・360x640 など)は、アイコンを
+          // ラベルと同じ行に置く(上に積む高さが無い)。アイコンを隠さないので、ラベルは「アイコン + 4 文字」の
+          // 幅の上限(5.3 文字ぶん)で頭打ちになり、特大でも標準の 1.15 倍に届かない(単調増加は求める)
+          const inlineHomeIcon = await page.evaluate(() =>
+            [...document.querySelectorAll('.grid-home .tile-icon')].some(
+              (el) => getComputedStyle(el).display === 'inline-block',
+            ),
+          )
           if (font === 'standard') standardSize = size
           if (size != null && prevSize != null && size < prevSize - 0.1) {
             vpFailures.push(
@@ -606,7 +614,7 @@ async function checkFontSizeMonotonicity(chromium, port) {
             // ホーム(8 セル / モールス使用は 10 セル #127)・文字盤(15 セル格子 #121)も他の画面と同じ 1.15 倍を求める
             // (PR #124 レビュー S1。一時 1.05 倍に緩めていたのを、ラベルの式を直して戻した)
             const minRatio = 1.15
-            if (!atFloor && size < standardSize * minRatio - 0.1) {
+            if (!atFloor && !inlineHomeIcon && size < standardSize * minRatio - 0.1) {
               vpFailures.push(
                 `[ratio ${vw}x${vh} ${screenName}] 標準=${standardSize.toFixed(1)}px 特大=${size.toFixed(1)}px(${minRatio}倍未満、セル上限張り付きでもない)`,
               )
@@ -2454,10 +2462,9 @@ async function checkBreadcrumbCentered(chromium, port) {
  * - 丸ごと空く行が無い
  * - はい と いいえ は同じ段(上端・下端が一致)で、いいえ が はい のすぐ右に接する
  * - 全タイルが画面内で、ラベルはタイルからはみ出さない
- * - ラベルは下の予告に重ならない。アイコンはラベルの文字に重ならず、出ているときは通常の配色で文字の
- *   0.98 倍以上、高コントラストで 0.85 倍以上(高さが足りないセルではアイコンを縮める。通常の配色では
- *   ほぼ文字と同じ大きさが下限。高コントラストは標準より小さくならないよう文字だけが数 px 大きくなる(#34)
- *   ぶん、アイコンは文字の約 0.87 倍まで下がる)
+ * - ラベルは下の予告に重ならない。アイコンはどの文字サイズ・端末でも出ていて(Issue #193)、ラベルの文字に
+ *   重ならず、文字の 0.6 倍以上(高さが足りないセルではアイコンを縮める。高コントラストは標準より小さく
+ *   ならないよう文字だけが数 px 大きくなる(#34)ぶん、アイコンは文字の約 0.87 倍まで下がる)
  * 起動直後・伝達後・緊急中(詳細を伝えてホームへ戻った状態)× 文字サイズ 標準/大/特大 × 高コントラスト OFF/ON で確かめる
  */
 async function checkHomeGrid(chromium, port) {
@@ -2546,6 +2553,7 @@ async function checkHomeGrid(chromium, port) {
                   }
                 }
                 return {
+                  hasIcon: !!icon,
                   iconOverlap,
                   // 出ているアイコンの大きさ ÷ ラベルの文字の大きさ
                   iconRatio: ir ? ir.height / parseFloat(getComputedStyle(label).fontSize) : null,
@@ -2631,7 +2639,12 @@ async function checkHomeGrid(chromium, port) {
                   `${name} 「${t.text}」のアイコンがラベルの文字に ${t.iconOverlap.toFixed(1)}px 重なる`,
                 )
               }
-              const minIconRatio = highContrast ? 0.85 : 0.98
+              // Issue #193: アイコンは、どの端末・文字サイズでも隠さない
+              if (t.hasIcon && t.iconRatio === null) {
+                failures.push(`${name} 「${t.text}」のアイコンが出ていない(非表示)`)
+              }
+              // Issue #193: ホームの低いセル(中身 100〜150px)もアイコンを上に積むので、文字の 0.6 倍まで縮めることを許す
+              const minIconRatio = 0.6
               if (t.iconRatio !== null && t.iconRatio < minIconRatio) {
                 failures.push(
                   `${name} 「${t.text}」のアイコンが小さすぎる(文字の ${t.iconRatio.toFixed(2)} 倍。下限 ${minIconRatio})`,
