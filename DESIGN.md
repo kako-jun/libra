@@ -8,7 +8,7 @@ Bedside communication UI. The upper area separates the unresolved emergency stat
 
 The design should feel related to Esuna: simple, direct, high-contrast, and built around large touch targets. It is not bound to Esuna's fixed 9-grid operation model. Libra may use more or fewer tiles depending on the task.
 
-Theme: green-based, calm, medical-adjacent, and readable. Red is reserved for the top message region only (Issue #36); no panel is solid red. Only a panel that turns the message panel red when pressed has its own reddish fill (Issue #136).
+Theme: green-based, calm, medical-adjacent, and readable. Red is reserved for the top message region only (Issue #36); no panel is solid red. Only a panel that turns the message panel red when pressed has its own reddish fill (Issue #136). [Issue #203 changes the meaning: such a panel will raise an emergency when pressed.]
 
 > **Issue #203 (menu tree redesign) is stated ahead of the code in the marked places of this file (stages 2, 6 and 7 follow; until then they differ from the current code; remove each note in the implementing PR).** The per-screen panel tables, the red list and the icon assignment are in `docs/menu-tree.md` (single source). In short: a red panel now means "pressing it raises an emergency" (not "turns the message panel red"); the emergency band gets a two-press release button; the home is always 8 cells; tile icons become black single-colour images tinted by `--icon-filter` / `--scan-icon-filter`.
 
@@ -35,7 +35,7 @@ Two themes — ライト (light, daytime ward) and ダーク (dark, night ward) 
 | `--urgent-bg`                       | `#b3261e`             | Red. Message panel in urgent tone and the emergency-status band ONLY; never a tile              |
 | `--urgent-text`                     | `#ffffff`             | Text on the red message panel / band                                                            |
 | `--urgent-text-muted`               | `#ffd9d6`             | Secondary text on the red band ("伝えた状態:", detail items); 5.03:1 on `#b3261e` |
-| `--tile-urgent-bg`                  | `#ffe3e3`             | Panel that turns the message panel red when pressed (Issue #136); text stays `--text`           |
+| `--tile-urgent-bg`                  | `#ffe3e3`             | Panel that turns the message panel red when pressed (Issue #136; meaning changes in #203: raises an emergency); text stays `--text`           |
 | `--tile-urgent-line`                | `#d49a9a`             | Divider line drawn by that panel (1.95:1 on its fill)                                           |
 | `--scan-ring`                       | `#facc15`             | Scan-cursor ring (same value in both themes)                                                    |
 | `--scan-ring-width`                 | `6px`                 | Ring thickness (`9px` under high contrast; `7px` on short or narrow-and-low viewports, see §11) |
@@ -58,7 +58,7 @@ Two themes — ライト (light, daytime ward) and ダーク (dark, night ward) 
 | `--urgent-bg`                       | `#d7263d`             | Red. Message panel in urgent tone and the emergency-status band ONLY; never a tile        |
 | `--urgent-text`                     | `#ffffff`             | Text on the red message panel / band                                                      |
 | `--urgent-text-muted`               | `#fff5f4`             | Text on the red band for "伝えた状態:" and detail items. Night chose readability: `#fff5f4` is almost the same white as `--urgent-text` `#fff` (1.07:1 between them), so the primary/secondary distinction there comes from weight and size, not colour. Was `#ffd9d6` (3.81:1 on `#d7263d`), now 4.63:1 (Issue #81) |
-| `--tile-urgent-bg`                  | `#663f2a`             | Panel that turns the message panel red when pressed (Issue #136); text stays `--text`     |
+| `--tile-urgent-bg`                  | `#663f2a`             | Panel that turns the message panel red when pressed (Issue #136; meaning changes in #203: raises an emergency); text stays `--text`     |
 | `--tile-urgent-line`                | `#a87459`             | Divider line drawn by that panel (2.30:1 on its fill)                                     |
 | `--scan-ring-width`                 | `6px`                 | Ring thickness (`9px` under high contrast)                                                |
 | `--scan-text` / `--scan-text-muted` | `#eafaf1` / `#c9ecd9` | Text on the scanning fill                                                                 |
