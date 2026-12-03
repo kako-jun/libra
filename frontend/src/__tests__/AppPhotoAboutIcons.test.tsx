@@ -194,12 +194,12 @@ describe('Issue #118: 「このアプリ」タブ', () => {
     expect(tabs.at(-1)).toBe('このアプリ')
   })
 
-  it('「ライセンス」タブは「このアプリ」の直前にあり、フォントのライセンスのリンクだけを見出し+説明文で出す(Issue #191)', () => {
+  it('「クレジット」タブは「このアプリ」の直前にあり、フォントのライセンスのリンクだけを見出し+説明文で出す(Issue #191)', () => {
     const { container } = render(() => <App />)
     openCaregiverMenu(container)
     const tabs = Array.from(container.querySelectorAll('[role="tab"]')).map((t) => t.textContent)
-    expect(tabs.at(-2)).toBe('ライセンス')
-    const panel = selectCaregiverTab(container, 'ライセンス')
+    expect(tabs.at(-2)).toBe('クレジット')
+    const panel = selectCaregiverTab(container, 'クレジット')
     const link = panel.querySelector('dt a') as HTMLAnchorElement
     expect(link.textContent?.trim()).toBe('フォントのライセンス')
     expect(link.getAttribute('href')).toBe(FONT_LICENSE_URL)

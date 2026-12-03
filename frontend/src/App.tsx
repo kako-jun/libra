@@ -122,7 +122,7 @@ const CAREGIVER_TABS = [
   { id: 'input', label: 'モールス' },
   { id: 'inputtest', label: '入力テスト' },
   { id: 'backup', label: 'データ' },
-  { id: 'license', label: 'ライセンス' },
+  { id: 'credits', label: 'クレジット' },
   { id: 'about', label: 'このアプリ' },
 ] as const
 const CAREGIVER_TAB_NAV_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
@@ -2646,15 +2646,15 @@ export default function App() {
               </div>
             </Show>
 
-            <Show when={caregiverTab() === 'license'}>
+            <Show when={caregiverTab() === 'credits'}>
               <div
                 class="caregiver-tabpanel"
                 role="tabpanel"
                 id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-license"
+                aria-labelledby="caregiver-tab-credits"
                 tabindex="0"
               >
-                {/* Issue #191: フォントのライセンスは「このアプリ」から分けた専用タブ。オフラインでも開ける */}
+                {/* Issue #191: フォントのライセンスなどクレジット類を置く、「このアプリ」から分けた専用タブ。オフラインでも開ける */}
                 <dl class="app-info">
                   <div>
                     <dt>
@@ -2676,7 +2676,7 @@ export default function App() {
                 aria-labelledby="caregiver-tab-about"
                 tabindex="0"
               >
-                {/* Issue #118・#149: 利用ガイド・掲示板・作者サイト・利用回数・バージョン(フォントのライセンスは「ライセンス」タブ)。
+                {/* Issue #118・#149: 利用ガイド・掲示板・作者サイト・利用回数・バージョン(フォントのライセンスは「クレジット」タブ)。
                     使い方の本文は置かず、利用ガイドへのリンクだけにする。外部リンクはオフラインでは開けないだけで、
                     伝達機能には影響しない */}
                 {/* Issue #191: 各項目は「見出し + 一段インデントした説明文」の縦並び(枠・背景・右寄せなし) */}

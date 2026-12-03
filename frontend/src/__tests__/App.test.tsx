@@ -2238,7 +2238,7 @@ describe('App', () => {
       'モールス',
       '入力テスト',
       'データ',
-      'ライセンス',
+      'クレジット',
       'このアプリ',
     ]
     const IDLE_MS = 60000
@@ -2667,7 +2667,7 @@ describe('App', () => {
       expect(visible(list, tabByLabel(container, 'このアプリ'))).toBe(true)
       expect(list.scrollLeft).toBe(800)
       fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowLeft' })
-      expect(visible(list, tabByLabel(container, 'ライセンス'))).toBe(true)
+      expect(visible(list, tabByLabel(container, 'クレジット'))).toBe(true)
       fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Home' })
       expect(list.scrollLeft).toBe(0)
     })

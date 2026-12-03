@@ -317,7 +317,7 @@ async function checkLicenseOffline(chromium, port) {
     await context.setOffline(true)
     await page.locator('.caregiver-button').click()
     await page.waitForTimeout(500)
-    await page.getByRole('tab', { name: 'ライセンス', exact: true }).click()
+    await page.getByRole('tab', { name: 'クレジット', exact: true }).click()
     const [popup] = await Promise.all([
       context.waitForEvent('page', { timeout: 10000 }),
       page.getByRole('link', { name: 'フォントのライセンス' }).click(),
