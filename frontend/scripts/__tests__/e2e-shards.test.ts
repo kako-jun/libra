@@ -5,7 +5,7 @@
 //   assignShards | 各検査がちょうど 1 つの分割に入る(漏れ・重複なし)。入力が同じなら割り当ても同じ。重みの大きい検査が散る
 //   parseShard   | i/N(1 <= i <= N)だけ受け付ける
 //   CI の定義    | ci.yml の layout の shard が 1/N..N/N の全部あり、N が一種類だけ(分割の足し引きで検査が落ちない)
-//   layout 検査  | layout.e2e.mjs が export する 18 本が weight を持ち重複しない。CI の分割数で全部が 1 回ずつ走る。fast の matrix と fast: true の種類が一致する
+//   layout 検査  | layout.e2e.mjs が export する 19 本が weight を持ち重複しない。CI の分割数で全部が 1 回ずつ走る。fast の matrix と fast: true の種類が一致する
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -101,8 +101,8 @@ describe('parseShard', () => {
 })
 
 describe('layout の検査と CI の分割', () => {
-  it('layout.e2e.mjs の全検査(18 本)が weight を持ち、名前が重複しない', () => {
-    expect(layoutChecks.length).toBe(18)
+  it('layout.e2e.mjs の全検査(19 本)が weight を持ち、名前が重複しない', () => {
+    expect(layoutChecks.length).toBe(19)
     expect(layoutChecks.every((c) => Number.isInteger(c.weight) && (c.weight as number) > 0)).toBe(
       true,
     )

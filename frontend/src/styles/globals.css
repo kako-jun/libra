@@ -38,9 +38,6 @@
   /* Issue #33: 黄色一本の枠を隣接色に対し3:1以上で見せるため、スキャン中のタイルは
      暗い面に反転する(白縁・二重枠は持たない)。文字色もここで反転する */
   --scan-text: #f3fbf7;
-  /* Issue #195: 下位へ進むパネルの右端の帯(.tile-nav::before)。通常は文字色を、スキャン中(暗い面)は黒を透明へ混ぜる */
-  --nav-edge-tint: color-mix(in srgb, var(--text) 13%, transparent);
-  --nav-edge-tint-scanning: color-mix(in srgb, #000000 24%, transparent);
   --scan-text-muted: #c9ecd9;
   --caregiver-panel-bg: #ffffff;
   --caregiver-status-ok-bg: #eafaf1;
@@ -74,8 +71,6 @@
   --tile-urgent-line: #a87459;
   --scan-ring: #facc15;
   --scan-text: #eafaf1;
-  --nav-edge-tint: color-mix(in srgb, var(--text) 13%, transparent);
-  --nav-edge-tint-scanning: color-mix(in srgb, #000000 24%, transparent);
   --scan-text-muted: #c9ecd9;
   --caregiver-panel-bg: #14261f;
   --caregiver-status-ok-bg: #123a29;
@@ -650,6 +645,7 @@ h1[data-fit='wrap'] {
    白縁・二重枠の box-shadow は持たない。 */
 .tile.scanning {
   --nav-edge-tint: var(--nav-edge-tint-scanning);
+  --nav-edge-tint-end: var(--nav-edge-tint-scanning-end);
   color: var(--scan-text);
   background: var(--surface-scanning);
   z-index: 1;
@@ -722,11 +718,28 @@ h1[data-fit='wrap'] {
 }
 
 /* Issue #195: 下位画面へ進むパネルは、右端(山形アイコンのあたり)に、上端・下端・右端へぴったり接する縦長の帯を敷く。
-   右が濃く、左へ向かって透明に消える。「下に階層がある」を一目で示す。色は --nav-edge-tint(テーマの文字色を
-   透明へ少し混ぜた色。面・枠の色を少し濃くした程度で、新しい色相は足さない)。スキャン中は面が反転するので
-   --nav-edge-tint-scanning(.tile.scanning)。幅は山形アイコン(右の --scan-ring-inset から)と、ラベルが山形を
-   避ける余白(.tile-nav .tile-label と同じ clamp)までで、ラベル・アイコン・番号にかからない。.tile の
-   overflow:hidden で角は切れる。ヒット領域は変えない(pointer-events:none)。スキャン枠(::after)より下に描く */
+   右が濃く、左へ向かって透明に消える。「下に階層がある」を一目で示す。
+   色(帯の変数): --nav-edge-tint = テーマの文字色(--text)を透明へ13%混ぜた色(面・枠の色を少し濃くした程度で、
+   新しい色相は足さない)。--nav-edge-tint-end = 同じ色相のほぼ完全な透明(0.01%)。グラデーションの終点を
+   `transparent`(黒の透明)にすると、プリマルチでない補間をする古い Safari で途中が灰色に濁るので、同じ色の透明にそろえる。
+   スキャン中は面が反転して暗いので黒を混ぜる(.tile.scanning。明色を混ぜるとダークの予告文字が 4.5:1 を割る)。
+   上限13%の根拠: 帯の最も濃い右端での予告文字(--text-muted)のコントラストが、ダークで 4.67:1(余裕 0.17)になる値。
+   これ以上濃くすると 4.5:1(#81)を割る(ライト 5.04、高コントラスト 7.48 / 12.64)。
+   変数はテーマごとに値が同じ(--text に追従する)なので、テーマのブロックに二重に書かず、素の :root に1か所だけ置く
+   (--text は :root の高コントラスト規則が上書きしても、ここでは最終値で解決される)。
+   color-mix の fallback は置かない: このアプリはコンテナクエリ(cqi/cqb。Chrome 105/Safari 16)を前提にしており、
+   color-mix(Chrome 111/Safari 16.2/Firefox 113)も同じ世代の端末で使える。古い端末では帯が出ないだけで、山形アイコンと
+   予告は残るので、見分けに必要な最低限は保たれる。
+   幅は山形アイコン(右の --scan-ring-inset から)と、ラベルが山形を避ける余白(.tile-nav .tile-label と同じ clamp)
+   までで、ラベル・アイコン・番号にかからない(layout.e2e の nav-edge-band が検査)。.tile の overflow:hidden で角は
+   切れる。ヒット領域は変えない(pointer-events:none)。スキャン枠(::after)より下に描く */
+:root {
+  --nav-edge-tint: color-mix(in srgb, var(--text) 13%, transparent);
+  --nav-edge-tint-end: color-mix(in srgb, var(--text) 0.01%, transparent);
+  --nav-edge-tint-scanning: color-mix(in srgb, #000000 24%, transparent);
+  --nav-edge-tint-scanning-end: color-mix(in srgb, #000000 0.01%, transparent);
+}
+
 .tile-nav::before {
   content: '';
   position: absolute;
@@ -734,7 +747,7 @@ h1[data-fit='wrap'] {
   right: 0;
   bottom: 0;
   width: calc(var(--scan-ring-inset) + clamp(20px, 12cqi, 36px));
-  background: linear-gradient(to left, var(--nav-edge-tint), transparent);
+  background: linear-gradient(to left, var(--nav-edge-tint), var(--nav-edge-tint-end));
   pointer-events: none;
 }
 
