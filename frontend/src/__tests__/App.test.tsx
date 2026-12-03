@@ -51,6 +51,14 @@ function h1Text(container: HTMLElement): string | null {
   return container.querySelector('h1')?.textContent ?? null
 }
 
+/** 緊急の帯の右端の解除ボタンを 2 回押す(#203。2 回目は 1 回目から 0.5 秒以上・5 秒以内) */
+function clearByBand(container: HTMLElement) {
+  const clear = container.querySelector('.emergency-clear') as HTMLElement
+  fireEvent.click(clear)
+  vi.advanceTimersByTime(600)
+  fireEvent.click(clear)
+}
+
 describe('App', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -675,19 +683,16 @@ describe('App', () => {
     expect(container.querySelector('.caregiver-overlay')).not.toBeNull()
   })
 
-  it('介助者メニューの緊急解除ボタンで緊急表示が消える', () => {
+  it('帯の解除ボタンを 2 回押すと緊急表示が消える(#203。介助者メニューを開かずに押せる)', () => {
     const { container } = render(() => <App />)
     fireEvent.keyDown(window, { key: ' ' }) // 緊急選択
     expect(h1Text(container)).toBe('緊急です。来てください。')
 
-    const button = container.querySelector('.caregiver-button') as HTMLElement
-    fireEvent.click(button)
+    const clearButton = container.querySelector('.emergency-clear') as HTMLElement
+    expect(clearButton.textContent).toBe('解除')
+    clearByBand(container)
 
-    // 緊急詳細画面にも「緊急を解除」のタイルがあるので、介助者メニューのヘッダのボタンで引く
-    const clearButton = container.querySelector('.caregiver-emergency-clear') as HTMLElement
-    expect(clearButton.textContent).toBe('緊急を解除')
-    fireEvent.click(clearButton)
-
+    expect(container.querySelector('.emergency-status')).toBeNull()
     expect(container.querySelector('.emergency-sub')).toBeNull()
     expect(h1Text(container)).not.toBe('緊急です。来てください。')
   })
@@ -963,16 +968,17 @@ describe('App', () => {
   })
 
   // Issue #12: 痛みの強さ・快/要望・気分
-  it('Issue #12: 不快→痛い→胸→とても が「胸がとても痛いです」(緊急色)として伝わる', () => {
+  it('Issue #12/#203: 不快→痛い→胸→とても は、緊急に合流して帯に「胸がとても痛い」が入る(伝達欄は変わらない)', () => {
     const { container } = render(() => <App />)
     selectByLabel(container, '不快')
     selectByLabel(container, '痛い')
     selectByLabel(container, '胸')
     expect(tileLabels(container)).toEqual(['戻る', '緊急', '場所だけ', '少し', 'かなり', 'とても'])
-    expect(h1Text(container)).not.toBe('胸がとても痛いです。') // まだ伝達していない
+    expect(container.querySelector('.emergency-status')).toBeNull() // まだ緊急ではない
     selectByLabel(container, 'とても')
-    expect(h1Text(container)).toBe('胸がとても痛いです。')
-    expect(document.documentElement.dataset.messageTone).toBe('urgent')
+    expect(h1Text(container)).toBe('緊急です。来てください。')
+    expect(container.querySelector('.emergency-details')?.textContent).toBe('胸がとても痛い')
+    expect(document.documentElement.dataset.messageTone).toBe('neutral') // 伝達欄は赤くならない
     expect(scanningLabel(container)).toBe('緊急') // ホーム先頭に戻る
   })
 
@@ -985,7 +991,7 @@ describe('App', () => {
     expect(h1Text(container)).toBe('頭が痛いです。')
   })
 
-  it('Issue #12/#44: 緊急中の痛みは緊急状態を保ち、独立した直前の伝達に出る', () => {
+  it('Issue #12/#44/#203: 緊急中の赤い痛みは緊急状態の詳細に足され、直前の伝達は変わらない', () => {
     const { container } = render(() => <App />)
     fireEvent.keyDown(window, { key: ' ' }) // 緊急
     selectByLabel(container, '戻る') // home へ
@@ -994,7 +1000,8 @@ describe('App', () => {
     selectByLabel(container, '胸')
     selectByLabel(container, 'とても')
     expect(h1Text(container)).toBe('緊急です。来てください。')
-    expect(container.querySelector('.message-panel h1')?.textContent).toBe('胸がとても痛いです。')
+    expect(container.querySelector('.emergency-details')?.textContent).toBe('胸がとても痛い')
+    expect((container.querySelector('.message-panel h1') as HTMLElement).hidden).toBe(true)
   })
 
   it('Issue #12/#40: 強さの画面は戻るが先頭で、痛い場所へ戻れる', () => {
@@ -1060,8 +1067,7 @@ describe('App', () => {
     vi.advanceTimersByTime(3000)
     expect(lastVibration()).toEqual(HAPTIC_PATTERNS.emergencyActive)
 
-    openCaregiverMenu(container)
-    clickButton(container.querySelector('.caregiver-panel') as HTMLElement, '緊急を解除')
+    clearByBand(container)
     expect(lastVibration()).toEqual(HAPTIC_PATTERNS.cleared)
     vibrateMock().mockClear()
     vi.advanceTimersByTime(10000)
@@ -1664,14 +1670,7 @@ describe('App', () => {
     expect(oscillatorStartCount).toBe(0)
     expect(container.querySelector('.emergency-status-message')).not.toBeNull() // 静かな視覚表示は残る
 
-    const button = container.querySelector('.caregiver-button') as HTMLElement
-    fireEvent.pointerDown(button)
-    fireEvent.click(button) // 開いたタップの click は、開いた直後のパネルへは届かない(Issue #112)
-    vi.advanceTimersByTime(2000)
-    const clearButton = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('緊急を解除'),
-    ) as HTMLElement
-    fireEvent.click(clearButton)
+    clearByBand(container)
     vi.advanceTimersByTime(10000)
     expect(oscillatorStartCount).toBe(0)
   })
@@ -1854,16 +1853,7 @@ describe('App', () => {
       const raw = window.localStorage.getItem(KEY)
       return raw === null ? null : JSON.parse(raw)
     }
-    const clearEmergencyViaMenu = (container: HTMLElement) => {
-      const button = container.querySelector('.caregiver-button') as HTMLElement
-      fireEvent.pointerDown(button)
-      fireEvent.click(button) // 開いたタップの click は、開いた直後のパネルへは届かない(Issue #112)
-      vi.advanceTimersByTime(2000)
-      const clearButton = Array.from(container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('緊急を解除'),
-      ) as HTMLElement
-      fireEvent.click(clearButton)
-    }
+    const clearEmergencyViaMenu = (container: HTMLElement) => clearByBand(container)
     const closeCaregiverMenu = (container: HTMLElement) => {
       const closeButton = Array.from(container.querySelectorAll('button')).find(
         (b) => b.textContent === '閉じる',
@@ -1924,10 +1914,11 @@ describe('App', () => {
 
     it('解除→伝達でも、緊急でないのに赤い緊急文言は戻らない', () => {
       const { container } = render(() => <App />)
-      fireEvent.keyDown(window, { key: ' ' }) // 緊急
+      fireEvent.keyDown(window, { key: ' ' }) // 緊急 → urgentDetail
       expect(h1Text(container)).toBe('緊急です。来てください。')
+      vi.advanceTimersByTime(HEAD_HOLD_MS)
+      fireEvent.keyDown(window, { key: ' ' }) // 戻る → home
       clearEmergencyViaMenu(container)
-      closeCaregiverMenu(container)
       vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
       fireEvent.keyDown(window, { key: ' ' }) // はい
       expect(h1Text(container)).toBe('はい。')
@@ -1949,7 +1940,7 @@ describe('App', () => {
       expect(h1Text(container)).toBe('いいえ。')
     })
 
-    it('介助者メニューの緊急解除で保存が消え、再マウントで通常起動・警告音なし', () => {
+    it('帯の解除ボタンで保存が消え、再マウントで通常起動・警告音なし', () => {
       const first = render(() => <App />)
       fireEvent.keyDown(window, { key: ' ' })
       expect(stored()).not.toBeNull()
@@ -2376,11 +2367,10 @@ describe('App', () => {
 
     it.each([
       ['閉じるボタン', (c: HTMLElement) => buttonByText(c, '閉じる')],
-      ['緊急解除ボタン', (c: HTMLElement) => buttonByText(c, '緊急を解除')],
       ['tabpanel', (c: HTMLElement) => c.querySelector('[role="tabpanel"]') as HTMLElement],
     ])('タブ以外(%s)にフォーカスした ArrowRight は本人入力として閉じる', (_name, pick) => {
       const { container } = render(() => <App />)
-      activateEmergency() // 緊急解除を有効にしておく
+      activateEmergency() // 緊急中でも(帯の解除ボタンは本人入力で押さない)同じ
       openCaregiverMenu(container)
       const target = pick(container)
       target.focus()
@@ -2480,25 +2470,29 @@ describe('App', () => {
       expect(selectedLabel(container)).toBe('表示')
     })
 
-    it('緊急中は全 10 タブで「緊急を解除」と「閉じる」が常設される', () => {
+    it('緊急中も、全 10 タブで「閉じる」が常設され、「緊急を解除」はメニューに無い(#203: 帯のボタンへ移った)', () => {
       const { container } = render(() => <App />)
       activateEmergency()
       openCaregiverMenu(container)
       for (const label of TAB_LABELS) {
         selectCaregiverTab(container, label)
-        expect(buttonByText(container, '緊急を解除')).toBeTruthy()
         expect(buttonByText(container, '閉じる')).toBeTruthy()
+        expect(
+          Array.from(container.querySelectorAll('.caregiver-panel button')).some(
+            (b) => b.textContent?.trim() === '緊急を解除',
+          ),
+        ).toBe(false)
       }
     })
 
-    it('データタブでも「緊急解除」で緊急が解除され「閉じる」でメニューが閉じる', () => {
+    it('データタブを開いたままでも、帯の解除ボタンで緊急が解除され、メニューは「閉じる」で閉じる', () => {
       const { container } = render(() => <App />)
       activateEmergency()
       expect(h1Text(container)).toBe('緊急です。来てください。')
       expect(container.querySelector('.emergency-status')).not.toBeNull()
       openCaregiverMenu(container)
       selectCaregiverTab(container, 'データ')
-      fireEvent.click(buttonByText(container, '緊急を解除'))
+      clearByBand(container)
       expect(container.querySelector('.emergency-status')).toBeNull()
       expect(h1Text(container)).not.toBe('緊急です。来てください。')
       fireEvent.click(buttonByText(container, '閉じる'))

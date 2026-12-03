@@ -27,19 +27,26 @@ describe('emergencyState', () => {
       normalizeEmergencyState({ active: true, details: [1, '痛い', '痛い', 'ふめい'], sub: 3 }),
     ).toEqual({
       active: true,
-      details: ['痛い'],
+      details: ['痛い', 'ふめい'],
       sub: null,
     })
   })
 
-  it('details は緊急詳細の既知ラベルだけ残し、未知の文字列は捨てる', () => {
+  it('details は固定の緊急の詳細に限らず、空でない文字列を 40 文字まで・30 件まで・重なりなしで受け入れる(#203)', () => {
     expect(
       normalizeEmergencyState({
         active: true,
-        details: ['苦しい', '<script>', '', '胸が痛い', '息ができない', 'はい'],
+        details: ['苦しい', '', '胸がとても痛い', '来てほしい', '苦しい', 3, 'あ'.repeat(41)],
         sub: null,
       })?.details,
-    ).toEqual(['苦しい', '胸が痛い', '息ができない'])
+    ).toEqual(['苦しい', '胸がとても痛い', '来てほしい'])
+    expect(
+      normalizeEmergencyState({ active: true, details: ['あ'.repeat(40)], sub: null })?.details,
+    ).toEqual(['あ'.repeat(40)])
+    const many = Array.from({ length: 40 }, (_, i) => `言葉${i}`)
+    expect(normalizeEmergencyState({ active: true, details: many, sub: null })?.details).toEqual(
+      many.slice(0, 30),
+    )
   })
 
   it('保存形式は libra:emergency に {active:true, details, sub} で、設定キー libra とは別', () => {

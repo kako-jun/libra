@@ -186,8 +186,9 @@ describe('Issue #46 句読点(App 結合)', () => {
     )
     const { container } = render(() => <App />)
     selectByLabel(container, '不快')
+    // 赤い「苦しい」は伝達欄ではなく緊急の帯(伝えた状態)に入る(#203)。伝える文の句読点は表示に出ない
     selectByLabel(container, '苦しい')
-    expect(container.querySelector('.message-panel h1')?.textContent).toBe('苦しいです。')
+    expect(container.querySelector('.emergency-details')?.textContent).toBe('苦しい')
     selectByLabel(container, '不快')
     selectByLabel(container, '痰')
     expect(container.querySelector('.message-panel h1')?.textContent).toBe('痰をとって')

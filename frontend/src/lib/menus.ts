@@ -52,7 +52,7 @@ export type ActionId =
   | { type: 'repeat' }
   | { type: 'back' }
   | { type: 'navigate'; screen: ScreenId }
-  | { type: 'message'; text: string; tone?: Tone }
+  | { type: 'message'; text: string; tone?: Tone; detail?: string }
   | { type: 'painLocation'; label: string; text: string; tone?: Tone }
   | { type: 'letterRow'; row: number }
   | { type: 'letterAppend'; char: string }
@@ -86,9 +86,10 @@ export interface MenuItem {
 }
 
 /**
- * パネルを押したときの伝達欄の色調。urgent になるのは、伝える項目(message)の tone が urgent のときだけ。
- * 画面遷移(胸などの痛い場所を含む)・緊急・緊急の詳細は伝達欄の色を変えないので neutral。
- * 伝達欄の色(App.tsx の完了処理)とパネルの色(.tile-urgent)は、必ずこの関数から決める(Issue #136)。
+ * パネルを押したときの色調。urgent になるのは、伝える項目(message)の tone が urgent のときだけ。
+ * urgent は「押すと緊急に合流する(赤フラグ。#203)」の意味で、押すと raiseEmergency(App.tsx)を通り、
+ * 伝達欄は変えない。画面遷移(胸などの痛い場所を含む)・緊急・緊急の詳細は neutral。
+ * 合流の判定(App.tsx の message の処理)とパネルの色(.tile-urgent)は、必ずこの関数から決める(Issue #136)。
  */
 export function transmissionTone(action: ActionId): Tone {
   return action.type === 'message' ? (action.tone ?? 'neutral') : 'neutral'
@@ -204,10 +205,21 @@ function message(
   id: string,
   label: string,
   text: string,
-  options: { tone?: Tone; icon?: TileIconKey } = {},
+  options: { tone?: Tone; icon?: TileIconKey; detail?: string } = {},
 ): MenuItem {
-  const { tone, icon } = options
-  return { id, label, ...(icon ? { icon } : {}), action: { type: 'message', text, tone } }
+  const { tone, icon, detail } = options
+  return {
+    id,
+    label,
+    ...(icon ? { icon } : {}),
+    // 赤い項目は押すと緊急に合流し、帯の「伝えた状態:」に detail(既定はラベル)が入る
+    action: {
+      type: 'message',
+      text,
+      tone,
+      ...(tone === 'urgent' ? { detail: detail ?? label } : {}),
+    },
+  }
 }
 
 const PREVIEW_ITEM_COUNT = 6
@@ -309,6 +321,8 @@ export const URGENT_DETAIL_ITEMS = [
   { id: 'suffering', label: '苦しい' },
   { id: 'nausea', label: '吐きそう' },
   { id: 'pain', label: '痛い' },
+  // 現場の言い回しは要確認(#203)。この次(8 番目)が「緊急を解除」
+  { id: 'tube-out', label: '管が抜けた' },
 ] as const
 
 export const URGENT_DETAIL_LABELS: readonly string[] = URGENT_DETAIL_ITEMS.map((i) => i.label)
@@ -361,6 +375,9 @@ export function buildPainLocationMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen(phraseItems('painLocation', phrases))
 }
 
+/** 緊急の詳細として帯に入れる痛みの文。伝える文から終わりの「です。」を除く(例: 胸がとても痛いです。 → 胸がとても痛い) */
+const painDetail = (text: string): string => text.replace(/です。?$/, '')
+
 /**
  * 痛みの強さ(Issue #12): 戻る / 緊急 / 場所だけ / 少し / かなり / とても。
  * 「場所だけ」を先頭に置き、強さを選べない・選びたくない場合でも最短で伝えられる。
@@ -375,10 +392,11 @@ export function buildPainIntensityMenu(pain?: PainChoice): MenuItem[] {
       `pain-${intensity}`,
       PAIN_INTENSITY_WORDS[intensity],
       composePainText(pain.text, intensity),
-      { tone: tone(intensity) },
+      // 帯には、伝える文から終わりの「です。」を除いた形を入れる(例: 胸がとても痛い)
+      { tone: tone(intensity), detail: painDetail(composePainText(pain.text, intensity)) },
     )
   return subScreen([
-    message('pain-only', '場所だけ', pain.text, { tone: pain.tone }),
+    message('pain-only', '場所だけ', pain.text, { tone: pain.tone, detail: painDetail(pain.text) }),
     intensityItem('little'),
     intensityItem('quite'),
     intensityItem('very'),

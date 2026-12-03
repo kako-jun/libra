@@ -90,7 +90,13 @@ import {
   releasePointerTest,
 } from './lib/inputTest'
 import CaregiverInputTestPanel from './CaregiverInputTestPanel'
-import { clearEmergencyState, loadEmergencyState, saveEmergencyState } from './lib/emergencyState'
+import {
+  EMERGENCY_DETAIL_MAX_LENGTH,
+  EMERGENCY_DETAILS_MAX_COUNT,
+  clearEmergencyState,
+  loadEmergencyState,
+  saveEmergencyState,
+} from './lib/emergencyState'
 
 /** 案内を短縮形にする画面(globals.css の低い/狭い画面のブレークポイントと同じ) */
 const COMPACT_NOTES_QUERY = '(max-height: 500px), (max-width: 480px)'
@@ -105,6 +111,11 @@ export const emergencyReleasedMessage = (details: readonly string[]) =>
   details.length === 0
     ? EMERGENCY_RELEASED_MESSAGE
     : `緊急（${details.join('・')}）を解除しました。`
+/** 帯の解除ボタン(#203): 1 回目の後の文。2 回目は 1 回目から CLEAR_CONFIRM_MIN_MS 以上・CLEAR_CONFIRM_MAX_MS 以内だけ解除する */
+const CLEAR_BUTTON_LABEL = '解除'
+const CLEAR_BUTTON_ARMED_LABEL = 'もう一度押すと解除します'
+export const CLEAR_CONFIRM_MIN_MS = 500
+export const CLEAR_CONFIRM_MAX_MS = 5000
 /** 緊急の詳細を伝達履歴に積むときの文(読み上げと同じ、緊急の主文(EMERGENCY_MESSAGE)＋詳細) */
 const emergencyDetailHistoryText = (label: string) => `${EMERGENCY_MESSAGE}${label}`
 /** 語の区切りのスライダーで選べる下限。文字の確定より余白ぶん長い値を、100ms の目盛りへ切り上げる */
@@ -371,6 +382,9 @@ export default function App() {
   const [repeatPulse, setRepeatPulse] = createSignal(0)
   const [repeatedMessage, setRepeatedMessage] = createSignal(false)
   const [repeatedEmergency, setRepeatedEmergency] = createSignal(false)
+  // 「もう一度」の対象が、直前の伝達ではなく緊急(帯)か。raiseEmergency が詳細を足したときに立て、
+  // 新しい通常の伝達・緊急の解除で下ろす(古い普通の伝達を伝え直さないため。#203)
+  let repeatTargetsEmergency = false
   const clearRepeatMarks = () => {
     setRepeatedMessage(false)
     setRepeatedEmergency(false)
@@ -784,6 +798,7 @@ export default function App() {
   const completeTransmission = (text: string, tone: Tone = 'neutral', event?: FeedbackEvent) => {
     pushHistory(text, tone)
     clearRepeatMarks()
+    repeatTargetsEmergency = false
     lastMessageEvent = event ?? (tone === 'urgent' ? 'urgentMessage' : 'message')
     if (emergencyActive()) {
       setEmergencySub({ text, tone })
@@ -874,7 +889,46 @@ export default function App() {
     }
   }
 
+  // 帯の解除ボタン(#203)の 2 回押し。1 回目で「もう一度押すと解除します」に変わり、5 秒たつと戻る
+  const [clearArmed, setClearArmed] = createSignal(false)
+  let clearArmedAt = 0
+  let clearArmTimer: number | undefined
+  const disarmClear = () => {
+    if (clearArmTimer !== undefined) {
+      window.clearTimeout(clearArmTimer)
+      clearArmTimer = undefined
+    }
+    setClearArmed(false)
+  }
+  const pressClearButton = () => {
+    // 窓の時刻は単調時計(端末の時刻の変更・補正に左右されない)
+    const now = performance.now()
+    if (clearArmed() && now - clearArmedAt <= CLEAR_CONFIRM_MAX_MS) {
+      // 0.5 秒未満の 2 回目(手が当たった二度押し・タップの跳ね)は数えない。1 回目の状態は続く
+      if (now - clearArmedAt < CLEAR_CONFIRM_MIN_MS) return
+      disarmClear()
+      clearEmergency()
+      return
+    }
+    disarmClear()
+    clearArmedAt = now
+    setClearArmed(true)
+    clearArmTimer = window.setTimeout(disarmClear, CLEAR_CONFIRM_MAX_MS)
+  }
+  // 画面の移動・介助者メニューを開く・詳細が足されたとき・緊急が終わったときは「解除」に戻す
+  createEffect(() => {
+    screen()
+    caregiverMenuOpen()
+    emergencyDetails()
+    emergencyActive()
+    disarmClear()
+  })
+  onCleanup(() => {
+    if (clearArmTimer !== undefined) window.clearTimeout(clearArmTimer)
+  })
+
   const clearEmergency = () => {
+    repeatTargetsEmergency = false
     setEmergencyActive(false)
     setEmergencyDetails([])
     setEmergencySub(null)
@@ -892,41 +946,63 @@ export default function App() {
     goTo('home')
   }
 
+  /**
+   * 緊急の入口(#203)。ホームの緊急・緊急の詳細・SOS・赤い定型文・赤い痛みの強さが、全部ここを通る。
+   * detail が無いとき(ホームの緊急・SOS)は緊急の詳細の画面へ、あるとき(詳細・赤い定型文)はホームへ移る
+   * (何が起きたかはもう伝わっているので、ホームなら 0 秒で緊急・2.0 秒でもう一度に届く)
+   */
+  const raiseEmergency = (rawDetail?: string) => {
+    const detail = rawDetail?.slice(0, EMERGENCY_DETAIL_MAX_LENGTH)
+    // S1: 緊急の再選択は詳細を消さない。緊急主文は専用領域に立てる
+    const alreadyActive = emergencyActive()
+    // 新しい緊急の振動は、周期の振動の起点(緊急が有効になった時点で始まる 3 秒の間隔)より先に出す。
+    // 後に出すと最初の周期の振動が、直前の本人の振動を打ち消さない規則で飛ばされ、次が 6 秒後になる
+    if (!alreadyActive) feedback('emergency')
+    setEmergencyActive(true)
+    setHistoryBack(0)
+    clearRepeatMarks()
+    if (!alreadyActive) {
+      // 緊急の呼び出しを伝達履歴に積む。本人が後で解除しても、後から来た介助者が矢印で振り返れる
+      pushHistory(EMERGENCY_MESSAGE, 'urgent', true)
+      setEmergencyDetails([])
+      setEmergencySub(null)
+      setMessage(DEFAULT_MESSAGE)
+      setMessageTone('neutral')
+      // 詳細つきで立つときは、主文と詳細を 1 つの文で読む(2 回に分けると後の読み上げが前を切る)
+      announce(detail === undefined ? EMERGENCY_MESSAGE : `${EMERGENCY_MESSAGE}${detail}`, EMERGENCY_MESSAGE)
+    } else if (detail === undefined) {
+      feedback('emergency')
+    } else {
+      feedback('urgentMessage')
+      announce(`${EMERGENCY_MESSAGE}${detail}`, detail)
+    }
+    if (detail === undefined) {
+      goTo('urgentDetail')
+      return
+    }
+    // S1: 見出しは変えず、詳細を積み上げ式(重複なし)で見出し下に表示する。同じ言葉は二重に積まない
+    if (
+      !emergencyDetails().includes(detail) &&
+      emergencyDetails().length < EMERGENCY_DETAILS_MAX_COUNT
+    ) {
+      setEmergencyDetails((details) => [...details, detail])
+      // 詳細も伝達履歴に積む(解除の後でも、何が起きたかを介助者が振り返れる)
+      pushHistory(emergencyDetailHistoryText(detail), 'urgent', true)
+    }
+    // 「もう一度」は帯(緊急＋詳細)を伝え直す。詳細が既出・上限で積まれなかったときも、緊急の伝え直しになる(仕様)
+    repeatTargetsEmergency = true
+    goTo('home')
+  }
+
   const runAction = (item: ReturnType<typeof currentMenu>[number]) => {
     const action = item.action
     switch (action.type) {
       case 'emergency': {
-        // S1: 緊急の再選択は詳細を消さない。緊急主文は専用領域に立てる
-        const alreadyActive = emergencyActive()
-        setEmergencyActive(true)
-        setHistoryBack(0)
-        clearRepeatMarks()
-        if (!alreadyActive) {
-          // 緊急の呼び出しを伝達履歴に積む。本人が後で解除しても、後から来た介助者が矢印で振り返れる
-          pushHistory(EMERGENCY_MESSAGE, 'urgent', true)
-          setEmergencyDetails([])
-          setEmergencySub(null)
-          setMessage(DEFAULT_MESSAGE)
-          setMessageTone('neutral')
-          feedback('emergency')
-          announce(EMERGENCY_MESSAGE)
-        } else {
-          feedback('emergency')
-        }
-        goTo('urgentDetail')
+        raiseEmergency()
         return
       }
       case 'emergencyDetail': {
-        // S1: 見出しは変えず、詳細を積み上げ式(重複なし)で見出し下に表示する
-        if (!emergencyDetails().includes(action.label)) {
-          setEmergencyDetails((details) => [...details, action.label])
-          // 詳細も伝達履歴に積む(解除の後でも、何が起きたかを介助者が振り返れる)
-          pushHistory(emergencyDetailHistoryText(action.label), 'urgent', true)
-        }
-        clearRepeatMarks()
-        feedback('urgentMessage')
-        announce(`${EMERGENCY_MESSAGE}${action.label}`, action.label)
-        goTo('home')
+        raiseEmergency(action.label)
         return
       }
       case 'emergencyRelease': {
@@ -951,7 +1027,7 @@ export default function App() {
         // Issue #123: 直前の伝達をもう一度伝える。新しい伝達ではないので、履歴は変えない。
         // 伝達が無く緊急中なら、緊急の呼び出しをもう一度伝える。どちらも無ければ何も伝えない
         setHistoryBack(0)
-        if (message() !== DEFAULT_MESSAGE) {
+        if (message() !== DEFAULT_MESSAGE && !(emergencyActive() && repeatTargetsEmergency)) {
           feedback(lastMessageEvent)
           announce(message())
           setRepeatedMessage(true)
@@ -978,6 +1054,11 @@ export default function App() {
         return
       }
       case 'message': {
+        // 赤い定型文(tone: 'urgent')は、押すと緊急に合流する(#203)。伝達欄は変えない
+        if (action.tone === 'urgent') {
+          raiseEmergency(action.detail ?? item.label)
+          return
+        }
         // はい・いいえは、本人が他人の反応なしに区別できる専用の振動パターンで返す
         const event: FeedbackEvent = item.id === 'yes' ? 'yes' : item.id === 'no' ? 'no' : 'message'
         completeTransmission(action.text, transmissionTone(action), event)
@@ -1238,6 +1319,10 @@ export default function App() {
   onMount(() => {
     const onPointerDownCapture = (event: PointerEvent) => {
       const now = Date.now()
+      // 帯のボタン以外の本人の入力(背景・パネル)は、解除の 1 回目を「解除」へ戻す
+      if (!(event.target instanceof Element && event.target.closest('.emergency-clear'))) {
+        disarmClear()
+      }
       const control = ownOperationElement(event.target)
       pointerSeen.set(event.pointerId, {
         downAt: now,
@@ -1405,6 +1490,7 @@ export default function App() {
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
+      disarmClear() // 本人のスイッチ入力(キー)は解除の 1 回目を「解除」へ戻す
       resetIdleSteps() // キーは(連打無視・長押しの繰り返しも)本人の入力
       heldInputs.add(`key:${event.code || event.key}`)
       if (!event.repeat) resumeToneAudioContext()
@@ -1749,6 +1835,17 @@ export default function App() {
               </ul>
             </div>
           </Show>
+          {/* #203: 帯の右端の 2 回押しの解除ボタン。スキャン対象ではなく、キーでは押せない(タップ / クリックだけ。
+              data-caregiver-control は付けず、tabindex=-1 でフォーカスも来ない)。button なので押しても黄色を選ばない */}
+          <button
+            type="button"
+            class="emergency-clear"
+            classList={{ 'is-armed': clearArmed() }}
+            tabindex="-1"
+            onClick={pressClearButton}
+          >
+            {clearArmed() ? CLEAR_BUTTON_ARMED_LABEL : CLEAR_BUTTON_LABEL}
+          </button>
         </section>
       </Show>
 
@@ -2118,16 +2215,6 @@ export default function App() {
             <div class="caregiver-header">
               <div class="caregiver-header-grid">
                 <h2>介助者メニュー</h2>
-                {/* Issue #137: 緊急が無いときは、解除ボタンごと出さない */}
-                <Show when={emergencyActive()}>
-                  <button
-                    type="button"
-                    class="caregiver-action caregiver-emergency-clear"
-                    onClick={clearEmergency}
-                  >
-                    緊急を解除
-                  </button>
-                </Show>
                 <button
                   type="button"
                   class="caregiver-action caregiver-close"

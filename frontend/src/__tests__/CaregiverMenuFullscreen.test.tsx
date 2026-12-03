@@ -211,18 +211,18 @@ describe('Issue #68: 全タブ切替で外枠の構造が変わらない(構造�
     }
   })
 
-  it('緊急中は、緊急解除と閉じるが全タブで常にヘッダに存在する', () => {
+  it('緊急中も、どのタブでもヘッダのボタンは「閉じる」だけ(#203: 緊急の解除は帯のボタンへ移った)', () => {
     const { container } = render(() => <App />)
     fireEvent.keyDown(window, { key: ' ' }) // 先頭の「緊急」を選ぶ
     fireEvent.click(container.querySelector('.caregiver-button') as HTMLElement)
     for (const label of TAB_LABELS) {
       fireEvent.click(tabs(container).find((t) => t.textContent === label) as HTMLElement)
-      expect(hasButton(container, '緊急を解除'), `${label}: 緊急解除`).toBe(true)
+      expect(hasButton(container, '緊急を解除'), `${label}: 緊急解除`).toBe(false)
       expect(hasButton(container, '閉じる'), `${label}: 閉じる`).toBe(true)
     }
   })
 
-  it('Issue #137: 緊急が無いときは、どのタブでもヘッダのボタンは「閉じる」だけ', () => {
+  it('緊急が無いときは、どのタブでもヘッダのボタンは「閉じる」だけ', () => {
     const { container } = render(() => <App />)
     fireEvent.click(container.querySelector('.caregiver-button') as HTMLElement)
     for (const label of TAB_LABELS) {
@@ -235,20 +235,10 @@ describe('Issue #68: 全タブ切替で外枠の構造が変わらない(構造�
     }
   })
 
-  it('Issue #137: 解除を押すとボタンが消える', () => {
-    const { container } = render(() => <App />)
-    fireEvent.keyDown(window, { key: ' ' }) // 緊急
-    fireEvent.click(container.querySelector('.caregiver-button') as HTMLElement)
-    const clear = container.querySelector('.caregiver-emergency-clear') as HTMLElement
-    expect(clear.textContent).toBe('緊急を解除')
-    fireEvent.click(clear)
-    expect(container.querySelector('.caregiver-emergency-clear')).toBeNull()
-    expect(container.querySelector('.caregiver-panel')).not.toBeNull()
-  })
 })
 
 // Issue #91: 「閉じる」はどの幅でもパネル右上の角に固定する。jsdom は寸法を測れないため、
-// CSS の grid-template-areas を静的に縛り(@container 内も)、DOM 順(Tab 順)が 見出し → 緊急解除 → 閉じる のままであることを確認する。
+// CSS の grid-template-areas を静的に縛り、DOM 順(Tab 順)が 見出し → 閉じる のままであることを確認する。
 // 実寸(閉じるの右端 = パネル右端 − padding、上端 = パネル上端 + padding)は実ブラウザで確認する。
 describe('Issue #91: 「閉じる」は右上の角に固定(静的)', () => {
   /** grid-template-areas の各行を area 名の配列にして返す(クオート行を抽出) */
@@ -271,7 +261,7 @@ describe('Issue #91: 「閉じる」は右上の角に固定(静的)', () => {
     const all = headerGridBodies()
       .map(areaRows)
       .filter((r) => r.length > 0)
-    expect(all.length).toBeGreaterThanOrEqual(2) // 狭い幅(基本)と広い幅(@container)
+    expect(all.length).toBeGreaterThanOrEqual(1)
     for (const rows of all) {
       const first = rows[0]
       expect(first[first.length - 1]).toBe('close')
@@ -280,38 +270,14 @@ describe('Issue #91: 「閉じる」は右上の角に固定(静的)', () => {
     }
   })
 
-  it('広い幅は 1 行 [title emergency close]、狭い幅は 2 行目へ緊急解除だけを落とす', () => {
-    const [narrow, wide] = [
-      areaRows(ruleBody('.caregiver-header-grid')),
-      headerGridBodies()
-        .map(areaRows)
-        .find((r) => r.length === 1) ?? [],
-    ]
-    expect(narrow).toEqual([
-      ['title', 'close'],
-      ['emergency', 'emergency'],
-    ])
-    expect(wide).toEqual([['title', 'emergency', 'close']])
+  it('ヘッダは 1 行 [title close] だけ(#203: 緊急解除の列と 2 行目は無い)', () => {
+    expect(areaRows(ruleBody('.caregiver-header-grid'))).toEqual([['title', 'close']])
+    expect(allRuleBodies('.caregiver-header .caregiver-emergency-clear')).toEqual([])
+    expect(css).not.toMatch(/@container\s*\(min-width:\s*34em\)/)
   })
 
-  it('Issue #152: 緊急解除はどちらの並びでも左右の中央(狭い幅は中央寄せ、広い幅は左右の列が同じ幅)', () => {
-    const emergency = allRuleBodies('.caregiver-header .caregiver-emergency-clear')
-    expect(emergency.join('\n')).toMatch(/justify-self:\s*center/)
-    for (const b of emergency) expect(b).not.toMatch(/justify-self:\s*(?!center)[^\s;]/)
-    const wide = headerGridBodies().find((b) => areaRows(b).length === 1) ?? ''
-    expect(wide).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto minmax\(0, 1fr\)/)
-  })
-
-  it('広い幅への切替は em の container query(基準は container の文字サイズ。パネルの rem 指定を通じてブラウザ既定の文字サイズに追従し、アプリの文字サイズ設定は影響しない)で、container は .caregiver-header', () => {
-    expect(ruleBody('.caregiver-header')).toMatch(/container-type:\s*inline-size/)
-    expect(css).toMatch(/@container\s*\(min-width:\s*[\d.]+em\)/)
-  })
-
-  it('見出し・緊急解除・閉じるは grid-area を持ち、閉じるに margin 等の位置ずらしがない', () => {
+  it('見出し・閉じるは grid-area を持ち、閉じるに margin 等の位置ずらしがない', () => {
     expect(allRuleBodies('.caregiver-header h2').join('\n')).toMatch(/grid-area:\s*title/)
-    expect(allRuleBodies('.caregiver-header .caregiver-emergency-clear').join('\n')).toMatch(
-      /grid-area:\s*emergency/,
-    )
     const closeBodies = allRuleBodies('.caregiver-header .caregiver-close')
     expect(closeBodies.join('\n')).toMatch(/grid-area:\s*close/)
     for (const b of closeBodies) expect(b).not.toMatch(/margin|position|transform/)
@@ -324,21 +290,20 @@ describe('Issue #91: 「閉じる」は右上の角に固定(静的)', () => {
   })
 })
 
-describe('Issue #91: ヘッダの DOM 順(Tab 順)は 見出し → 緊急解除 → 閉じる', () => {
+describe('Issue #91: ヘッダの DOM 順(Tab 順)は 見出し → 閉じる', () => {
   afterEach(() => cleanup())
 
-  it('見出しの後に、緊急解除、閉じるの順で並ぶ', () => {
+  it('緊急中でも、見出しの後に閉じるだけが並ぶ(#203: 緊急解除はヘッダに無い)', () => {
     const { container } = render(() => <App />)
-    fireEvent.keyDown(window, { key: ' ' }) // 緊急中だけ緊急解除が出る(Issue #137)
+    fireEvent.keyDown(window, { key: ' ' }) // 緊急
     fireEvent.click(container.querySelector('.caregiver-button') as HTMLElement)
     const grid = container.querySelector(
       '.caregiver-header > .caregiver-header-grid',
     ) as HTMLElement
     expect(grid).not.toBeNull()
     const children = Array.from(grid.children)
-    expect(children.map((e) => e.tagName)).toEqual(['H2', 'BUTTON', 'BUTTON'])
-    expect(children[1].className).toContain('caregiver-emergency-clear')
-    expect(children[2].className).toContain('caregiver-close')
-    expect(children[2].textContent).toBe('閉じる')
+    expect(children.map((e) => e.tagName)).toEqual(['H2', 'BUTTON'])
+    expect(children[1].className).toContain('caregiver-close')
+    expect(children[1].textContent).toBe('閉じる')
   })
 })

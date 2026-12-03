@@ -20,7 +20,7 @@ libra/
 画面状態は `frontend/src/App.tsx` に集約し、画面ごとの項目は `frontend/src/lib/menus.ts` のビルダーが組み立てる。
 
 - 画面: 本人画面の全 `ScreenId`（home / urgentDetail / emergencyRelease / discomfort / discomfortOther / painLocation / painIntensity / comfort / requests / feelings / letters / lettersRow / morse）。親子関係・戻り先の正本は `requirements.md` §4.1.1 と `menus.ts` の `PARENT_SCREEN`。介助者メニューは本人画面の階層に含めない
-- **#203（メニューツリーの練り直し）の新仕様（実装は段階 2〜6。実装前は現行コードと異なる）**: 画面 ID は `comfort` → `reply`、新しく `replyMore`・`replyMore2`・`discomfortMore`・`discomfortMore2`・`requestsMore`・`requestsMore2`・`more`・`feelingsMore`・`greetings`・`greetingsMore`・`surroundings`・`surroundingsMore`・`questions`・`questionsMore` と、痛い場所の細かい部位の画面を足す（名前は仮。木は `requirements.md` §4.1.1、パネルは `menu-tree.md`）。緊急の扱いは `raiseEmergency(detail?)` に共通化し、赤フラグは今の `Phrase.tone === 'urgent'`（`transmissionTone` の役割を「緊急に合流するか」に変える）。`emergencyState.ts` の復元は、詳細を `URGENT_DETAIL_LABELS` に限らず空でない文字列（1 件 40 文字・30 件・重なりなし）で受ける。`Phrase.icon` を足す（既定の言葉だけ）。保存キー（`feelings`・`moodRequest`・`discomfort`・`discomfortOther`・`painLocation`）は変えない。
+- **#203（メニューツリーの練り直し）の新仕様（緊急の扱いの共通化は段階 2 で実装済み。画面 ID などは段階 3〜6 で追従し、それまでは現行コードと異なる）**: 画面 ID は `comfort` → `reply`、新しく `replyMore`・`replyMore2`・`discomfortMore`・`discomfortMore2`・`requestsMore`・`requestsMore2`・`more`・`feelingsMore`・`greetings`・`greetingsMore`・`surroundings`・`surroundingsMore`・`questions`・`questionsMore` と、痛い場所の細かい部位の画面を足す（名前は仮。木は `requirements.md` §4.1.1、パネルは `menu-tree.md`）。緊急の扱いは `raiseEmergency(detail?)` に共通化済みで、赤フラグは今の `Phrase.tone === 'urgent'`（赤い `message` は `detail`（帯に入れる文）を持ち、`transmissionTone` は赤フラグの判定とパネルの面を同じ元から決める）。`emergencyState.ts` の復元は、詳細を固定の緊急の詳細に限らず空でない文字列（1 件 40 文字・30 件・重なりなし。上限は `EMERGENCY_DETAIL_MAX_LENGTH`・`EMERGENCY_DETAILS_MAX_COUNT`）で受ける。帯の解除ボタン（`.emergency-clear`）の 2 回押しの状態は `App.tsx` の `pressClearButton`（時間の定数は `CLEAR_CONFIRM_MIN_MS`・`CLEAR_CONFIRM_MAX_MS`）。`Phrase.icon` を足す（既定の言葉だけ）。保存キー（`feelings`・`moodRequest`・`discomfort`・`discomfortOther`・`painLocation`）は変えない。
 - 画面IDと保存キー名の違い（Issue #93）: 画面ID `comfort` は「快」、`requests` は「要望」。フレーズの保存キー（`phrases` のグループ名、書き出し JSON のキー）`moodRequest` は「要望」のフレーズグループで、保存済み設定を壊さないため改名していない（`PHRASE_GROUP_SCREEN` が `moodRequest` → `requests` を対応づける）
 - 状態: 画面・直前に伝えたこと・伝達の履歴（端末のメモリ内だけ・最大 50 件。保存しない。Issue #120）・緊急状態（`libra:emergency`）・スキャン位置・文字盤の入力中文字列・介助者設定（`libra`）・好きな画像（`libra:photo`）
 - 入力: キー（任意のキー。Bluetooth シャッター等のキーを送る機器は非サポートだが、キーを送れば動くことがある）と、タイルの直接タップ/クリック。ボタン以外の押下は、キーと同じく現在のスキャン対象を実行する（`App.tsx` の `OWN_OPERATION_SELECTOR` に当たらない場所）。マウス・ペンのボタンは区別しない（Issue #181）。設定 `pressMode`（`tile` 既定 / `anywhere`）が `anywhere` のときは、パネル（`.tile`）への押下も背景と同じ扱いで黄色を選ぶ。数字キー（1-9）は URL に `?dev` を付けたときだけ有効な開発補助
@@ -83,7 +83,7 @@ localStorage に3つのキーで保存する。
 - `libra:emergency`: 緊急状態（下記）
 - `libra:photo`: 好きな画像（data URL。長辺 480px に縮小して保存。Issue #122）。実装: `frontend/src/lib/photo.ts`。設定（`libra`）とは別キーで、設定の書き出し・取り込みには含めない。端末の外へは送らない
 
-緊急状態（有効・詳細・副表示と、副表示が赤のときだけその色）は設定とは別キー `libra:emergency` に保存し、起動時に未解除なら復元して視覚表示を再開する。介助者の緊急解除（#203 の新仕様: 緊急の帯の右端の 2 回押しボタン。段階 2）、または本人の解除（緊急 → 緊急を解除 → 解除する。Issue #108）で、保存ごと消す（実装: `frontend/src/lib/emergencyState.ts`）。
+緊急状態（有効・詳細・副表示と、副表示が赤のときだけその色）は設定とは別キー `libra:emergency` に保存し、起動時に未解除なら復元して視覚表示を再開する。介助者の緊急解除（緊急の帯の右端の 2 回押しボタン。#203）、または本人の解除（緊急 → 緊急を解除 → 解除する。Issue #108）で、保存ごと消す（実装: `frontend/src/lib/emergencyState.ts`）。
 
 複数タブでの同期（storage イベント）は行わない。
 

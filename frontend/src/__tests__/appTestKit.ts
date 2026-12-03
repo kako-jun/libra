@@ -236,3 +236,18 @@ export const chooseRadio = (root: Element, name: string): void => {
 /** click に pointerId を載せる(実ブラウザの click は PointerEvent で、押下と同じ pointerId を持つ) */
 export const pointerClick = (el: Element, pointerId: number) =>
   fireEvent(el, new PointerEvent('click', { pointerId, bubbles: true, cancelable: true }))
+
+// ---- 帯の解除ボタン(#203) ----
+
+/** 緊急の帯の右端の解除ボタン */
+export const bandClearButton = (c: HTMLElement): HTMLElement | null =>
+  c.querySelector<HTMLElement>('.emergency-clear')
+
+/** 帯の解除ボタンを 2 回押して解除する(2 回目は 1 回目から 0.5 秒以上・5 秒以内) */
+export function clearByBandButton(c: HTMLElement): void {
+  const button = bandClearButton(c)
+  expect(button, '帯の解除ボタン').toBeTruthy()
+  fireEvent.click(button as HTMLElement)
+  vi.advanceTimersByTime(PAST_DEBOUNCE_MS)
+  fireEvent.click(button as HTMLElement)
+}

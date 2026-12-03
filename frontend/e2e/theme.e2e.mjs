@@ -5,7 +5,7 @@
 //
 // - scan-ring-surface: スキャン枠が黄色一本(box-shadow・::before なし)で、スキャン中の面が他のタイルと異なり赤タイルが無い(#36/#33)。
 //   SCAN_RING_REPORT_DIR で画像と測定値を保存する
-// - urgent-panel: 押すと伝達欄が赤くなるパネルだけが専用の面と区切り線になり、押すと伝達欄が赤くなること(#136)
+// - urgent-panel: 押すと緊急に合流するパネルだけが専用の面と区切り線になり、押すと緊急の帯が立つこと。伝達欄は赤くならない(#136・#203)
 // - theme-parity: ライト/ダークで同条件のラベルpx・セル寸法・案内帯高さ・寸法トークンが一致する(テーマは色だけ, #65)
 
 import fs from 'node:fs'
@@ -234,8 +234,8 @@ async function checkScanRingSurface(chromium, port) {
   return failures
 }
 
-// Issue #136: 押すと伝達欄が赤くなるパネルだけが専用の面になることを、実描画(computed style)で確認する。
-// 4テーマで、各画面の全パネルの面・文字色・区切り線と、対象を押したあとの伝達欄の面を測る。
+// Issue #136・#203: 押すと緊急に合流するパネルだけが専用の面になることを、実描画(computed style)で確認する。
+// 4テーマで、各画面の全パネルの面・文字色・区切り線と、対象を押したあとの緊急の帯・伝達欄の面を測る。
 async function checkUrgentPanel(chromium, port) {
   const server = await startServer('plain', port)
   const browser = await launchBrowser(chromium)
@@ -329,11 +329,18 @@ async function checkUrgentPanel(chromium, port) {
           }
           if (route.urgent.length > 0) {
             await click(route.urgent[route.urgent.length - 1])
-            const panel = await page.evaluate(
-              () => getComputedStyle(document.querySelector('.message-panel')).backgroundColor,
-            )
-            if (panel !== MESSAGE_RED[theme])
-              failures.push(`${where} 押した後の伝達欄が赤でない ${panel}`)
+            const after = await page.evaluate(() => ({
+              panel: getComputedStyle(document.querySelector('.message-panel')).backgroundColor,
+              band: document.querySelectorAll('.emergency-status').length,
+              bandBg: document.querySelector('.emergency-status')
+                ? getComputedStyle(document.querySelector('.emergency-status')).backgroundColor
+                : null,
+            }))
+            if (after.band !== 1) failures.push(`${where} 押した後に緊急の帯が立たない`)
+            if (after.bandBg !== MESSAGE_RED[theme])
+              failures.push(`${where} 押した後の緊急の帯が赤でない ${after.bandBg}`)
+            if (after.panel === MESSAGE_RED[theme])
+              failures.push(`${where} 押した後の伝達欄が赤い(緊急に合流するので赤くしない) ${after.panel}`)
           }
           await context.close()
         }

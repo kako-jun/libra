@@ -202,9 +202,10 @@ describe('urgentDetail の選択済み候補除外', () => {
   it.each([
     ['未設定', undefined, ['戻る', ...URGENT_DETAIL_LABELS]],
     ['0件', [], ['戻る', ...URGENT_DETAIL_LABELS]],
-    ['1件', ['苦しい'], ['戻る', '息ができない', '胸が痛い', '吐きそう', '痛い']],
-    ['4件', URGENT_DETAIL_LABELS.slice(0, 4), ['戻る', '痛い']],
-    ['5件', URGENT_DETAIL_LABELS, ['戻る']],
+    ['1件', ['苦しい'], ['戻る', '息ができない', '胸が痛い', '吐きそう', '痛い', '管が抜けた']],
+    ['4件', URGENT_DETAIL_LABELS.slice(0, 4), ['戻る', '痛い', '管が抜けた']],
+    ['5件', URGENT_DETAIL_LABELS.slice(0, 5), ['戻る', '管が抜けた']],
+    ['全件', URGENT_DETAIL_LABELS, ['戻る']],
   ] as const)('%s選択済みなら未選択候補だけを元の順序で返す', (_case, selected, expected) => {
     expect(labels(selected)).toEqual(expected)
   })
@@ -216,6 +217,7 @@ describe('urgentDetail の選択済み候補除外', () => {
       '胸が痛い',
       '吐きそう',
       '痛い',
+      '管が抜けた',
     ])
   })
 
@@ -224,6 +226,7 @@ describe('urgentDetail の選択済み候補除外', () => {
     expect(remaining[0].action).toEqual({ type: 'back' })
     expect(remaining.slice(1, -1).map((item) => item.action)).toEqual([
       { type: 'emergencyDetail', label: '胸が痛い' },
+      { type: 'emergencyDetail', label: '管が抜けた' },
     ])
     // 候補を全部選んだ後は、戻ると緊急を解除への入口だけが残る
     expect(buildUrgentDetailMenu(URGENT_DETAIL_LABELS).map((item) => item.action)).toEqual([
@@ -516,7 +519,13 @@ describe('痛みの強さ・快/要望・気分(Issue #12)', () => {
       const item = items.find((i) => i.label === label)
       return item?.action.type === 'message' ? item.action : null
     }
-    expect(text('とても')).toEqual({ type: 'message', text: '胸がとても痛いです', tone: 'urgent' })
+    // 赤い項目は、帯の「伝えた状態:」に入れる文(伝える文から「です」を除いた形)を持つ(#203)
+    expect(text('とても')).toEqual({
+      type: 'message',
+      text: '胸がとても痛いです',
+      tone: 'urgent',
+      detail: '胸がとても痛い',
+    })
     expect(text('かなり')?.text).toBe('胸がかなり痛いです')
     expect(text('少し')?.text).toBe('胸が少し痛いです')
     expect(text('場所だけ')?.text).toBe('胸が痛いです')
@@ -540,7 +549,12 @@ describe('痛みの強さ・快/要望・気分(Issue #12)', () => {
       { type: 'message', text: 'おなかが痛いです', tone: undefined },
       { type: 'message', text: 'おなかが少し痛いです', tone: undefined },
       { type: 'message', text: 'おなかがかなり痛いです', tone: undefined },
-      { type: 'message', text: 'おなかがとても痛いです', tone: 'urgent' },
+      {
+        type: 'message',
+        text: 'おなかがとても痛いです',
+        tone: 'urgent',
+        detail: 'おなかがとても痛い',
+      },
     ])
   })
 

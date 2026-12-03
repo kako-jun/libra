@@ -1,5 +1,6 @@
-// Issue #136: 色の付くパネル(.tile-urgent)は「押すと伝達欄が赤くなるパネル」とちょうど一致する。
-// 全画面の全パネルを実際に押して、伝達欄の色調(data-message-tone)と照合する。
+// Issue #136 / #203: 色の付くパネル(.tile-urgent)は「押すと緊急に合流するパネル」とちょうど一致する。
+// 全画面の全パネルを実際に押して、緊急の詳細が帯に積まれたか(緊急に合流したか)と照合する。
+// 赤いパネルは伝達欄を赤くしない(伝達欄の色は変わらない)。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { render } from '@solidjs/testing-library'
 import App from '../App'
@@ -63,7 +64,9 @@ describe('Issue #136: 色の付くパネルと伝達欄の色は同じ tone の�
       expect(labels(view.container, '.tile-urgent')).toEqual(urgent)
     })
 
-    it(`${path.join(' → ') || 'ホーム'}: 各パネルを押して伝達欄が赤くなるのは、色の付くパネルだけ`, () => {
+    // 緊急の詳細の画面では、もともと全部の詳細が緊急に積まれる(色は付けない)ので、この照合から外す
+    const pressIt = it.skipIf(path[0] === '緊急')
+    pressIt(`${path.join(' → ') || 'ホーム'}: 各パネルを押して緊急に合流するのは、色の付くパネルだけ`, () => {
       const first = open(path)
       const all = labels(first.container, '.tile')
       first.unmount()
@@ -72,17 +75,24 @@ describe('Issue #136: 色の付くパネルと伝達欄の色は同じ tone の�
         const view = open(path)
         const colored = tile(view.container, label).classList.contains('tile-urgent')
         tap(view.container, label)
-        expect(document.documentElement.dataset.messageTone === 'urgent', label).toBe(colored)
+        const merged = view.container.querySelector('.emergency-details li') !== null
+        expect(merged, label).toBe(colored)
+        if (colored) {
+          // 合流したあとはホームへ戻り、伝達欄は赤くならない
+          expect(view.container.querySelector('.screen-breadcrumb li')?.textContent).toBe('ホーム')
+          expect(document.documentElement.dataset.messageTone, label).not.toBe('urgent')
+        }
         view.unmount()
       }
     })
   }
 
-  it('緊急中でも、色の付くパネルを押すと伝達欄が赤くなる', () => {
+  it('緊急中でも、色の付くパネルを押すと詳細に足され、伝達欄は赤くならない', () => {
     const view = open(['緊急', '戻る', '不快'])
     expect(labels(view.container, '.tile-urgent')).toEqual(['苦しい', '急ぎの追加'])
     tap(view.container, '苦しい')
-    expect(document.documentElement.dataset.messageTone).toBe('urgent')
+    expect(view.container.querySelector('.emergency-details')?.textContent).toBe('苦しい')
+    expect(document.documentElement.dataset.messageTone).not.toBe('urgent')
   })
 
   it('transmissionTone が urgent になるのは伝える項目(message)だけ(全画面のメニュー定義)', () => {

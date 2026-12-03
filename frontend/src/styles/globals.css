@@ -924,27 +924,19 @@ h1[data-fit='wrap'] {
   -webkit-touch-callout: default;
 }
 
-/* Issue #31: 見出し・緊急解除・閉じるはカテゴリ切替と独立して常に見える(スクロールしない)
+/* Issue #31: 見出し・閉じるはカテゴリ切替と独立して常に見える(スクロールしない)
    Issue #91: 「閉じる」はどの幅でもパネル右上の角(padding の内側)に固定する。flex-wrap の落ち方には頼らず、
-   grid-template-areas で明示する。DOM 順は 見出し → 緊急解除 → 閉じる のまま(Tab 順を変えない)。
-   Issue #152: 緊急解除はヘッダの左右の中央に置く。幅に余裕がある(ヘッダが 34em 以上)ときは 1 行
-   [見出し | 緊急解除 | 閉じる](左右の列を同じ幅にして中央をそろえる)、足りないときは 1 行目
-   [見出し | 閉じる]・2 行目 [緊急解除](中央)にする。緊急が無いときは緊急解除が無い(Issue #137)ので、
-   2 行目の余白は行の gap でなくボタンの margin で取る。この em は container の .caregiver-header の文字サイズ(.caregiver-panel の 1rem を受け継ぐ。
-   ブラウザ既定が 16px なら 16px)が基準で、34em はヘッダ幅 544px。rem 経由でブラウザ既定の文字サイズに追従する。
-   アプリの文字サイズ設定は介助者メニューに影響しないので、標準と特大で切替幅は同じ。
+   grid-template-areas で明示する。DOM 順は 見出し → 閉じる(Tab 順を変えない)。
+   #203: 介助者メニューの「緊急を解除」(#137・#152)は無くし、解除は緊急の帯の右端のボタンに移った。
    「閉じる」は align-self: start で、見出しが折り返しても 1 行目の上端(パネルの右上の角)に固定する。 */
 .caregiver-header {
   flex: none;
-  container-type: inline-size;
 }
 
 .caregiver-header-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'title close'
-    'emergency emergency';
+  grid-template-areas: 'title close';
   align-items: center;
   gap: 0 12px;
 }
@@ -954,27 +946,10 @@ h1[data-fit='wrap'] {
   min-width: 0;
 }
 
-.caregiver-header .caregiver-emergency-clear {
-  grid-area: emergency;
-  justify-self: center;
-  margin-top: 8px;
-}
-
 .caregiver-header .caregiver-close {
   grid-area: close;
   align-self: start;
   justify-self: end;
-}
-
-@container (min-width: 34em) {
-  .caregiver-header-grid {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    grid-template-areas: 'title emergency close';
-  }
-
-  .caregiver-header .caregiver-emergency-clear {
-    margin-top: 0;
-  }
 }
 
 /* Issue #111: タブ列と、その左右の矢印(続きがある側だけ出る)。固定帯なので flex: none */
@@ -1752,6 +1727,21 @@ h1[data-fit='wrap'] {
     flex: none;
     margin-right: auto;
     white-space: nowrap;
+  }
+
+  /* #203: 緊急の帯に解除ボタン(48px)が付いて帯が高くなった分、符号の行と確定した文字の行を横に並べて 1 行にする
+     (凡例の全項目を収める。符号は左、確定した文字は右の残りの幅) */
+  .morse-panel {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 12px;
+  }
+
+  .morse-code {
+    white-space: nowrap;
+  }
+
+  .morse-legend {
+    grid-column: 1 / -1;
   }
 }
 
@@ -2751,4 +2741,76 @@ h1[data-fit='wrap'] {
   font-weight: 700;
   text-align: center;
   padding: 1.5rem 2rem;
+}
+
+/* #203: 緊急の帯の右端の 2 回押しの解除ボタン。帯の右上の角に 48×48px 以上の固定の大きさで置く(絶対配置)。
+   幅は 1 回目の後の文(「もう一度押すと解除します」2 行)が入る幅で最初から固定し、文が変わっても帯の文字が動かない。
+   主文(.emergency-status-message)だけがボタンの分だけ右を空け、主文の高さをボタンと同じ 48px 以上にして、
+   「伝えた状態:」の行はボタンの下から帯の全幅を使う(帯が高くなりすぎないように)。色は帯の文字色(--urgent-text)
+   をそのまま使う(帯の地に対して 4.5:1 を保つ。#81)。1 回目の後は枠を太くする(色だけに頼らない) */
+.emergency-status {
+  --emergency-clear-width: 8rem;
+  position: relative;
+  box-sizing: border-box;
+  min-height: 48px;
+}
+
+.emergency-status-message {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding-right: calc(var(--emergency-clear-width) + 8px);
+}
+
+.emergency-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  box-sizing: border-box;
+  width: var(--emergency-clear-width);
+  height: 48px;
+  margin: 0;
+  padding: 0 4px;
+  color: var(--urgent-text);
+  background: transparent;
+  border: 0;
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  border-radius: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+
+.emergency-clear.is-armed {
+  box-shadow: inset 0 0 0 5px currentColor;
+}
+
+/* 低い画面・モールス画面の帯は 1 行(主文と詳細が横に並ぶ)。主文の最小の高さは帯の最小の高さ(48px)に任せ、
+   詳細の右端をボタンの分だけ空ける */
+@media (max-height: 500px) {
+  .emergency-status-message {
+    min-height: 0;
+    padding-right: 0;
+  }
+
+  .emergency-status .emergency-detail-status {
+    margin-right: calc(var(--emergency-clear-width) + 8px);
+  }
+}
+
+.app-shell.is-morse .emergency-status-message {
+  min-height: 0;
+  padding-right: calc(var(--emergency-clear-width) + 8px);
+}
+
+/* #203: 狭い縦長の画面では、主文の幅がボタンの分だけ狭くなる。「来てください。」が語の途中で折れないよう、
+   主文の大きさを幅にも合わせる(320px で約 20px、390px で約 25px。高さの余裕が小さいときは高さに合わせる) */
+@media (max-width: 480px) and (min-height: 501px) {
+  .emergency-status-message {
+    font-size: clamp(1.1rem, min(4.6vh, 6.4vw), 1.7rem);
+  }
 }

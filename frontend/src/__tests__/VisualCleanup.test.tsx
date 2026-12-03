@@ -480,12 +480,13 @@ describe('Issue #36/#33: App の DOM(赤タイルが無い・緊急入口の色�
     }
   })
 
-  it('メッセージ欄の色調は data-message-tone で表され、urgent の伝達でもタイル側に赤クラスが生えない', () => {
+  it('メッセージ欄の色調は data-message-tone で表され、赤いパネルを押しても(緊急に合流する。#203)タイル側に赤クラスが生えない', () => {
     const { container } = render(() => <App />)
     press(container, '不快')
     press(container, '苦しい')
     vi.advanceTimersByTime(5000)
-    expect(document.documentElement.dataset.messageTone).toBe('urgent')
+    expect(container.querySelector('.emergency-details')?.textContent).toBe('苦しい')
+    expect(document.documentElement.dataset.messageTone).toBe('neutral')
     expect(container.querySelector('.message-panel')).toBeTruthy()
     expectNoRedTiles(container)
     for (const t of tiles(container)) {

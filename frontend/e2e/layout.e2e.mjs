@@ -909,7 +909,7 @@ async function checkTightScreenLabelsAndRing(chromium, port) {
     const emergencyPaths = [
       ['緊急', '苦しい', '不快', '痰を取ってほしい', '不快'],
       [
-        ...['苦しい', '痛い', '息ができない', '吐きそう', '胸が痛い'].flatMap((d) => ['緊急', d]),
+        ...['苦しい', '痛い', '息ができない', '吐きそう', '胸が痛い', '管が抜けた'].flatMap((d) => ['緊急', d]),
         '不快',
         '痰を取ってほしい',
         '不快',
@@ -964,8 +964,8 @@ async function checkTightScreenLabelsAndRing(chromium, port) {
         )
       }
       if (result.sizes !== 1) failures.push(`[tight 568x320] 全タイルが同サイズでない`)
-      // 短い画面の緊急帯は、詳細が長くても1行に保つ(2行に戻るとセルが低くなる)
-      if (result.emergencyHeight > 40) {
+      // 短い画面の緊急帯は、詳細が長くても1行に保つ(2行に戻るとセルが低くなる)。解除ボタンの 48px が最小の高さ(#203)
+      if (result.emergencyHeight > 50) {
         failures.push(
           `[tight 568x320] 緊急帯が1行でない(高さ ${result.emergencyHeight.toFixed(1)}px)`,
         )
@@ -985,7 +985,7 @@ async function checkTightScreenLabelsAndRing(chromium, port) {
         { width: 320, height: 568 },
         { fontSize: 'xlarge', highContrast: true, ...maxNotes },
       )
-      for (const d of ['苦しい', '痛い', '息ができない', '吐きそう', '胸が痛い']) {
+      for (const d of ['苦しい', '痛い', '息ができない', '吐きそう', '胸が痛い', '管が抜けた']) {
         await hold(page, '緊急')
         await hold(page, d)
       }
@@ -1043,8 +1043,8 @@ async function checkTightScreenLabelsAndRing(chromium, port) {
         }
       })
       const px = await labelMinPx(page)
-      const name = '[tight 320x568 特大 高コントラスト 緊急5件+伝達 ホーム]'
-      if (result.details !== 5 || result.sent !== 'はい。' || result.home !== 'ホーム') {
+      const name = '[tight 320x568 特大 高コントラスト 緊急6件+伝達 ホーム]'
+      if (result.details !== 6 || result.sent !== 'はい。' || result.home !== 'ホーム') {
         failures.push(`${name} 想定の状態に到達していない ${JSON.stringify(result)}`)
       }
       if (px < MIN_LABEL_PX) {
@@ -1097,7 +1097,7 @@ async function checkTilePreviewTwoLineOverlap(chromium, port) {
   const failures = []
   const maxNotes = { minHoldMs: 500, auditoryScan: true, voiceMode: 'full', activateOn: 'release' }
   const fivePath = [
-    ...['苦しい', '痛い', '息ができない', '吐きそう', '胸が痛い'].flatMap((d) => ['緊急', d]),
+    ...['苦しい', '痛い', '息ができない', '吐きそう', '胸が痛い', '管が抜けた'].flatMap((d) => ['緊急', d]),
     '不快',
     '痰を取ってほしい',
     '不快',
@@ -1124,8 +1124,8 @@ async function checkTilePreviewTwoLineOverlap(chromium, port) {
     // #131 で伝達欄が起動時から常に出るので、この寸法と下の 320x520・320x620 は 2 行モードの高さに届かない。
     // 1 行でも重なりの検査は続け、2 行モードは同じ幅の少し高い寸法で必ず検査する(空振りは失敗のまま)
     [
-      '390x960 特大 高コントラスト 緊急詳細5件+伝達 ホーム',
-      { width: 390, height: 960 },
+      '390x1040 特大 高コントラスト 緊急詳細6件+伝達 ホーム',
+      { width: 390, height: 1040 },
       { fontSize: 'xlarge', highContrast: true, ...maxNotes },
       fivePath,
       true,
@@ -2320,16 +2320,22 @@ async function checkMessagePanelFixed(chromium, port) {
                 }
               })
             let base
+            // 緊急の帯が立つと案内欄は帯の高さだけ下がる(#203)。緊急の間は、帯が立った直後を基準に比べる
+            let ref
             const check = async (state, expected) => {
               const m = await measure()
               base ??= m
+              ref ??= base
+              if (state.startsWith('緊急解除後')) ref = base
               heights.add(m.height)
               if (m.display === 'none') failures.push(`${tag} ${state}: 伝達欄が出ていない`)
-              if (m.height !== base.height || m.guideTop !== base.guideTop) {
+              const raising = state.startsWith('赤い言葉で緊急')
+              if (m.height !== base.height || (!raising && m.guideTop !== ref.guideTop)) {
                 failures.push(
-                  `${tag} ${state}: 高さ・案内欄の位置が変わる(${base.height}/${base.guideTop} → ${m.height}/${m.guideTop})`,
+                  `${tag} ${state}: 高さ・案内欄の位置が変わる(${base.height}/${ref.guideTop} → ${m.height}/${m.guideTop})`,
                 )
               }
+              if (raising) ref = m
               if (
                 m.textBottom > m.boxBottom + 0.5 ||
                 m.boxBottom > m.panelBottom + 0.5 ||
@@ -2370,19 +2376,22 @@ async function checkMessagePanelFixed(chromium, port) {
             const yes = await check('はい', 'normal')
             // ホームの項目は伝達の前後で変わらない(#125)
             sameTiles('起動直後 → はい', start, yes)
+            // #203: 赤い言葉は緊急に合流する(帯が立つ。新しく緊急になるので伝達欄は空に戻り、赤くならない)。
+            // 赤い記録は履歴の過去の表示でだけ赤く出る
             await tap('不快')
             await tap('痛い')
             await tap('胸')
             await tap('とても')
-            const red = await check('赤の伝達', 'urgent')
-            sameTiles('はい → 赤の伝達', yes, red)
+            const red = await check('赤い言葉で緊急(最新が空)', 'normal')
             await arrow('前の伝達を表示')
-            sameTiles('過去の表示(通常)', red, await check('過去(通常)', 'normal'))
+            await check('過去(赤い記録)', 'urgent')
             await arrow('次の伝達を表示')
-            await check('最新(赤)へ戻る', 'urgent')
+            await check('最新(空)へ戻る', 'normal')
             await tap('いいえ')
+            const no = await check('緊急中のいいえ', 'normal')
+            sameTiles('赤い言葉の後 → いいえ(緊急中のホーム)', red, no)
             await arrow('前の伝達を表示')
-            await check('過去(赤)', 'urgent')
+            await check('過去(赤い記録)', 'urgent')
             await arrow('次の伝達を表示')
             await check('最新(通常)へ戻る', 'normal')
 
@@ -2393,17 +2402,16 @@ async function checkMessagePanelFixed(chromium, port) {
             }, LONG)
             await page.waitForTimeout(300)
             const long = await check('長文200字', 'normal')
-            sameTiles('長文', yes, long)
+            sameTiles('長文', red, long)
 
             await tap('もう一度')
             await check('もう一度', 'normal')
-            // 緊急を介助者が解除する → 最新が空で履歴あり
+            // 帯の解除ボタンを 2 回押して解除する(#203) → 最新が空で履歴あり
             await tap('緊急')
-            await page.locator('.caregiver-button').click()
-            await page.waitForTimeout(300)
-            await page.locator('.caregiver-emergency-clear').click()
-            await page.waitForTimeout(200)
-            await page.locator('.caregiver-close').click()
+            await tap('戻る')
+            await page.locator('.emergency-clear').click()
+            await page.waitForTimeout(700)
+            await page.locator('.emergency-clear').click()
             await page.waitForTimeout(700)
             const cleared = await check('緊急解除後(最新が空)', 'normal')
             sameTiles('起動直後 と 緊急解除後', start, cleared)
@@ -2421,6 +2429,82 @@ async function checkMessagePanelFixed(chromium, port) {
       return failures
     }
     for (const vpFailures of await mapLimit(viewports, checkViewport)) failures.push(...vpFailures)
+  } finally {
+    await browser.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
+  return failures
+}
+
+// #203: 帯の解除ボタンは、1 回目の後の文(「もう一度押すと解除します」)も 48px の高さの中に収まり、
+// 帯の主文と重ならない(前後とも 48×48px 以上)。320x568・390x844・低い横長・文字特大で測る
+async function checkClearButtonArmedFit(chromium, port) {
+  const server = await startServer('plain', port)
+  const browser = await launchBrowser(chromium)
+  const failures = []
+  try {
+    for (const [width, height] of [
+      [320, 568],
+      [390, 844],
+      [568, 320],
+      [844, 390],
+    ]) {
+      for (const fontSize of ['standard', 'xlarge']) {
+        const tag = `[clear-armed ${width}x${height} ${fontSize}]`
+        const context = await browser.newContext({ viewport: { width, height } })
+        const page = await context.newPage()
+        await page.addInitScript(
+          (value) => {
+            window.localStorage.setItem('libra', JSON.stringify(value))
+            window.localStorage.setItem(
+              'libra:emergency',
+              JSON.stringify({ active: true, details: ['苦しい'], sub: null }),
+            )
+          },
+          { intervalMs: 600000, fontSize },
+        )
+        await page.goto(`http://localhost:${port}/`)
+        await page.evaluate(() => document.fonts.ready)
+        await page.waitForTimeout(400)
+        const measure = () =>
+          page.evaluate(() => {
+            const button = document.querySelector('.emergency-clear')
+            const message = document.querySelector('.emergency-status-message')
+            const range = document.createRange()
+            range.selectNodeContents(message)
+            const textRight = Math.max(...[...range.getClientRects()].map((r) => r.right))
+            const b = button.getBoundingClientRect()
+            return {
+              text: button.textContent,
+              w: b.width,
+              h: b.height,
+              over: button.scrollHeight - button.clientHeight,
+              overX: button.scrollWidth - button.clientWidth,
+              gap: b.left - textRight,
+              fontPx: Number.parseFloat(getComputedStyle(button).fontSize),
+            }
+          })
+        const before = await measure()
+        await page.locator('.emergency-clear').click()
+        await page.waitForTimeout(200)
+        const armed = await measure()
+        for (const [name, m] of [
+          ['通常', before],
+          ['1回目の後', armed],
+        ]) {
+          if (m.w < 48 || m.h < 48) failures.push(`${tag} ${name}: 48px 未満(${m.w}x${m.h})`)
+          if (m.over > 0 || m.overX > 0)
+            failures.push(`${tag} ${name}: 文がボタンからはみ出す(縦 ${m.over}px 横 ${m.overX}px)`)
+          if (m.gap < 0) failures.push(`${tag} ${name}: 主文と重なる(${m.gap.toFixed(1)}px)`)
+          if (m.fontPx < 16) failures.push(`${tag} ${name}: 文字が 16px 未満(${m.fontPx}px)`)
+        }
+        if (armed.text !== 'もう一度押すと解除します')
+          failures.push(`${tag} 1回目の後の文が違う(${armed.text})`)
+        if (armed.w !== before.w || armed.h !== before.h)
+          failures.push(`${tag} 1回目の前後でボタンの大きさが変わる`)
+        await context.close()
+      }
+    }
   } finally {
     await browser.close()
     await new Promise((resolve) => server.close(resolve))
@@ -3129,6 +3213,7 @@ export const layoutChecks = [
   { name: 'message-panel-fixed', weight: 114, run: checkMessagePanelFixed },
   { name: 'breadcrumb-center', fast: true, weight: 15, run: checkBreadcrumbCentered },
   { name: 'nav-edge-band', fast: true, weight: 20, run: checkNavEdgeBand },
+  { name: 'clear-armed-fit', fast: true, weight: 15, run: checkClearButtonArmedFit },
   { name: 'home-grid', weight: 146, run: checkHomeGrid },
   { name: 'wrapping', weight: 85, run: checkWrapping },
 ]
