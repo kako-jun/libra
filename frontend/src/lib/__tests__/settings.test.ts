@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_SETTINGS,
-  PROBE_SETTINGS,
+  ENUM_OPTIONS,
+  NUMBER_RANGES,
   SETTINGS_KEYS,
   SETTINGS_SECTION_KEYS,
   backupFileName,
@@ -360,17 +361,99 @@ describe('saveSettings', () => {
       expect(JSON.stringify(exported)).not.toContain('active')
     })
 
-    it('検査用の設定は、全項目が既定と違う(項目を足したらここも直す)', () => {
-      for (const key of SETTINGS_KEYS) {
-        expect(PROBE_SETTINGS[key], key).not.toEqual(DEFAULT_SETTINGS[key])
-      }
-      expect(Object.keys(PROBE_SETTINGS).sort()).toEqual([...SETTINGS_KEYS].sort())
+    const roundtrip = (settings: Settings) =>
+      parseBackup(exportSettingsJson(settings), DEFAULT_SETTINGS)
+
+    it('文字の間隔 1200・語の間隔 2000 のような有効な組み合わせも、往復で変わらない(M1)', () => {
+      const settings = { ...DEFAULT_SETTINGS, morseLetterGapMs: 1200, morseWordGapMs: 2000 }
+      expect(roundtrip(settings)).toEqual({ ok: true, settings })
     })
 
-    it('書き出しの全項目が検査を通り、往復で変わらない', () => {
-      const custom = { ...PROBE_SETTINGS, phrasesVersion: PHRASES_VERSION }
-      const back = parseBackup(exportSettingsJson(custom), DEFAULT_SETTINGS)
-      expect(back).toEqual({ ok: true, settings: custom })
+    it('全項目の範囲の端・中間・非既定値の組み合わせが、往復で変わらない(M1)', () => {
+      const numberKeys = Object.keys(NUMBER_RANGES) as (keyof typeof NUMBER_RANGES)[]
+      const pick = (key: keyof typeof NUMBER_RANGES, which: 'min' | 'mid' | 'max') => {
+        const { min, max } = NUMBER_RANGES[key]
+        return which === 'min' ? min : which === 'max' ? max : (min + max) / 2
+      }
+      for (const which of ['min', 'mid', 'max'] as const) {
+        const settings: Settings = { ...DEFAULT_SETTINGS }
+        for (const key of numberKeys) (settings as unknown as Record<string, unknown>)[key] = pick(key, which)
+        // 語の区切りは文字の確定 + 余白以上(取り込み後の正規化の結果と同じ形)
+        const expected = normalizeSettings(settings)
+        const back = roundtrip(expected)
+        expect(back, which).toEqual({ ok: true, settings: expected })
+        // 文字の間隔が大きく語の間隔が小さい(引き上げが効く)組み合わせも、ファイルとしては受け入れる
+        const raw = JSON.stringify({ app: 'libra', version: 1, ...settings })
+        expect(parseBackup(raw).ok, `raw ${which}`).toBe(true)
+      }
+      const enums = Object.entries(ENUM_OPTIONS)
+      for (const [key, options] of enums) {
+        for (const option of options) {
+          const settings = { ...DEFAULT_SETTINGS, [key]: option } as Settings
+          expect(roundtrip(settings), `${key}=${option}`).toEqual({ ok: true, settings })
+        }
+      }
+      const flags = { hapticsEnabled: false, hapticSoundWhenVoiceOff: true, hapticSoundAlso: true, morseEnabled: true, auditoryScan: true, highContrast: true }
+      const all = { ...DEFAULT_SETTINGS, ...flags, intervalMs: 2000, headHoldMultiplier: 2, debounceMs: 700, minHoldMs: 300, morseDashMs: 700, morseLetterGapMs: 1800, morseWordGapMs: 5000, activateOn: 'release', pressMode: 'anywhere', hapticsStrength: 'strong', voiceMode: 'full', fontSize: 'large', theme: 'dark' } as Settings
+      expect(roundtrip(all)).toEqual({ ok: true, settings: all })
+    })
+
+    it('範囲外は引き続き invalid(文字の間隔 4000・語の間隔 9000 など)', () => {
+      for (const extra of [
+        { morseLetterGapMs: 4000 },
+        { morseWordGapMs: 9000 },
+        { morseWordGapMs: 1000 },
+      ]) {
+        const text = JSON.stringify({ app: 'libra', version: 1, ...extra })
+        expect(parseBackup(text), JSON.stringify(extra)).toEqual({ ok: false, reason: 'invalid' })
+      }
+    })
+
+    it('取り込み後の正規化が、文字の間隔との組み合わせで語の間隔を引き上げる', () => {
+      const text = JSON.stringify({ app: 'libra', version: 1, morseLetterGapMs: 3000, morseWordGapMs: 1500 })
+      const back = parseBackup(text)
+      expect(back.ok && back.settings.morseWordGapMs).toBe(3500)
+    })
+
+    describe('M2: 編集途中のフレーズを書き出しても、同じファイルを取り込める', () => {
+      const long = 'あ'.repeat(200)
+      const cases: [string, unknown[]][] = [
+        ['空ラベル(text あり)', [{ id: 'a', label: '', text: '水がほしい' }]],
+        ['ラベルも text も空', [{ id: 'a', label: '', text: '' }]],
+        ['ラベル 200 文字', [{ id: 'a', label: long, text: 'x' }]],
+        ['空白だけ', [{ id: 'a', label: '   ', text: '  ' }]],
+        [
+          '60 件超',
+          Array.from({ length: 70 }, (_, i) => ({ id: `p${i}`, label: `l${i}`, text: `t${i}` })),
+        ],
+        [
+          '同一内容の重複',
+          [
+            { id: 'a', label: '水', text: '水がほしい' },
+            { id: 'a', label: '水', text: '水がほしい' },
+          ],
+        ],
+        ['空配列', []],
+      ]
+      it.each(cases)('%s', (_name, list) => {
+        const settings = { ...DEFAULT_SETTINGS, phrases: { painLocation: list } } as unknown as Settings
+        const result = parseBackup(exportSettingsJson(settings))
+        expect(result.ok).toBe(true)
+        // ファイルの中身は、リロード後にアプリが実際に使う内容(正規化後)と一致する
+        const exported = JSON.parse(exportSettingsJson(settings))
+        expect(exported.phrases).toEqual(normalizeSettings(settings).phrases)
+        if (result.ok) expect(result.settings.phrases).toEqual(normalizeSettings(settings).phrases)
+      })
+
+      it('未知のグループは invalid。アプリが書き出す全グループ名は受け入れる', () => {
+        const unknown = JSON.stringify({ app: 'libra', version: 1, phrases: { foo: [1] } })
+        expect(parseBackup(unknown)).toEqual({ ok: false, reason: 'invalid' })
+        const all = {
+          feelings: [], discomfort: [], painLocation: [], discomfortOther: [], moodRequest: [],
+        }
+        const text = JSON.stringify({ app: 'libra', version: 1, phrases: all })
+        expect(parseBackup(text).ok).toBe(true)
+      })
     })
 
     it('ファイル名は libra-年-月-日.json', () => {

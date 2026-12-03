@@ -5,6 +5,7 @@
 //
 // - data-file-roundtrip: 保存したファイルに libra の設定だけが入り(画像・緊急の状態は入らない)、そのファイルを
 //   選んで取り込むと、確認のあとで保存され、約 1.5 秒後に自動で読み込み直される。ファイルにない項目は今のまま残る
+// - data-export-reimport: 有効な組み合わせ(モールス 1200/2000)と編集途中のフレーズを書き出したファイルを、そのまま取り込める
 // - data-import-failures: 空・JSON でない・別アプリ・範囲外のファイルは、理由別の文を出し、何も変えない
 // - data-layout: 320・390 幅と文字特大で、横にはみ出さず、ボタンが 48px 以上で、スクリーンショットを撮れる
 //   (DATA_SHOT_DIR を指定すると画像を保存する)
@@ -87,15 +88,8 @@ async function checkRoundtrip(chromium, port) {
     })
     void marker
     await page.getByRole('button', { name: 'はい、取り込む' }).click()
-    const statusFocused = await page.evaluate(
-      () => document.activeElement?.id === 'data-status',
-    )
-    if (!statusFocused) failures.push('取り込み後にフォーカスが状態文へ移らない')
-    for (const label of ['ファイルに保存', 'ファイルを選んで取り込み']) {
-      if (!(await page.getByRole('button', { name: label }).isDisabled())) {
-        failures.push(`読み直し待ちで「${label}」が使える`)
-      }
-    }
+    // S1: 成功直後に別のタブへ移っても、読み直しは行われる(下の waitFor で確かめる)
+    await page.getByRole('tab', { name: 'クレジット' }).click()
     await page.waitForFunction(() => window.__beforeReload === undefined, null, { timeout: 5000 })
     const after = await page.evaluate(() => JSON.parse(localStorage.getItem('libra')))
     if (after.headHoldMultiplier !== 4) failures.push(`取り込んだ値 ${after.headHoldMultiplier}`)
@@ -114,6 +108,68 @@ async function checkRoundtrip(chromium, port) {
     await context.close()
   } catch (error) {
     failures.push(`[data-file-roundtrip] ${error.message.split('\n')[0]}`)
+  } finally {
+    await browser.close()
+    await new Promise((resolve) => server.close(resolve))
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+  return failures
+}
+
+// M1・M2: 自分が書き出したファイルを、そのまま取り込める(有効な組み合わせ・編集途中のフレーズ)
+async function checkReimport(chromium, port) {
+  const server = await startServer('plain', port)
+  const browser = await launchBrowser(chromium)
+  const failures = []
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'libra-data-'))
+  try {
+    const long = 'あ'.repeat(200)
+    const many = Array.from({ length: 70 }, (_, i) => ({ id: `p${i}`, label: `l${i}`, text: `t${i}` }))
+    const items = {
+      libra: JSON.stringify({
+        morseLetterGapMs: 1200,
+        morseWordGapMs: 2000,
+        phrases: {
+          painLocation: [
+            { id: 'a', label: '', text: '水がほしい' },
+            { id: 'b', label: '', text: '' },
+            { id: 'c', label: long, text: 'x' },
+            { id: 'd', label: '  ', text: ' ' },
+            { id: 'e', label: '水', text: '水' },
+            { id: 'e', label: '水', text: '水' },
+          ],
+          discomfort: many,
+        },
+      }),
+    }
+    const { context, page } = await newPage(browser, { width: 390, height: 844 }, { port, items })
+    await openDataTab(page)
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'ファイルに保存' }).click(),
+    ])
+    const saved = path.join(tmp, download.suggestedFilename())
+    await download.saveAs(saved)
+    const data = JSON.parse(fs.readFileSync(saved, 'utf8'))
+    if (data.morseLetterGapMs !== 1200 || data.morseWordGapMs !== 2000) {
+      failures.push(`書き出しのモールス ${data.morseLetterGapMs}/${data.morseWordGapMs}`)
+    }
+    await page.locator('input[type="file"]').setInputFiles(saved)
+    await page.locator('.data-confirm, .data-status.warn').first().waitFor()
+    if ((await page.locator('.data-confirm').count()) === 0) {
+      failures.push(`自分で書き出したファイルを取り込めない: ${await page.locator('#data-status').textContent()}`)
+    } else {
+      await page.getByRole('button', { name: 'はい、取り込む' }).click()
+      await page.waitForLoadState('load')
+      await page.waitForTimeout(2500)
+      const after = await page.evaluate(() => JSON.parse(localStorage.getItem('libra')))
+      if (after.morseLetterGapMs !== 1200 || after.morseWordGapMs !== 2000) {
+        failures.push(`取り込み後のモールス ${after.morseLetterGapMs}/${after.morseWordGapMs}`)
+      }
+    }
+    await context.close()
+  } catch (error) {
+    failures.push(`[data-export-reimport] ${error.message.split('\n')[0]}`)
   } finally {
     await browser.close()
     await new Promise((resolve) => server.close(resolve))
@@ -200,22 +256,44 @@ async function checkLayout(chromium, port) {
           if (b.right > m.panelRight + 1) failures.push(`${tag}: ボタン「${b.text}」が右へはみ出す`)
         }
         if (m.lineBreak !== 'strict') failures.push(`${tag}: line-break ${m.lineBreak}`)
+        // S3: 失敗の文が、固定フッターの下に隠れず見えている(フォーカスで見える位置へ寄る)
+        const visible = () =>
+          page.evaluate(() => {
+            const el = document.querySelector('#data-status')
+            const r = el.getBoundingClientRect()
+            const points = [
+              [r.left + 4, r.top + 4],
+              [r.left + r.width / 2, r.top + r.height / 2],
+              [r.left + 4, r.bottom - 4],
+            ]
+            const hit = points.every(([x, y]) => {
+              const top = document.elementFromPoint(x, y)
+              return top && (el === top || el.contains(top))
+            })
+            return { hit, inView: r.top >= 0 && r.bottom <= window.innerHeight, focused: document.activeElement === el }
+          })
+        const failFiles = [
+          ['esuna', '{"app":"esuna","version":1}', '保存したファイルではありません'],
+          ['empty', '', '空です'],
+          ['broken', '{not json', '読めませんでした'],
+          ['invalid', JSON.stringify({ app: 'libra', version: 1, intervalMs: 99999 }), '正しくありません'],
+        ]
+        for (const [label, body, message] of failFiles) {
+          await page.locator('input[type="file"]').setInputFiles({ name: `${label}.json`, mimeType: 'application/json', buffer: Buffer.from(body) })
+          await page.waitForFunction((m) => document.querySelector('#data-status')?.textContent?.includes(m), message)
+          await page.waitForTimeout(200)
+          const v = await visible()
+          if (!v.hit || !v.inView || !v.focused) failures.push(`${tag}: 失敗(${label})の文が見えない ${JSON.stringify(v)}`)
+          if (shotDir) await page.screenshot({ path: path.join(shotDir, `data-${width}-${fontSize}-fail-${label}.png`) })
+        }
         if (shotDir) {
-          // 確認文と失敗文も撮る
           await page.locator('.data-section').scrollIntoViewIfNeeded()
           await page.screenshot({ path: path.join(shotDir, `data-${width}-${fontSize}-1.png`) })
-          await page.locator('.caregiver-tabpanel').evaluate((el) => (el.scrollTop = el.scrollHeight))
-          await page.screenshot({ path: path.join(shotDir, `data-${width}-${fontSize}-2.png`) })
           const good = Buffer.from(JSON.stringify({ app: 'libra', version: 1, headHoldMultiplier: 4 }))
           await page.locator('input[type="file"]').setInputFiles({ name: 'libra-2026-12-03.json', mimeType: 'application/json', buffer: good })
           await page.locator('.data-confirm').waitFor()
-          await page.locator('.caregiver-tabpanel').evaluate((el) => (el.scrollTop = el.scrollHeight))
+          await page.waitForTimeout(200)
           await page.screenshot({ path: path.join(shotDir, `data-${width}-${fontSize}-3-confirm.png`) })
-          await page.getByRole('button', { name: 'いいえ、やめる' }).click()
-          await page.locator('input[type="file"]').setInputFiles({ name: 'esuna.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"esuna","version":1}') })
-          await page.waitForFunction(() => document.querySelector('#data-status')?.textContent?.includes('保存したファイルではありません'))
-          await page.locator('.caregiver-tabpanel').evaluate((el) => (el.scrollTop = el.scrollHeight))
-          await page.screenshot({ path: path.join(shotDir, `data-${width}-${fontSize}-4-fail.png`) })
         }
         await context.close()
       }
@@ -232,6 +310,7 @@ async function checkLayout(chromium, port) {
 await runChecks(
   [
     { name: 'data-file-roundtrip', run: checkRoundtrip },
+    { name: 'data-export-reimport', run: checkReimport },
     { name: 'data-import-failures', run: checkFailures },
     { name: 'data-layout', run: checkLayout },
   ],

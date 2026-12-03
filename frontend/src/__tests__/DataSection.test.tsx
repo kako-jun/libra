@@ -105,6 +105,9 @@ describe('DataSection: 書き出し', () => {
     fireEvent.click(button('ファイルに保存') as HTMLButtonElement)
     expect(downloadName).toMatch(/^libra-\d{4}-\d{2}-\d{2}\.json$/)
     expect(status().textContent).toContain(downloadName)
+    expect(status().textContent).toContain('保存を始めました')
+    expect(status().textContent).toContain('ダウンロードの一覧で確認')
+    expect(status().textContent).not.toContain('保存しました')
     const text = await new Promise<string>((resolve) => {
       const reader = new FileReader()
       reader.onload = () => resolve(String(reader.result))
@@ -164,6 +167,63 @@ describe('DataSection: 取り込み', () => {
     expect(reload).not.toHaveBeenCalled()
   })
 
+  it('成功直後に画面(タブ)を離れても、読み直しは行われ、予約は 1 回だけ', async () => {
+    const { choose, button, reload, unmount } = setup()
+    await choose(json({ headHoldMultiplier: 4 }))
+    vi.useFakeTimers()
+    fireEvent.click(button('はい、取り込む') as HTMLButtonElement)
+    unmount() // 別のタブへ移った(画面が消えた)
+    vi.advanceTimersByTime(RELOAD_DELAY_MS)
+    expect(reload).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(RELOAD_DELAY_MS * 3)
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('連続で成功しても、読み直しの予約は 1 回だけ', async () => {
+    const { choose, button, reload } = setup()
+    await choose(json({ headHoldMultiplier: 4 }))
+    vi.useFakeTimers()
+    fireEvent.click(button('はい、取り込む') as HTMLButtonElement)
+    vi.advanceTimersByTime(RELOAD_DELAY_MS - 100)
+    expect(reload).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(RELOAD_DELAY_MS)
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('保存できないときも、失敗の文へフォーカスを移す', async () => {
+    const { choose, button, status } = setup({ applyOk: false })
+    await choose(json({ headHoldMultiplier: 4 }))
+    fireEvent.click(button('はい、取り込む') as HTMLButtonElement)
+    await Promise.resolve()
+    expect(document.activeElement).toBe(status())
+  })
+
+  it('連続で 2 つのファイルを選ぶと、最後に選んだものだけが有効(読み込みの完了順に左右されない)', async () => {
+    const { input, button, status } = setup()
+    const slow = (content: string, name: string, delayChain: number) => {
+      const file = new File([content], name, { type: 'application/json' })
+      Object.defineProperty(file, 'text', {
+        value: async () => {
+          for (let i = 0; i < delayChain; i++) await Promise.resolve()
+          return content
+        },
+      })
+      return file
+    }
+    const pick = (file: File) => {
+      Object.defineProperty(input, 'files', { value: [file], configurable: true })
+      fireEvent.change(input)
+    }
+    // 先に選んだ A は遅く、後に選んだ B は速く終わる(A が後勝ちで入れ替わらないこと)
+    pick(slow(json({ headHoldMultiplier: 2 }), 'a.json', 20))
+    pick(slow(json({ headHoldMultiplier: 4 }), 'b.json', 1))
+    await waitFor(() => expect(status().textContent).toContain('b.json'))
+    for (let i = 0; i < 40; i++) await Promise.resolve()
+    expect(status().textContent).toContain('b.json')
+    expect(status().textContent).not.toContain('a.json')
+    expect(button('はい、取り込む')).toBeDefined()
+  })
+
   const failures: [string, string | Blob, string][] = [
     ['空のファイル', '', '空です'],
     ['JSONでない', '{not json', '読めませんでした'],
@@ -177,6 +237,9 @@ describe('DataSection: 取り込み', () => {
     await choose(content)
     expect(status().textContent).toContain(message)
     expect(status().classList.contains('warn')).toBe(true)
+    // 失敗の文へフォーカスを移す(固定フッターの下に隠れない位置へ寄せる)
+    await Promise.resolve()
+    expect(document.activeElement).toBe(status())
     expect(container.querySelector('.data-confirm')).toBeNull()
     expect(applied.length).toBe(0)
   })

@@ -1,8 +1,8 @@
 // 介助者メニューの「データ」タブ(Issue #210)。設定と定型文を 1 つのファイルに保存し、別の端末や
 // データ消去後にファイルを選んで取り込む(貼り付け欄は無い)。手本は esuna の DataSection。
-// 取り込みは esuna と違い、ファイルに無い項目を今の値のまま残す(正本: docs/requirements.md §設定データ)。
+// 取り込みは esuna と違い、ファイルに無い項目を今の値のまま残す(正本: docs/requirements.md §6 介助者操作の「設定全体を JSON ファイルで書き出し・取り込み」)。
 
-import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
+import { Show, createEffect, createSignal } from 'solid-js'
 import {
   BACKUP_MAX_BYTES,
   backupFileName,
@@ -53,8 +53,10 @@ export function DataSection(props: DataSectionProps) {
   let importButton: HTMLButtonElement | undefined
   let noButton: HTMLButtonElement | undefined
   let statusEl: HTMLParagraphElement | undefined
-  let reloadTimer: ReturnType<typeof setTimeout> | undefined
-  onCleanup(() => clearTimeout(reloadTimer))
+  // 読み直しの予約は 1 回だけ。成功後にタブを離れて画面が消えても、読み直しは確実に行う(止めない)
+  let reloadScheduled = false
+  // 最後に選んだファイルだけを有効にする世代番号(非同期の読み込みの完了順で後勝ちが入れ替わらないように)
+  let generation = 0
 
   // 確認が出たら、誤って決定しないよう「いいえ」にフォーカスを置く
   createEffect(() => {
@@ -72,16 +74,26 @@ export function DataSection(props: DataSectionProps) {
     link.remove()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
     setPending(null)
-    setStatus({ text: `ファイルに保存しました。ファイル名は ${link.download} です。`, ok: true })
+    setStatus({ text: `ファイルの保存を始めました。ファイル名は ${link.download} です。ダウンロードの一覧で確認してください。`, ok: true })
+  }
+
+  // 状態の文を出し、失敗でも成功でもフォーカスを移して、固定フッターの下に隠れず見える位置へ寄せる
+  const showStatus = (next: Status) => {
+    setStatus(next)
+    queueMicrotask(() => {
+      statusEl?.focus()
+      statusEl?.scrollIntoView?.({ block: 'nearest' })
+    })
   }
 
   const fail = (reason: BackupFailure | 'too-large') => {
-    setStatus({ text: failureMessage(reason), ok: false })
+    showStatus({ text: failureMessage(reason), ok: false })
   }
 
   const onFileChosen = async (event: Event) => {
     const input = event.currentTarget as HTMLInputElement
     const file = input.files?.[0]
+    const mine = ++generation
     // 同じファイルをもう一度選んでも change が起きるよう、選択をすぐ空に戻す
     input.value = ''
     setPending(null)
@@ -94,9 +106,11 @@ export function DataSection(props: DataSectionProps) {
     try {
       text = await file.text()
     } catch {
-      fail('not-json')
+      if (mine === generation) fail('not-json')
       return
     }
+    // 読んでいる間に別のファイルが選ばれていたら、この結果は捨てる
+    if (mine !== generation) return
     const result = parseBackup(text, props.settings)
     if (!result.ok) {
       fail(result.reason)
@@ -114,15 +128,18 @@ export function DataSection(props: DataSectionProps) {
     if (!current) return
     setPending(null)
     if (!props.applySettings(current.settings)) {
-      setStatus({ text: '保存できませんでした。今の設定は変わっていません。', ok: false })
-      importButton?.focus()
+      showStatus({ text: '保存できませんでした。今の設定は変わっていません。', ok: false })
       return
     }
     setDone(true)
     setStatus({ text: '取り込みました。アプリを読み込み直します。', ok: true })
     // 押したボタンは使えなくなるので、フォーカスを状態の文へ移す
     statusEl?.focus()
-    reloadTimer = setTimeout(() => (props.reload ?? (() => window.location.reload()))(), RELOAD_DELAY_MS)
+    if (!reloadScheduled) {
+      reloadScheduled = true
+      const reload = props.reload ?? (() => window.location.reload())
+      setTimeout(reload, RELOAD_DELAY_MS)
+    }
   }
 
   const cancelImport = () => {
