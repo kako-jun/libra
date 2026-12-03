@@ -1,7 +1,7 @@
 // 介助者設定の localStorage 読み書き・検証。
 // 正本: docs/requirements.md §3.3, §6
 
-import { PHRASES_VERSION, normalizePhraseSets, type PhraseSets } from './phrases'
+import { PHRASES_VERSION, PHRASE_GROUPS, normalizePhraseSets, type PhraseSets } from './phrases'
 import type { ActivateOn } from './switchInput'
 import { HAPTIC_STRENGTHS, type HapticStrength } from './feedback'
 
@@ -126,39 +126,62 @@ export function resetSettingsSection(settings: Settings, section: SettingsSectio
   return next
 }
 
-const INTERVAL_MS_MIN = 500
-const INTERVAL_MS_MAX = 5000
-const HEAD_HOLD_MULTIPLIER_MIN = 1
-const HEAD_HOLD_MULTIPLIER_MAX = 5
 /** 連打無視の下限(ms。Issue #164)。0 にはできない。介助者メニューのスライダーの下限もこれを使う */
 export const DEBOUNCE_MS_MIN = 100
-const DEBOUNCE_MS_MAX = 3000
-const MIN_HOLD_MS_MIN = 0
-const MIN_HOLD_MS_MAX = 2000
-const MORSE_DASH_MS_MIN = 150
-const MORSE_DASH_MS_MAX = 1500
-const MORSE_LETTER_GAP_MS_MIN = 500
-const MORSE_LETTER_GAP_MS_MAX = 3000
-const MORSE_WORD_GAP_MS_MIN = 1500
-const MORSE_WORD_GAP_MS_MAX = 8000
 /** 語の区切りは、文字の確定よりこれだけ長くする(ms) */
 export const MORSE_WORD_GAP_MARGIN_MS = 500
 
-const VOICE_MODES: VoiceMode[] = ['off', 'tone', 'short', 'full']
-const FONT_SIZES: FontSize[] = ['standard', 'large', 'xlarge']
-const ACTIVATE_ONS: ActivateOn[] = ['press', 'release']
-const PRESS_MODES: PressMode[] = ['tile', 'anywhere']
-const THEMES: Theme[] = ['light', 'dark', 'auto']
+type NumberKey =
+  | 'intervalMs'
+  | 'headHoldMultiplier'
+  | 'debounceMs'
+  | 'minHoldMs'
+  | 'morseDashMs'
+  | 'morseLetterGapMs'
+  | 'morseWordGapMs'
+type EnumKey = 'activateOn' | 'pressMode' | 'hapticsStrength' | 'voiceMode' | 'fontSize' | 'theme'
+type BooleanKey =
+  | 'hapticsEnabled'
+  | 'hapticSoundWhenVoiceOff'
+  | 'hapticSoundAlso'
+  | 'morseEnabled'
+  | 'auditoryScan'
+  | 'highContrast'
 
-function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
-  if (value < min || value > max) return fallback
-  return value
+/**
+ * 項目ごとの定義(範囲・選択肢)。これが唯一の正本で、normalizeSettings(丸め)と
+ * 取り込みの検査(isAcceptedValue)の両方がここを引く。範囲は生の値に対する定義で、
+ * 項目どうしの組み合わせ(語の区切り ≧ 文字の確定 + 余白)は取り込み後の normalizeSettings が引き上げる。
+ */
+export const NUMBER_RANGES: Record<NumberKey, { min: number; max: number }> = {
+  intervalMs: { min: 500, max: 5000 },
+  headHoldMultiplier: { min: 1, max: 5 },
+  debounceMs: { min: DEBOUNCE_MS_MIN, max: 3000 },
+  minHoldMs: { min: 0, max: 2000 },
+  morseDashMs: { min: 150, max: 1500 },
+  morseLetterGapMs: { min: 500, max: 3000 },
+  morseWordGapMs: { min: 1500, max: 8000 },
 }
 
-/** 有限の数値なら min 以上に引き上げる。それ以外はそのまま返す */
-function atLeast(value: unknown, min: number): unknown {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(value, min) : value
+export const ENUM_OPTIONS: Record<EnumKey, readonly string[]> = {
+  activateOn: ['press', 'release'] satisfies ActivateOn[],
+  pressMode: ['tile', 'anywhere'] satisfies PressMode[],
+  hapticsStrength: HAPTIC_STRENGTHS,
+  voiceMode: ['off', 'tone', 'short', 'full'] satisfies VoiceMode[],
+  fontSize: ['standard', 'large', 'xlarge'] satisfies FontSize[],
+  theme: ['light', 'dark', 'auto'] satisfies Theme[],
+}
+
+function inNumberRange(key: NumberKey, value: unknown): value is number {
+  const { min, max } = NUMBER_RANGES[key]
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
+}
+
+/** 連打無視は、下限未満の数値(以前の設定の 0 など)を既定ではなく下限にする(Issue #164)。上限超えと数値でない値は範囲外のまま */
+function debounceCandidate(value: unknown): unknown {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(value, DEBOUNCE_MS_MIN)
+    : value
 }
 
 /** 保存値・取り込みJSONのフレーズが、昇格済み(印が現行以上)か */
@@ -173,67 +196,33 @@ function hasCurrentPhrasesMark(value: unknown): boolean {
 /** 未知の値を安全な Settings へ丸める。壊れた値・範囲外は base(既定では既定値)にする。 */
 export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTINGS): Settings {
   const raw = (input ?? {}) as Partial<Record<keyof Settings, unknown>>
+  const num = (key: NumberKey): number => (inNumberRange(key, raw[key]) ? (raw[key] as number) : base[key])
+  const bool = (key: BooleanKey): boolean =>
+    typeof raw[key] === 'boolean' ? (raw[key] as boolean) : base[key]
+  const choice = <K extends EnumKey>(key: K): Settings[K] =>
+    ENUM_OPTIONS[key].includes(raw[key] as string) ? (raw[key] as Settings[K]) : base[key]
   const result: Settings = {
-    intervalMs: clampNumber(raw.intervalMs, INTERVAL_MS_MIN, INTERVAL_MS_MAX, base.intervalMs),
-    headHoldMultiplier: clampNumber(
-      raw.headHoldMultiplier,
-      HEAD_HOLD_MULTIPLIER_MIN,
-      HEAD_HOLD_MULTIPLIER_MAX,
-      base.headHoldMultiplier,
+    intervalMs: num('intervalMs'),
+    headHoldMultiplier: num('headHoldMultiplier'),
+    debounceMs: ((v) => (inNumberRange('debounceMs', v) ? v : base.debounceMs))(
+      debounceCandidate(raw.debounceMs),
     ),
-    // 下限未満の数値(以前の設定の 0 など)は、既定ではなく下限にする(Issue #164)。上限超えと数値でない値は base
-    debounceMs: clampNumber(
-      atLeast(raw.debounceMs, DEBOUNCE_MS_MIN),
-      DEBOUNCE_MS_MIN,
-      DEBOUNCE_MS_MAX,
-      base.debounceMs,
-    ),
-    minHoldMs: clampNumber(raw.minHoldMs, MIN_HOLD_MS_MIN, MIN_HOLD_MS_MAX, base.minHoldMs),
-    activateOn: ACTIVATE_ONS.includes(raw.activateOn as ActivateOn)
-      ? (raw.activateOn as ActivateOn)
-      : base.activateOn,
-    pressMode: PRESS_MODES.includes(raw.pressMode as PressMode)
-      ? (raw.pressMode as PressMode)
-      : base.pressMode,
-    hapticsEnabled:
-      typeof raw.hapticsEnabled === 'boolean' ? raw.hapticsEnabled : base.hapticsEnabled,
-    hapticsStrength: HAPTIC_STRENGTHS.includes(raw.hapticsStrength as HapticStrength)
-      ? (raw.hapticsStrength as HapticStrength)
-      : base.hapticsStrength,
-    hapticSoundWhenVoiceOff:
-      typeof raw.hapticSoundWhenVoiceOff === 'boolean'
-        ? raw.hapticSoundWhenVoiceOff
-        : base.hapticSoundWhenVoiceOff,
-    hapticSoundAlso:
-      typeof raw.hapticSoundAlso === 'boolean' ? raw.hapticSoundAlso : base.hapticSoundAlso,
-    morseEnabled: typeof raw.morseEnabled === 'boolean' ? raw.morseEnabled : base.morseEnabled,
-    morseDashMs: clampNumber(
-      raw.morseDashMs,
-      MORSE_DASH_MS_MIN,
-      MORSE_DASH_MS_MAX,
-      base.morseDashMs,
-    ),
-    morseLetterGapMs: clampNumber(
-      raw.morseLetterGapMs,
-      MORSE_LETTER_GAP_MS_MIN,
-      MORSE_LETTER_GAP_MS_MAX,
-      base.morseLetterGapMs,
-    ),
-    morseWordGapMs: clampNumber(
-      raw.morseWordGapMs,
-      MORSE_WORD_GAP_MS_MIN,
-      MORSE_WORD_GAP_MS_MAX,
-      base.morseWordGapMs,
-    ),
-    auditoryScan: typeof raw.auditoryScan === 'boolean' ? raw.auditoryScan : base.auditoryScan,
-    voiceMode: VOICE_MODES.includes(raw.voiceMode as VoiceMode)
-      ? (raw.voiceMode as VoiceMode)
-      : base.voiceMode,
-    fontSize: FONT_SIZES.includes(raw.fontSize as FontSize)
-      ? (raw.fontSize as FontSize)
-      : base.fontSize,
-    highContrast: typeof raw.highContrast === 'boolean' ? raw.highContrast : base.highContrast,
-    theme: THEMES.includes(raw.theme as Theme) ? (raw.theme as Theme) : base.theme,
+    minHoldMs: num('minHoldMs'),
+    activateOn: choice('activateOn'),
+    pressMode: choice('pressMode'),
+    hapticsEnabled: bool('hapticsEnabled'),
+    hapticsStrength: choice('hapticsStrength'),
+    hapticSoundWhenVoiceOff: bool('hapticSoundWhenVoiceOff'),
+    hapticSoundAlso: bool('hapticSoundAlso'),
+    morseEnabled: bool('morseEnabled'),
+    morseDashMs: num('morseDashMs'),
+    morseLetterGapMs: num('morseLetterGapMs'),
+    morseWordGapMs: num('morseWordGapMs'),
+    auditoryScan: bool('auditoryScan'),
+    voiceMode: choice('voiceMode'),
+    fontSize: choice('fontSize'),
+    highContrast: bool('highContrast'),
+    theme: choice('theme'),
     // 項目が無い取り込みでは、今のフレーズを消さずに残す
     phrases:
       raw.phrases === undefined
@@ -264,41 +253,110 @@ export function loadSettings(): Settings {
   }
 }
 
-/** localStorage に設定を保存する。例外は握りつぶす。 */
-export function saveSettings(settings: Settings): void {
+/** localStorage に設定を保存する。保存できたら true。例外は握りつぶす(保存できなくても既定値で動き続ける) */
+export function saveSettings(settings: Settings): boolean {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+    return true
   } catch {
-    // 保存できなくても既定値で動き続ける
+    return false
   }
 }
 
 /** 書き出した JSON であることを示す識別子。他アプリの JSON を取り込まないための印 */
-const EXPORT_APP = 'libra'
-const EXPORT_VERSION = 1
+export const EXPORT_APP = 'libra'
+export const EXPORT_VERSION = 1
 
-/** Issue #8: 設定(フレーズ編集を含む)を端末の入れ替え用の JSON 文字列にする。 */
+/** 取り込めるファイルの大きさの上限(誤って大きなファイルを選んだときに固まらないため) */
+export const BACKUP_MAX_BYTES = 1024 * 1024
+
+/** Issue #8: 設定(フレーズ編集を含む)を端末の入れ替え用の JSON 文字列にする。書き出すのは `libra` キーの設定だけ。 */
 export function exportSettingsJson(settings: Settings): string {
-  return JSON.stringify({ app: EXPORT_APP, version: EXPORT_VERSION, ...settings }, null, 2)
+  // 編集途中の空項目・重複・長すぎるラベルなどは、リロード後にアプリが使う内容(正規化後)だけにして書き出す
+  const phrases = normalizePhraseSets(
+    settings.phrases,
+    !hasCurrentPhrasesMark(settings.phrasesVersion),
+  )
+  return JSON.stringify({ app: EXPORT_APP, version: EXPORT_VERSION, ...settings, phrases }, null, 2)
+}
+
+/** 書き出しファイルの名前。例: libra-2026-12-03.json(日付は端末の現地時間) */
+export function backupFileName(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${EXPORT_APP}-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.json`
+}
+
+export type BackupFailure = 'empty' | 'not-json' | 'not-libra' | 'version' | 'invalid'
+
+export type BackupParseResult =
+  | { ok: true; settings: Settings }
+  | { ok: false; reason: BackupFailure }
+
+/** 書き出しに入る設定の項目名(Settings の全項目) */
+export const SETTINGS_KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]
+
+/** 設定の項目の生の値が、定義上の型・範囲・選択肢に入っているか(NUMBER_RANGES 等を normalizeSettings と共有) */
+function isAcceptedValue(key: keyof Settings, value: unknown): boolean {
+  if (key === 'phrases') return isPhrasesAccepted(value)
+  if (key === 'phrasesVersion') return typeof value === 'number' && Number.isFinite(value)
+  // 生の値を範囲で検査する。連打無視だけは、下限未満を下限へ寄せる既存の扱い(normalizeSettings と同じ)を共有する
+  if (key === 'debounceMs') return inNumberRange('debounceMs', debounceCandidate(value))
+  if (key in NUMBER_RANGES) return inNumberRange(key as NumberKey, value)
+  if (key in ENUM_OPTIONS) return ENUM_OPTIONS[key as EnumKey].includes(value as string)
+  return typeof value === 'boolean'
+}
+
+/** フレーズは、アプリが書き出すグループだけの配列で、中身がすべて読めるものだけを受け入れる(読めない項目・未知のグループを黙って捨てない) */
+function isPhrasesAccepted(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const raw = value as Record<string, unknown>
+  if (Object.keys(raw).some((k) => !(PHRASE_GROUPS as string[]).includes(k))) return false
+  for (const group of PHRASE_GROUPS) {
+    const list = raw[group]
+    if (list === undefined) continue
+    if (!Array.isArray(list)) return false
+    if (normalizePhraseSets({ [group]: list })[group]?.length !== list.length) return false
+  }
+  return true
 }
 
 /**
- * 書き出した JSON 文字列を設定へ戻す。libra の書き出しでない(識別子・バージョンが合わない)、
- * JSON として読めない、オブジェクトでない場合は null(呼び出し側は今の設定を変えない)。
- * 値は検証し、欠けている・範囲外の項目は base(今の設定)のまま残す。本人に合わせた
+ * 書き出した JSON 文字列を設定へ戻す。理由別に失敗を返す(呼び出し側は今の設定を変えない)。
+ * - empty: 空のファイル
+ * - not-json: JSON として読めない・オブジェクトでない
+ * - not-libra: 識別子(app)が libra でない(他のアプリのファイル)
+ * - version: バージョンが合わない
+ * - invalid: 設定の項目の型・範囲が正しくない(1 つでもあれば全体を取り込まない)
+ * 成功したときの設定は、ファイルに無い項目を base(今の設定)のまま残す。本人に合わせた
  * スキャン間隔などが、取り込みで黙って既定値に戻らないようにする。
  */
+export function parseBackup(text: string, base: Settings = DEFAULT_SETTINGS): BackupParseResult {
+  if (text.trim() === '') return { ok: false, reason: 'empty' }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return { ok: false, reason: 'not-json' }
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return { ok: false, reason: 'not-json' }
+  }
+  const raw = parsed as Record<string, unknown>
+  if (raw.app !== EXPORT_APP) return { ok: false, reason: 'not-libra' }
+  if (raw.version !== EXPORT_VERSION) return { ok: false, reason: 'version' }
+  for (const key of SETTINGS_KEYS) {
+    if (raw[key] !== undefined && !isAcceptedValue(key, raw[key])) {
+      return { ok: false, reason: 'invalid' }
+    }
+  }
+  return { ok: true, settings: normalizeSettings(raw, base) }
+}
+
+/** parseBackup の成功時の設定だけを返す(失敗は null)。 */
 export function parseSettingsJson(
   text: string,
   base: Settings = DEFAULT_SETTINGS,
 ): Settings | null {
-  try {
-    const parsed: unknown = JSON.parse(text)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null
-    const raw = parsed as Record<string, unknown>
-    if (raw.app !== EXPORT_APP || raw.version !== EXPORT_VERSION) return null
-    return normalizeSettings(raw, base)
-  } catch {
-    return null
-  }
+  const result = parseBackup(text, base)
+  return result.ok ? result.settings : null
 }

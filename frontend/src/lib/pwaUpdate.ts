@@ -40,18 +40,6 @@ export function isUpdateCooldownActive(
   return elapsed >= 0 && elapsed < durationMs
 }
 
-/**
- * 渡された要素が「未確定の draft を持つ text 入力」か。data-draft 属性を持ち、値が空でないもの
- * （設定の取り込み欄に貼り付けた未取り込みの JSON など。消えると貼り直しになる）。
- * フォーカス中なら hard 相当として上限なしで待つ。
- */
-export function isUnsavedDraftElement(el: Element | null): boolean {
-  if (!el || !isEditingElement(el)) return false
-  if (!(el as HTMLElement).hasAttribute('data-draft')) return false
-  const value = (el as HTMLInputElement | HTMLTextAreaElement).value
-  return typeof value === 'string' && value !== ''
-}
-
 /** 渡された要素が文字入力中（text 系 input / textarea / contentEditable）か。 */
 export function isEditingElement(el: Element | null): boolean {
   if (!el) return false
@@ -73,7 +61,7 @@ export function shouldContinueDeferring(
   deferredMs: number,
   maxDeferMs: number = MAX_DEFER_MS,
 ): boolean {
-  if (state.emergency || state.busy === 'hard' || isUnsavedDraftElement(state.el)) return true
+  if (state.emergency || state.busy === 'hard') return true
   return (isEditingElement(state.el) || state.busy === 'soft') && deferredMs < maxDeferMs
 }
 
@@ -137,12 +125,12 @@ export function createUpdateFlow(deps: UpdateFlowDeps): UpdateFlow {
       emergency: deps.isEmergency(),
     })
     const isHard = (state: ReturnType<typeof stateNow>) =>
-      state.emergency || state.busy === 'hard' || isUnsavedDraftElement(state.el)
+      state.emergency || state.busy === 'hard'
     const waitForIdle = () => {
       if (disposed) return
       const state = stateNow()
       if (shouldContinueDeferring(state, deferredMs)) {
-        // 緊急中・hard busy・未確定 draft の入力中は待ち時間を数えない（解除直後に通常の保護なしで進まないように）。
+        // 緊急中・hard busy は待ち時間を数えない（解除直後に通常の保護なしで進まないように）。
         // 直近 5 秒以内に入力があれば soft の経過も進めない（操作の最中に上限で打ち切らない）
         if (isHard(state)) deferredMs = 0
         else if (!deps.isInputActive?.()) deferredMs += DEFER_CHECK_INTERVAL_MS

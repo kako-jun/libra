@@ -223,10 +223,10 @@ describe('Issue #148: 値を選ぶ欄はラジオボタン', () => {
   )
 
   it.each(['a', 'Backspace', 'ArrowLeft', 'Home', 'End'])(
-    '設定データの textarea の「%s」は、文字の入力・編集なので閉じない',
+    'フレーズ編集の入力欄の「%s」は、文字の入力・編集なので閉じない',
     (key) => {
-      const { container, panel } = openTab('データ')
-      const area = panel.querySelector('textarea') as HTMLTextAreaElement
+      const { container, panel } = openTab('フレーズ')
+      const area = panel.querySelector('.phrase-row input') as HTMLInputElement
       area.focus()
       expect(fireEvent.keyDown(area, { key })).toBe(true)
       expect(menuOpen(container)).toBe(true)
@@ -278,8 +278,8 @@ describe('Issue #148: 値を選ぶ欄はラジオボタン', () => {
   it.each(['a', 'Backspace', 'ArrowLeft'])(
     '文字を入力する欄の「%s」の押しっぱなしは、閉じず、入力を止めない',
     (key) => {
-      const { container, panel } = openTab('データ')
-      const area = panel.querySelector('textarea') as HTMLTextAreaElement
+      const { container, panel } = openTab('フレーズ')
+      const area = panel.querySelector('.phrase-row input') as HTMLInputElement
       expect(pressRepeat(area, key)).toBe(true)
       expect(menuOpen(container)).toBe(true)
     },

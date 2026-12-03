@@ -13,7 +13,8 @@
     "e2e:navigation": "node e2e/navigation.e2e.mjs",
     "e2e:layout": "node e2e/layout.e2e.mjs",
     "e2e:theme": "node e2e/theme.e2e.mjs",
-    "e2e:font": "node e2e/font.e2e.mjs"
+    "e2e:font": "node e2e/font.e2e.mjs",
+    "e2e:data": "node e2e/data.e2e.mjs"
   },
   "dependencies": {
     "solid-js": "^1.9.0"

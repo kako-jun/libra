@@ -40,8 +40,8 @@ npm run dev
 ```bash
 cd frontend
 npm run build          # dist/ を作る(scripts/generate-precache-manifest.mjs が sw.js に precache 一覧を埋め込む。vite build だけでは足りない)
-npm run e2e            # 下の5種類を順に全件実行する
-npm run e2e:offline    # 種類ごとに単独でも実行できる(e2e:navigation / e2e:layout / e2e:theme / e2e:font)
+npm run e2e            # 下の6種類を順に全件実行する
+npm run e2e:offline    # 種類ごとに単独でも実行できる(e2e:navigation / e2e:layout / e2e:theme / e2e:font / e2e:data)
 E2E_ONLY=theme-parity npm run e2e:theme   # 検査名で絞る(カンマ区切りで複数可)
 E2E_PORT=4490 npm run e2e                 # 全検査を 1 つのポートで順に実行する(ポートの衝突を避ける)
 E2E_SHARD=2/5 npm run e2e:layout          # 検査を所要の重みで 5 分割した 2 番目だけ実行する(CI の layout-2 と同じ)
