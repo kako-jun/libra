@@ -204,9 +204,9 @@ function message(
   id: string,
   label: string,
   text: string,
-  tone?: Tone,
-  icon?: TileIconKey,
+  options: { tone?: Tone; icon?: TileIconKey } = {},
 ): MenuItem {
+  const { tone, icon } = options
   return { id, label, ...(icon ? { icon } : {}), action: { type: 'message', text, tone } }
 }
 
@@ -231,9 +231,9 @@ function navigate(
   id: string,
   label: string,
   screen: ScreenId,
-  phrases?: PhraseSets,
-  icon?: TileIconKey,
+  options: { phrases?: PhraseSets; icon?: TileIconKey } = {},
 ): MenuItem {
+  const { phrases, icon } = options
   return {
     id,
     label,
@@ -253,7 +253,7 @@ function phraseItems(group: PhraseGroup, phrases?: PhraseSets): MenuItem[] {
           label: p.label,
           action: { type: 'painLocation', label: p.label, text: p.text, tone: p.tone },
         }
-      : message(p.id, p.label, p.text, p.tone),
+      : message(p.id, p.label, p.text, { tone: p.tone }),
   )
 }
 
@@ -283,16 +283,21 @@ export function buildHomeMenu(options: HomeMenuOptions = {}): MenuItem[] {
     // 伝達が無いときも位置を空けない(出入りで はい・いいえ の位置を動かさない)
     { id: 'repeat', label: 'もう一度', icon: 'repeat', action: { type: 'repeat' } },
     // はい・いいえ は添字 2・3。2 列・4 列・5 列のどの格子でも同じ段で左右に隣り合う(Issue #126)
-    message('yes', 'はい', 'はい。', undefined, 'yes'),
-    message('no', 'いいえ', 'いいえ。', undefined, 'no'),
+    message('yes', 'はい', 'はい。', { icon: 'yes' }),
+    message('no', 'いいえ', 'いいえ。', { icon: 'no' }),
     // 並びは 快 → 不快 → 要望(Issue #93)。続けて・やめて・変えて(質問への受動の答え)を
     // 先に、要望(会話寄り)を後ろに置く
-    navigate('comfort-nav', '快', 'comfort', options.phrases, 'comfort'),
-    navigate('discomfort-nav', '不快', 'discomfort', options.phrases, 'discomfort'),
-    navigate('requests-nav', '要望', 'requests', options.phrases, 'requests'),
-    navigate('letters-nav', '文字盤', 'letters', undefined, 'letters'),
+    navigate('comfort-nav', '快', 'comfort', { phrases: options.phrases, icon: 'comfort' }),
+    navigate('discomfort-nav', '不快', 'discomfort', {
+      phrases: options.phrases,
+      icon: 'discomfort',
+    }),
+    navigate('requests-nav', '要望', 'requests', { phrases: options.phrases, icon: 'requests' }),
+    navigate('letters-nav', '文字盤', 'letters', { icon: 'letters' }),
     // 上級者向けの逃げ道。文字盤より後ろ(優先度は最下位)
-    ...(options.morseEnabled ? [navigate('morse-nav', 'モールス', 'morse', undefined, 'morse')] : []),
+    ...(options.morseEnabled
+      ? [navigate('morse-nav', 'モールス', 'morse', { icon: 'morse' })]
+      : []),
   ])
 }
 
@@ -342,9 +347,9 @@ export function buildEmergencyReleaseMenu(): MenuItem[] {
 // 「その他」は暑い/寒い/喉が渇いた/かゆい/眠れないを discomfortOther へ退避する。
 export function buildDiscomfortMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen([
-    navigate('pain-nav', '痛い', 'painLocation', phrases),
+    navigate('pain-nav', '痛い', 'painLocation', { phrases }),
     ...phraseItems('discomfort', phrases),
-    navigate('discomfort-other-nav', 'その他', 'discomfortOther', phrases),
+    navigate('discomfort-other-nav', 'その他', 'discomfortOther', { phrases }),
   ])
 }
 
@@ -370,10 +375,10 @@ export function buildPainIntensityMenu(pain?: PainChoice): MenuItem[] {
       `pain-${intensity}`,
       PAIN_INTENSITY_WORDS[intensity],
       composePainText(pain.text, intensity),
-      tone(intensity),
+      { tone: tone(intensity) },
     )
   return subScreen([
-    message('pain-only', '場所だけ', pain.text, pain.tone),
+    message('pain-only', '場所だけ', pain.text, { tone: pain.tone }),
     intensityItem('little'),
     intensityItem('quite'),
     intensityItem('very'),
@@ -391,7 +396,7 @@ export function buildComfortMenu(phrases?: PhraseSets): MenuItem[] {
     message('continue', '続けて', '続けてください。'),
     message('stop', 'やめて', 'やめてください。'),
     message('change', '変えて', '変えてください。'),
-    navigate('feelings-nav', '気分', 'feelings', phrases),
+    navigate('feelings-nav', '気分', 'feelings', { phrases }),
   ])
 }
 
