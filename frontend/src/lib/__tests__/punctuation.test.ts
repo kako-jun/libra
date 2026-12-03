@@ -29,6 +29,7 @@
 import { describe, expect, it } from 'vitest'
 import appSrc from '../../App.tsx?raw'
 import phraseEditorSrc from '../../PhraseEditor.tsx?raw'
+import dataSectionSrc from '../../DataSection.tsx?raw'
 import menusSrc from '../menus.ts?raw'
 import phrasesSrc from '../phrases.ts?raw'
 import guidanceSrc from '../guidance.ts?raw'
@@ -63,6 +64,7 @@ import { DEFAULT_SETTINGS, parseSettingsJson } from '../settings'
 const SOURCES: Record<string, string> = {
   'App.tsx': appSrc,
   'PhraseEditor.tsx': phraseEditorSrc,
+  'DataSection.tsx': dataSectionSrc,
   'lib/menus.ts': menusSrc,
   'lib/phrases.ts': phrasesSrc,
   'lib/guidance.ts': guidanceSrc,
@@ -421,11 +423,13 @@ describe('Issue #46 文言の規則(静的検査)', () => {
     for (const b of bad) expect(b.endsWith('。')).toBe(true)
   })
 
-  it('設定バックアップ/リセットの状態文(PhraseEditor)は全て句点で終わる', () => {
-    const src = read('PhraseEditor.tsx')
-    const statuses = [...src.matchAll(/setBackupStatus\(\s*'([^']*)'\s*,?\s*\)/g)].map((m) => m[1])
-    // 設定全体の既定化(状態文2件)を廃止した(Issue #117)ため 5 件
-    expect(statuses.length).toBe(5)
+  it('データタブ(DataSection)の状態文は全て句点で終わる', () => {
+    const src = read('DataSection.tsx')
+    const statuses = [...src.matchAll(/text: [`']([^`']*)[`'],?/g)].map((m) => m[1])
+    expect(statuses.length).toBeGreaterThanOrEqual(5)
     for (const s of statuses) expect(endsWithKuten(s), s).toBe(true)
+    const messages = [...src.matchAll(/return '([^']*)'/g)].map((m) => m[1])
+    expect(messages.length).toBe(6) // 失敗の理由別の文
+    for (const s of messages) expect(endsWithKuten(s), s).toBe(true)
   })
 })

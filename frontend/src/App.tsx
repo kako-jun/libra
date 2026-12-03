@@ -41,7 +41,8 @@ import {
 } from './lib/offlineReady'
 import { computeGridLayout } from './lib/gridLayout'
 import { applyHeadingFit } from './lib/fitHeading'
-import PhraseEditor, { SettingsBackup } from './PhraseEditor'
+import PhraseEditor from './PhraseEditor'
+import { DataSection } from './DataSection'
 import TileIcon from './TileIcon'
 import TilePreview from './TilePreview'
 import RangeField from './RangeField'
@@ -813,10 +814,11 @@ export default function App() {
     goTo('home')
   }
 
-  // Issue #8: 書き出した設定の取り込み。検証済みの設定で丸ごと置き換える
-  const replaceSettings = (next: Settings) => {
-    saveSettings(next)
+  // Issue #8: 書き出した設定の取り込み。検証済みの設定で丸ごと置き換える。保存できなければ false で、今の設定を変えない
+  const replaceSettings = (next: Settings): boolean => {
+    if (!saveSettings(next)) return false
     setSettings(next)
+    return true
   }
 
   // Issue #118: 利用回数(Nostalgic カウンター)。起動時に 1 回だけ取りに行く。オフライン・失敗は null のままで、
@@ -858,7 +860,9 @@ export default function App() {
 
   // Issue #117: 開いているタブの設定だけを初期値に戻す。ほかのタブの設定・緊急状態・スキャンには触れない
   const resetSection = (section: SettingsSection) => {
-    replaceSettings(resetSettingsSection(settings(), section))
+    const next = resetSettingsSection(settings(), section)
+    saveSettings(next)
+    setSettings(next)
   }
 
   const updateSettings = (patch: Partial<Settings>) => {
@@ -2726,7 +2730,7 @@ export default function App() {
                 aria-labelledby="caregiver-tab-backup"
                 tabindex="0"
               >
-                <SettingsBackup settings={settings()} replaceSettings={replaceSettings} />
+                <DataSection settings={settings()} applySettings={replaceSettings} />
               </div>
             </Show>
 

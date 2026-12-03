@@ -10,7 +10,6 @@ import {
   canStartUpdateFlow,
   createUpdateFlow,
   isEditingElement,
-  isUnsavedDraftElement,
   isUpdateCooldownActive,
   shouldContinueDeferring,
   showUpdateOverlay,
@@ -23,47 +22,6 @@ describe('isUpdateCooldownActive', () => {
     expect(isUpdateCooldownActive(1000, 1000 + UPDATE_COOLDOWN_MS - 1)).toBe(true)
     expect(isUpdateCooldownActive(1000, 1000 + UPDATE_COOLDOWN_MS)).toBe(false)
     expect(isUpdateCooldownActive(5000, 1000)).toBe(false) // 未来時刻は cooldown としない
-  })
-})
-
-describe('isUnsavedDraftElement', () => {
-  const mk = (html: string) => {
-    const d = document.createElement('div')
-    d.innerHTML = html
-    return d.firstElementChild as Element
-  }
-  it('data-draft があり値が非空の text 入力・textarea だけ true', () => {
-    expect(isUnsavedDraftElement(null)).toBe(false)
-    const ta = mk('<textarea data-draft></textarea>') as HTMLTextAreaElement
-    expect(isUnsavedDraftElement(ta)).toBe(false) // 値が空
-    ta.value = 'x'
-    expect(isUnsavedDraftElement(ta)).toBe(true)
-    const input = mk('<input type="text" data-draft value="a">')
-    expect(isUnsavedDraftElement(input)).toBe(true)
-    expect(isUnsavedDraftElement(mk('<input type="text" data-draft>'))).toBe(false)
-  })
-  it('data-draft が無ければ値があっても false。text 入力でない要素も false', () => {
-    const ta = mk('<textarea></textarea>') as HTMLTextAreaElement
-    ta.value = 'x'
-    expect(isUnsavedDraftElement(ta)).toBe(false)
-    expect(isUnsavedDraftElement(mk('<input type="range" data-draft value="3">'))).toBe(false)
-    expect(isUnsavedDraftElement(mk('<button data-draft></button>'))).toBe(false)
-  })
-  it('contentEditable は data-draft があっても value が無いので false', () => {
-    const ce = mk('<div data-draft></div>') as HTMLElement
-    Object.defineProperty(ce, 'isContentEditable', { value: true })
-    expect(isUnsavedDraftElement(ce)).toBe(false)
-  })
-  it('フォーカスの有無は要素の判定に影響しない（フォーカス中かは呼び出し側が activeElement で渡す）', () => {
-    const ta = mk('<textarea data-draft></textarea>') as HTMLTextAreaElement
-    ta.value = 'x'
-    document.body.appendChild(ta)
-    expect(isUnsavedDraftElement(ta)).toBe(true)
-    ta.focus()
-    expect(isUnsavedDraftElement(document.activeElement)).toBe(true)
-    ta.blur()
-    expect(isUnsavedDraftElement(document.activeElement)).toBe(false) // body
-    ta.remove()
   })
 })
 
@@ -387,20 +345,6 @@ describe('createUpdateFlow', () => {
     vi.advanceTimersByTime(MAX_DEFER_MS - DEFER_CHECK_INTERVAL_MS)
     expect(calls.overlay).toBe(0)
     vi.advanceTimersByTime(DEFER_CHECK_INTERVAL_MS * 2)
-    expect(calls.overlay).toBe(1)
-    vi.useRealTimers()
-  })
-
-  it('未確定 draft を持つフォーカス中の text 入力は hard 相当で上限なしに待つ', () => {
-    const ta = document.createElement('textarea')
-    ta.setAttribute('data-draft', '')
-    ta.value = '{"a":1}'
-    const { flow, calls } = makeFlow({ active: () => ta })
-    flow.trigger()
-    vi.advanceTimersByTime(MAX_DEFER_MS * 5)
-    expect(calls.overlay).toBe(0)
-    ta.value = ''
-    vi.advanceTimersByTime(MAX_DEFER_MS + DEFER_CHECK_INTERVAL_MS) // 空なら通常の text 入力（上限あり）
     expect(calls.overlay).toBe(1)
     vi.useRealTimers()
   })

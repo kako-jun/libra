@@ -791,27 +791,6 @@ describe('App', () => {
     expect(container.querySelector('.caregiver-panel')).toBeNull() // 80秒後には閉じている
   })
 
-  it('Issue #8: 取り込みは1回目は確認、2回目で既存設定の上に反映される', () => {
-    window.localStorage.setItem('libra', JSON.stringify({ intervalMs: 3000 }))
-    const { container } = render(() => <App />)
-    openCaregiverMenu(container)
-    selectCaregiverTab(container, 'データ')
-    const editor = container.querySelector('.settings-backup') as HTMLElement
-    const textarea = editor.querySelector('textarea') as HTMLTextAreaElement
-    fireEvent.input(textarea, {
-      target: { value: JSON.stringify({ app: 'libra', version: 1, headHoldMultiplier: 4 }) },
-    })
-    clickButton(editor, '取り込み')
-    expect(editor.textContent).toContain('もう一度')
-    expect(
-      JSON.parse(window.localStorage.getItem('libra') ?? '{}').headHoldMultiplier,
-    ).toBeUndefined()
-    clickButton(editor, '取り込み')
-    const saved = JSON.parse(window.localStorage.getItem('libra') ?? '{}')
-    expect(saved.headHoldMultiplier).toBe(4)
-    expect(saved.intervalMs).toBe(3000) // 取り込みに無かった項目は今の値のまま
-  })
-
   it('Issue #8: 表示されない項目には編集画面で理由が出る', () => {
     window.localStorage.setItem(
       'libra',
@@ -2521,57 +2500,20 @@ describe('App', () => {
       expect(container.querySelector('.phrase-editor')).not.toBeNull()
       selectCaregiverTab(container, 'データ')
       expect(container.querySelector('.phrase-editor')).toBeNull()
-      expect(container.querySelector('.settings-backup')).not.toBeNull()
+      expect(container.querySelector('.data-section')).not.toBeNull()
     })
 
-    it('書き出し/取り込みはデータタブにあり、フレーズタブには無い', () => {
+    it('書き出し/取り込みはデータタブにあり、フレーズタブには無い。貼り付け欄は無い', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
       selectCaregiverTab(container, 'フレーズ')
-      expect(buttonByText(container, '書き出し')).toBeUndefined()
-      expect(buttonByText(container, '取り込み')).toBeUndefined()
+      expect(buttonByText(container, 'ファイルに保存')).toBeUndefined()
+      expect(buttonByText(container, 'ファイルを選んで取り込み')).toBeUndefined()
+      selectCaregiverTab(container, 'データ')
+      expect(buttonByText(container, 'ファイルに保存')).toBeTruthy()
+      expect(buttonByText(container, 'ファイルを選んで取り込み')).toBeTruthy()
       expect(container.querySelector('textarea')).toBeNull()
-      selectCaregiverTab(container, 'データ')
-      expect(buttonByText(container, '書き出し')).toBeTruthy()
-      expect(buttonByText(container, '取り込み')).toBeTruthy()
-      expect(container.querySelector('textarea')).not.toBeNull()
-    })
-
-    it('データタブで書き出し → 取り込み(2 段階)が機能する', () => {
-      window.localStorage.setItem('libra', JSON.stringify({ intervalMs: 3000 }))
-      const { container } = render(() => <App />)
-      openCaregiverMenu(container)
-      selectCaregiverTab(container, 'データ')
-      fireEvent.click(buttonByText(container, '書き出し'))
-      const textarea = container.querySelector('textarea') as HTMLTextAreaElement
-      const exported = JSON.parse(textarea.value)
-      expect(exported.intervalMs).toBe(3000)
-      fireEvent.input(textarea, {
-        target: { value: JSON.stringify({ ...exported, intervalMs: 2000 }) },
-      })
-      fireEvent.click(buttonByText(container, '取り込み'))
-      expect(container.textContent).toContain('もう一度')
-      expect(JSON.parse(window.localStorage.getItem('libra') ?? '{}').intervalMs).toBe(3000)
-      fireEvent.click(buttonByText(container, '取り込み'))
-      expect(JSON.parse(window.localStorage.getItem('libra') ?? '{}').intervalMs).toBe(2000)
-    })
-
-    it('取り込み欄の data-draft は貼り付けた未取り込みの値だけに付く（書き出し結果・取り込み成功後は付かない）', () => {
-      const { container } = render(() => <App />)
-      openCaregiverMenu(container)
-      selectCaregiverTab(container, 'データ')
-      const textarea = container.querySelector('textarea') as HTMLTextAreaElement
-      expect(textarea.hasAttribute('data-draft')).toBe(false)
-      fireEvent.click(buttonByText(container, '書き出し'))
-      expect(textarea.value).not.toBe('')
-      expect(textarea.hasAttribute('data-draft')).toBe(false) // 書き出し結果の表示
-      const exported = JSON.parse(textarea.value)
-      fireEvent.input(textarea, { target: { value: JSON.stringify({ ...exported, intervalMs: 2000 }) } })
-      expect(textarea.hasAttribute('data-draft')).toBe(true) // 貼り付けた未取り込み
-      fireEvent.click(buttonByText(container, '取り込み'))
-      fireEvent.click(buttonByText(container, '取り込み'))
-      expect(textarea.hasAttribute('data-draft')).toBe(false) // 取り込み成功後
-      expect(textarea.value).toBe('')
+      expect(container.querySelector('input[type="file"]')).not.toBeNull()
     })
 
     it('スキャンタブのスライダー値は別タブへ移って戻っても保持される', () => {
@@ -2588,7 +2530,7 @@ describe('App', () => {
       ).toBe('2500')
     })
 
-    it('仕様固定: タブを切り替えるとフレーズのグループ選択とバックアップの貼り付け途中テキストは破棄される', () => {
+    it('仕様固定: タブを切り替えるとフレーズのグループ選択は破棄される', () => {
       const activeGroup = (c: HTMLElement) =>
         c
           .querySelector('.phrase-editor [role="radiogroup"] input:checked')
@@ -2599,14 +2541,9 @@ describe('App', () => {
       const initialGroup = activeGroup(container)
       chooseRadio(container.querySelector('.phrase-editor') as HTMLElement, '要望')
       expect(activeGroup(container)).toBe('要望')
-      selectCaregiverTab(container, 'データ')
-      fireEvent.input(container.querySelector('textarea') as HTMLTextAreaElement, {
-        target: { value: '貼り付け途中' },
-      })
+      selectCaregiverTab(container, '表示')
       selectCaregiverTab(container, 'フレーズ')
       expect(activeGroup(container)).toBe(initialGroup)
-      selectCaregiverTab(container, 'データ')
-      expect((container.querySelector('textarea') as HTMLTextAreaElement).value).toBe('')
     })
 
     it('全 10 タブのクリック巡回と矢印巡回で console.error / console.warn が出ない', () => {

@@ -20,7 +20,7 @@ import {
   type Phrase,
   type PhraseGroup,
 } from './lib/phrases'
-import { exportSettingsJson, parseSettingsJson, type Settings } from './lib/settings'
+import type { Settings } from './lib/settings'
 
 /**
  * 編集先の一覧(Issue #145)。ホームからのパネルの階層を字下げで示す。name は実際のパネル名で、
@@ -237,92 +237,6 @@ export default function PhraseEditor(props: PhraseEditorProps) {
           フレーズを追加
         </button>
       </div>
-    </section>
-  )
-}
-
-interface SettingsBackupProps {
-  settings: Settings
-  /** 取り込んだ設定で丸ごと置き換える */
-  replaceSettings: (next: Settings) => void
-}
-
-/** 設定の書き出し/取り込み(端末の入れ替え用)。介助者メニューの「データ」タブ */
-export function SettingsBackup(props: SettingsBackupProps) {
-  const [backupText, setBackupText] = createSignal('')
-  // 利用者が貼り付け・入力した未取り込みの値か（PWA 更新の再起動で守る対象。pwaUpdate の data-draft）。
-  // 書き出し結果の表示・取り込み成功後は false（消えても貼り直しにならない）
-  const [pastedDraft, setPastedDraft] = createSignal(false)
-  const [backupStatus, setBackupStatus] = createSignal('')
-  // 取り込みは今の設定を上書きするため、1回目は確認の表示だけにして2回目で実行する
-  const [importArmed, setImportArmed] = createSignal(false)
-  const doExport = () => {
-    const json = exportSettingsJson(props.settings)
-    setBackupText(json)
-    setPastedDraft(false)
-    // 端末によってはクリップボードが使えない。使えなければ下の欄から手でコピーしてもらう
-    const fallback = () => setBackupStatus('書き出しました。下の欄からコピーしてください。')
-    if (!navigator.clipboard) {
-      fallback()
-      return
-    }
-    navigator.clipboard
-      .writeText(json)
-      .then(() => setBackupStatus('書き出してコピーしました。'))
-      .catch(fallback)
-  }
-
-  const doImport = () => {
-    // 今の設定を土台に、書き出しに含まれる検証済みの項目だけを上書きする
-    const next = parseSettingsJson(backupText(), props.settings)
-    if (!next) {
-      setImportArmed(false)
-      setBackupStatus('取り込めません。このアプリで書き出した設定を貼り付けてください。')
-      return
-    }
-    if (!importArmed()) {
-      setImportArmed(true)
-      setBackupStatus(
-        '取り込むと今の設定が書き換わります。よければもう一度「取り込み」を押してください。',
-      )
-      return
-    }
-    setImportArmed(false)
-    props.replaceSettings(next)
-    setBackupText('')
-    setPastedDraft(false)
-    setBackupStatus('取り込みました。')
-  }
-
-  return (
-    <section class="settings-backup" aria-label="設定データ">
-      <div class="caregiver-field">
-        <span>設定の書き出しと取り込み</span>
-        <textarea
-          rows="4"
-          data-draft={pastedDraft() ? '' : undefined}
-          value={backupText()}
-          onInput={(event) => {
-            setBackupText(event.currentTarget.value)
-            setPastedDraft(true)
-            setImportArmed(false)
-          }}
-          placeholder="書き出した設定をここに貼り付けて取り込みます。"
-        />
-        <div class="phrase-actions">
-          <button type="button" class="caregiver-action" onClick={doExport}>
-            書き出し
-          </button>
-          <button type="button" class="caregiver-action" onClick={doImport}>
-            取り込み
-          </button>
-        </div>
-      </div>
-      <Show when={backupStatus()}>
-        <p class="caregiver-status" role="status">
-          {backupStatus()}
-        </p>
-      </Show>
     </section>
   )
 }

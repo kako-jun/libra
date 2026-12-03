@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_SETTINGS,
+  PROBE_SETTINGS,
+  SETTINGS_KEYS,
   SETTINGS_SECTION_KEYS,
+  backupFileName,
   exportSettingsJson,
+  parseBackup,
   loadSettings,
   normalizeSettings,
   parseSettingsJson,
@@ -11,6 +15,7 @@ import {
   type Settings,
   type SettingsSection,
 } from '../settings'
+import { PHRASES_VERSION } from '../phrases'
 
 describe('normalizeSettings', () => {
   it('すべて正常値なら変更せず通過する', () => {
@@ -296,7 +301,7 @@ describe('saveSettings', () => {
       expect(parseSettingsJson(JSON.stringify({ app: 'libra', version: 99 }))).toBeNull()
     })
 
-    it('取り込みは今の設定を土台にし、欠けた・範囲外の項目は今の値のまま残す', () => {
+    it('取り込みは今の設定を土台にし、ファイルにない項目は今の値のまま残す', () => {
       const current = {
         ...DEFAULT_SETTINGS,
         intervalMs: 3000,
@@ -304,13 +309,81 @@ describe('saveSettings', () => {
         phrases: { painLocation: [{ id: 'c1', label: '首', text: '首が痛いです' }] },
       }
       const next = parseSettingsJson(
-        JSON.stringify({ app: 'libra', version: 1, headHoldMultiplier: 4, intervalMs: 99999 }),
+        JSON.stringify({ app: 'libra', version: 1, headHoldMultiplier: 4 }),
         current,
       )
       expect(next?.headHoldMultiplier).toBe(4) // 取り込んだ値
-      expect(next?.intervalMs).toBe(3000) // 範囲外は今の値
-      expect(next?.debounceMs).toBe(1200) // 無い項目は今の値
+      expect(next?.intervalMs).toBe(3000) // 無い項目は今の値
+      expect(next?.debounceMs).toBe(1200)
       expect(next?.phrases).toEqual(current.phrases) // フレーズが無ければ今のフレーズを残す
+    })
+
+    it('範囲外・型違いの項目が 1 つでもあれば、全体を取り込まない(invalid)', () => {
+      const bad: Record<string, unknown>[] = [
+        { intervalMs: 99999 },
+        { intervalMs: '2000' },
+        { hapticsEnabled: 'yes' },
+        { theme: 'neon' },
+        { morseDashMs: 10 },
+        { phrases: [] },
+        { phrases: { painLocation: 'x' } },
+        { phrases: { painLocation: [{ id: 'a' }] } },
+        { phrasesVersion: 'x' },
+      ]
+      for (const extra of bad) {
+        const text = JSON.stringify({ app: 'libra', version: 1, headHoldMultiplier: 4, ...extra })
+        expect(parseBackup(text), JSON.stringify(extra)).toEqual({ ok: false, reason: 'invalid' })
+      }
+    })
+
+    it('失敗は理由別: 空・JSONでない・他アプリ・バージョン違い', () => {
+      expect(parseBackup('')).toEqual({ ok: false, reason: 'empty' })
+      expect(parseBackup('  \n')).toEqual({ ok: false, reason: 'empty' })
+      expect(parseBackup('{not json')).toEqual({ ok: false, reason: 'not-json' })
+      expect(parseBackup('[1]')).toEqual({ ok: false, reason: 'not-json' })
+      expect(parseBackup(JSON.stringify({ app: 'esuna', version: 1, data: {} }))).toEqual({
+        ok: false,
+        reason: 'not-libra',
+      })
+      expect(parseBackup(JSON.stringify({ app: 'libra', version: 99 }))).toEqual({
+        ok: false,
+        reason: 'version',
+      })
+    })
+
+    it('書き出しに入るのは libra の設定の項目だけ(画像・緊急の状態は入らない)', () => {
+      window.localStorage.setItem('libra:photo', 'data:image/png;base64,AAAA')
+      window.localStorage.setItem('libra:emergency', '{"active":true}')
+      const exported = JSON.parse(exportSettingsJson(DEFAULT_SETTINGS))
+      expect(Object.keys(exported).sort()).toEqual(['app', 'version', ...SETTINGS_KEYS].sort())
+      expect(JSON.stringify(exported)).not.toContain('AAAA')
+      expect(JSON.stringify(exported)).not.toContain('active')
+    })
+
+    it('検査用の設定は、全項目が既定と違う(項目を足したらここも直す)', () => {
+      for (const key of SETTINGS_KEYS) {
+        expect(PROBE_SETTINGS[key], key).not.toEqual(DEFAULT_SETTINGS[key])
+      }
+      expect(Object.keys(PROBE_SETTINGS).sort()).toEqual([...SETTINGS_KEYS].sort())
+    })
+
+    it('書き出しの全項目が検査を通り、往復で変わらない', () => {
+      const custom = { ...PROBE_SETTINGS, phrasesVersion: PHRASES_VERSION }
+      const back = parseBackup(exportSettingsJson(custom), DEFAULT_SETTINGS)
+      expect(back).toEqual({ ok: true, settings: custom })
+    })
+
+    it('ファイル名は libra-年-月-日.json', () => {
+      expect(backupFileName(new Date(2026, 11, 3))).toBe('libra-2026-12-03.json')
+    })
+
+    it('保存できないとき saveSettings は false', () => {
+      const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('quota')
+      })
+      expect(saveSettings(DEFAULT_SETTINGS)).toBe(false)
+      spy.mockRestore()
+      expect(saveSettings(DEFAULT_SETTINGS)).toBe(true)
     })
 
     it('書き出しの phrases があればそれで置き換える', () => {

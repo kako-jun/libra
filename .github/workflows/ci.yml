@@ -144,6 +144,7 @@ jobs:
           - { suite: layout, label: layout-5, shard: '5/5' }
           - { suite: theme, label: theme }
           - { suite: font, label: font }
+          - { suite: data, label: data }
     defaults:
       run:
         working-directory: frontend

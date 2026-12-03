@@ -1,7 +1,7 @@
 // 介助者設定の localStorage 読み書き・検証。
 // 正本: docs/requirements.md §3.3, §6
 
-import { PHRASES_VERSION, normalizePhraseSets, type PhraseSets } from './phrases'
+import { PHRASES_VERSION, PHRASE_GROUPS, normalizePhraseSets, type PhraseSets } from './phrases'
 import type { ActivateOn } from './switchInput'
 import { HAPTIC_STRENGTHS, type HapticStrength } from './feedback'
 
@@ -264,41 +264,132 @@ export function loadSettings(): Settings {
   }
 }
 
-/** localStorage に設定を保存する。例外は握りつぶす。 */
-export function saveSettings(settings: Settings): void {
+/** localStorage に設定を保存する。保存できたら true。例外は握りつぶす(保存できなくても既定値で動き続ける) */
+export function saveSettings(settings: Settings): boolean {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+    return true
   } catch {
-    // 保存できなくても既定値で動き続ける
+    return false
   }
 }
 
 /** 書き出した JSON であることを示す識別子。他アプリの JSON を取り込まないための印 */
-const EXPORT_APP = 'libra'
-const EXPORT_VERSION = 1
+export const EXPORT_APP = 'libra'
+export const EXPORT_VERSION = 1
 
-/** Issue #8: 設定(フレーズ編集を含む)を端末の入れ替え用の JSON 文字列にする。 */
+/** 取り込めるファイルの大きさの上限(誤って大きなファイルを選んだときに固まらないため) */
+export const BACKUP_MAX_BYTES = 1024 * 1024
+
+/** Issue #8: 設定(フレーズ編集を含む)を端末の入れ替え用の JSON 文字列にする。書き出すのは `libra` キーの設定だけ。 */
 export function exportSettingsJson(settings: Settings): string {
   return JSON.stringify({ app: EXPORT_APP, version: EXPORT_VERSION, ...settings }, null, 2)
 }
 
+/** 書き出しファイルの名前。例: libra-2026-12-03.json(日付は端末の現地時間) */
+export function backupFileName(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${EXPORT_APP}-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.json`
+}
+
+export type BackupFailure = 'empty' | 'not-json' | 'not-libra' | 'version' | 'invalid'
+
+export type BackupParseResult =
+  | { ok: true; settings: Settings }
+  | { ok: false; reason: BackupFailure }
+
 /**
- * 書き出した JSON 文字列を設定へ戻す。libra の書き出しでない(識別子・バージョンが合わない)、
- * JSON として読めない、オブジェクトでない場合は null(呼び出し側は今の設定を変えない)。
- * 値は検証し、欠けている・範囲外の項目は base(今の設定)のまま残す。本人に合わせた
+ * 値の検査用の「全項目を既定と違う有効値にした」設定。ある項目が受け入れられたかは、
+ * 既定を土台にした結果と、これを土台にした結果が一致するかで分かる(捨てられた項目は土台の値になり、食い違う)。
+ * 全項目が既定と違うことはテストで縛る(項目を足して忘れると検査が効かなくなるため)。
+ */
+export const PROBE_SETTINGS: Settings = {
+  intervalMs: 2000,
+  headHoldMultiplier: 2,
+  debounceMs: 700,
+  minHoldMs: 300,
+  activateOn: 'release',
+  pressMode: 'anywhere',
+  hapticsEnabled: false,
+  hapticsStrength: 'strong',
+  hapticSoundWhenVoiceOff: true,
+  hapticSoundAlso: true,
+  morseEnabled: true,
+  morseDashMs: 700,
+  morseLetterGapMs: 1800,
+  morseWordGapMs: 5000,
+  auditoryScan: true,
+  voiceMode: 'full',
+  fontSize: 'large',
+  highContrast: true,
+  theme: 'dark',
+  phrases: { painLocation: [] },
+  phrasesVersion: PHRASES_VERSION + 100,
+}
+
+/** 書き出しに入る設定の項目名(Settings の全項目) */
+export const SETTINGS_KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]
+
+/** 設定の項目の値が、型・範囲とも受け入れられるか。1 項目ずつ、normalizeSettings の判定をそのまま使う */
+function isAcceptedValue(key: keyof Settings, value: unknown): boolean {
+  if (key === 'phrases') return isPhrasesAccepted(value)
+  if (key === 'phrasesVersion') return typeof value === 'number' && Number.isFinite(value)
+  const probe = { [key]: value }
+  const a = normalizeSettings(probe, DEFAULT_SETTINGS)[key]
+  const b = normalizeSettings(probe, PROBE_SETTINGS)[key]
+  return a === b
+}
+
+/** フレーズは、グループごとの配列で、中身がすべて読めるものだけを受け入れる(読めない項目を黙って捨てない) */
+function isPhrasesAccepted(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const raw = value as Record<string, unknown>
+  for (const group of PHRASE_GROUPS) {
+    const list = raw[group]
+    if (list === undefined) continue
+    if (!Array.isArray(list)) return false
+    if (normalizePhraseSets({ [group]: list })[group]?.length !== list.length) return false
+  }
+  return true
+}
+
+/**
+ * 書き出した JSON 文字列を設定へ戻す。理由別に失敗を返す(呼び出し側は今の設定を変えない)。
+ * - empty: 空のファイル
+ * - not-json: JSON として読めない・オブジェクトでない
+ * - not-libra: 識別子(app)が libra でない(他のアプリのファイル)
+ * - version: バージョンが合わない
+ * - invalid: 設定の項目の型・範囲が正しくない(1 つでもあれば全体を取り込まない)
+ * 成功したときの設定は、ファイルに無い項目を base(今の設定)のまま残す。本人に合わせた
  * スキャン間隔などが、取り込みで黙って既定値に戻らないようにする。
  */
+export function parseBackup(text: string, base: Settings = DEFAULT_SETTINGS): BackupParseResult {
+  if (text.trim() === '') return { ok: false, reason: 'empty' }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return { ok: false, reason: 'not-json' }
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return { ok: false, reason: 'not-json' }
+  }
+  const raw = parsed as Record<string, unknown>
+  if (raw.app !== EXPORT_APP) return { ok: false, reason: 'not-libra' }
+  if (raw.version !== EXPORT_VERSION) return { ok: false, reason: 'version' }
+  for (const key of SETTINGS_KEYS) {
+    if (raw[key] !== undefined && !isAcceptedValue(key, raw[key])) {
+      return { ok: false, reason: 'invalid' }
+    }
+  }
+  return { ok: true, settings: normalizeSettings(raw, base) }
+}
+
+/** parseBackup の成功時の設定だけを返す(失敗は null)。 */
 export function parseSettingsJson(
   text: string,
   base: Settings = DEFAULT_SETTINGS,
 ): Settings | null {
-  try {
-    const parsed: unknown = JSON.parse(text)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null
-    const raw = parsed as Record<string, unknown>
-    if (raw.app !== EXPORT_APP || raw.version !== EXPORT_VERSION) return null
-    return normalizeSettings(raw, base)
-  } catch {
-    return null
-  }
+  const result = parseBackup(text, base)
+  return result.ok ? result.settings : null
 }
