@@ -343,16 +343,6 @@ describe('#203 段階 2: 帯の解除ボタン', () => {
     expect(isEmergency(container)).toBe(false)
   })
 
-  it(`1 回目から ${CLEAR_CONFIRM_MAX_MS}ms ちょうどまでは解除できる`, () => {
-    const { container } = startEmergency()
-    const button = bandClearButton(container) as HTMLElement
-    fireEvent.click(button)
-    vi.advanceTimersByTime(CLEAR_CONFIRM_MAX_MS - 1)
-    expect(clearLabel(container)).toBe('もう一度押すと解除します')
-    fireEvent.click(button)
-    expect(isEmergency(container)).toBe(false)
-  })
-
   it('5 秒たつと「解除」に戻り、その後の 1 回押しは解除せず、また 1 回目になる', () => {
     const { container } = startEmergency()
     fireEvent.click(bandClearButton(container) as HTMLElement)
@@ -363,22 +353,36 @@ describe('#203 段階 2: 帯の解除ボタン', () => {
     expect(clearLabel(container)).toBe('もう一度押すと解除します')
   })
 
-  it(`窓の上限: タイマーが働かなくても、${CLEAR_CONFIRM_MAX_MS}ms を過ぎた 2 回目は解除しない(時刻だけ進める)`, () => {
+  // 窓の時刻は単調時計(performance.now)で判定する。fake timers の Date.now は凍結されたままなので、
+  // performance.now だけを動かし、Date.now が動いても動かなくても結果が変わらないことで固定する
+  const clickAfter = (elapsedMs: number) => {
     const { container } = startEmergency()
     const button = bandClearButton(container) as HTMLElement
     const base = performance.now()
     fireEvent.click(button)
     const now = vi.spyOn(performance, 'now')
+    const date = vi.spyOn(Date, 'now')
     try {
-      now.mockReturnValue(base + CLEAR_CONFIRM_MAX_MS + 1) // タイマーは発火させない
-      fireEvent.click(button)
-      expect(isEmergency(container)).toBe(true)
-      expect(clearLabel(container)).toBe('もう一度押すと解除します') // 新しい 1 回目になる
-      now.mockReturnValue(base + CLEAR_CONFIRM_MAX_MS) // ちょうど上限は解除できる(別の 1 回目から)
+      now.mockReturnValue(base + elapsedMs) // タイマーは発火させない
+      date.mockReturnValue(1_000_000) // 壁時計は動かない(または逆向きに進む)
       fireEvent.click(button)
     } finally {
       now.mockRestore()
+      date.mockRestore()
     }
+    return container
+  }
+
+  it(`窓の上限: ${CLEAR_CONFIRM_MAX_MS}ms ちょうどは解除でき、1ms 過ぎると解除せず新しい 1 回目になる`, () => {
+    expect(isEmergency(clickAfter(CLEAR_CONFIRM_MAX_MS))).toBe(false)
+    const late = clickAfter(CLEAR_CONFIRM_MAX_MS + 1)
+    expect(isEmergency(late)).toBe(true)
+    expect(clearLabel(late)).toBe('もう一度押すと解除します')
+  })
+
+  it('窓の下限・上限は単調時計で決まる: 壁時計が動かなくても、単調時計が窓の中なら解除する', () => {
+    expect(isEmergency(clickAfter(CLEAR_CONFIRM_MIN_MS))).toBe(false)
+    expect(isEmergency(clickAfter(CLEAR_CONFIRM_MIN_MS - 1))).toBe(true)
   })
 
   it('キーの押下だけ(OS のリピート。選択は動かない)でも「解除」に戻る', () => {
