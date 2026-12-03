@@ -1766,16 +1766,18 @@ h1[data-fit='wrap'] {
   /* Issue #114: 直前に伝えたこと(2行目)の下。伝達が無いときは 2 行目が高さ 0 で、緊急の帯のすぐ下に来る */
   grid-row: 3;
   display: grid;
-  /* 列: 現在地と案内 / 好きな画像(Issue #122。未設定なら幅 0) / 介助者用ボタン。
-     列の間隔は gap でなく画像・ボタン側の margin で取る(画像が無いときに間隔が二重にならない) */
+  /* 列: 現在地と案内 / (空き。幅 0) / 介助者用ボタン。好きな画像(Issue #122/#192)は背景で、列を取らない。
+     列の間隔は gap でなく ボタン側の margin で取る */
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: start;
   gap: 0;
   min-height: 72px;
   /* Issue #109: 介助者用ボタンの上・右・下の余白を同じ値にする。左(文字側)だけ別の値 */
   --guide-pad: 10px;
-  /* 文字と「介助者用」ボタンの間隔。好きな画像(Issue #192)はこの分を食ってボタンの左端に接する */
+  /* 文字と「介助者用」ボタンの間隔 */
   --guide-button-gap: 12px;
+  /* Issue #192: 好きな画像(z-index:-1)を案内欄の背景の上・文字の下に置く */
+  isolation: isolate;
   padding: var(--guide-pad) var(--guide-pad) var(--guide-pad) 18px;
   color: var(--text);
   background: var(--surface-calm);
@@ -1923,6 +1925,8 @@ h1[data-fit='wrap'] {
   grid-column: 3;
   grid-row: 1;
   margin-left: var(--guide-button-gap);
+  /* Issue #192: 好きな画像(.guide-photo)の位置の基準。ボタンの左端 */
+  position: relative;
   /* Issue #109: 案内欄の高さいっぱいに伸ばす(ボタンの上下の余白 = --guide-pad) */
   align-self: stretch;
   min-height: 44px;
@@ -2490,26 +2494,34 @@ h1[data-fit='wrap'] {
 }
 
 /* ===================================================================
-   Issue #122 / #192: 利用者の好きな画像。案内欄の壁紙として、「介助者用」ボタンの左に敷く。
-   画像は帯の上端・下端に接し(--guide-pad の余白を負のマージンで食う)、右端はボタンの左端に接する。
+   Issue #122 / #192: 利用者の好きな画像。案内欄の背景として、「介助者用」ボタンの左に敷く。
+   文字とは関係ない背景なので、レイアウトに参加させない(grid の列を取らない。position:absolute)。
+   画像の有無・幅で、案内の文字の幅・折り返し・帯の高さは変わらない。文字・パンくず・ボタンは画像の上に描く。
+   画像は「介助者用」ボタン(.message-panel-controls)の左端から左へ向かって覆い、帯の上端・下端に接する
+   (--guide-pad の余白を負の top/bottom で食う)。右端はボタンの左端に接する。
    左は mask で透明に溶け、帯の背景(--surface-calm)に消える。切り抜く(cover)。角丸なし。
-   幅は自分の列の中だけ(文字の列に食い込まない)。狭い画面・低い画面は幅を抑えて文字と格子を優先する。
-   高さは帯の高さに従う(contain: size で画像の元の大きさを帯の高さに影響させない)。
+   覆う幅は vw ベース。狭い画面・低い画面は抑える(文字に被ってよい背景だが、文字が濃い部分に乗りにくくする)。
    ボタンではないので、押すと背景と同じく黄色のパネルを選ぶ(Issue #134。画像自体は pointer-events:none)。
    =================================================================== */
 .guide-photo {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: stretch;
-  contain: size;
-  box-sizing: border-box;
+  position: absolute;
+  z-index: -1;
+  top: calc(-1 * var(--guide-pad));
+  right: 100%;
   width: min(30vw, 320px);
-  margin: calc(-1 * var(--guide-pad)) calc(-1 * var(--guide-button-gap)) calc(-1 * var(--guide-pad)) 0;
+  /* 置換要素は top と bottom の両指定では伸びないので、高さを明示する(ボタンの高さ + 上下の余白) */
+  height: calc(100% + 2 * var(--guide-pad));
+  margin: 0;
   object-fit: cover;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 65%);
-  mask-image: linear-gradient(to right, transparent, #000 65%);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 85%);
+  mask-image: linear-gradient(to right, transparent, #000 85%);
   pointer-events: none;
   -webkit-user-drag: none;
+}
+
+/* 高コントラストでは文字の読みやすさを優先し、背景の画像を薄くする(写真の明暗は文字の 4.5:1 を保証できないため) */
+:root[data-high-contrast='true'] .guide-photo {
+  opacity: 0.5;
 }
 
 /* 狭い画面では、現在地と案内の文字の幅を残す(画像に押されて案内が何行にも折り返さないようにする) */
@@ -2536,8 +2548,8 @@ h1[data-fit='wrap'] {
   max-width: 100%;
   height: 60px;
   object-fit: cover;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 65%);
-  mask-image: linear-gradient(to right, transparent, #000 65%);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 85%);
+  mask-image: linear-gradient(to right, transparent, #000 85%);
 }
 
 /* ===================================================================

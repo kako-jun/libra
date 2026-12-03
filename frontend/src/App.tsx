@@ -1882,12 +1882,11 @@ export default function App() {
           </div>
         </div>
 
-        {/* Issue #122: 介助者が選んだ好きな画像。未設定なら何も出さない(余白も増やさない) */}
-        <Show when={photo()}>
-          {(src) => <img class="guide-photo" src={src()} alt="好きな画像" draggable={false} />}
-        </Show>
-
         <div class="message-panel-controls">
+          {/* Issue #122/#192: 介助者が選んだ好きな画像。案内欄の背景(レイアウトに参加しない。ボタンの左端から左へ敷く)。未設定なら何も出さない */}
+          <Show when={photo()}>
+            {(src) => <img class="guide-photo" src={src()} alt="好きな画像" draggable={false} />}
+          </Show>
           <button
             type="button"
             class="caregiver-button"

@@ -1419,6 +1419,7 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
   const viewports = [
     // [名前, 幅, 高さ, 期待する --guide-pad, 期待するパンくず→指示文の間隔]
     ['1024x768', 1024, 768, 10, 10],
+    ['1280x800', 1280, 800, 10, 10],
     ['390x844', 390, 844, 4, 10],
     ['844x390', 844, 390, 4, 4],
     ['320x568', 320, 568, 4, 10],
@@ -1426,6 +1427,8 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
   ]
   const EPS = 1
   const guideBorder = 1
+  // #192: 画像は背景(レイアウトに参加しない)。画像なしの案内欄の高さ・案内文の位置と大きさを覚え、画像ありと比べる
+  const noPhotoBaseline = new Map()
   try {
     for (const [name, width, height, guidePad, crumbGap] of viewports) {
       for (const withPhoto of [false, true]) {
@@ -1711,8 +1714,23 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
               if (!(m.photo.top >= m.guide.top - EPS && m.photo.bottom <= m.guide.bottom + EPS)) {
                 failures.push(`[realdevice ${label}] #122 画像が案内欄からはみ出す`)
               }
-              // 注: 画像の列が文字の幅を使うため、狭い画面では案内の折り返しが増えて帯が高くなりうる(#192 の検証で確認済み。
-              // 帯の高さの一致は検査しない。画像自身の高さが帯を押し広げないことは上下端の一致で見ている)
+              // #192: 画像ありでも、帯の高さ・案内文の幅・折り返し(h2 の高さ)は画像なしと同じ
+              const base = noPhotoBaseline.get(name)
+              if (base) {
+                if (Math.abs(m.guide.height - base.guideHeight) > 0.5) {
+                  failures.push(
+                    `[realdevice ${label}] #192 画像ありで帯の高さが変わった(${m.guide.height} / 画像なし ${base.guideHeight})`,
+                  )
+                }
+                if (
+                  Math.abs(m.h2.height - base.h2.height) > 0.5 ||
+                  Math.abs(m.h2.width - base.h2.width) > 0.5
+                ) {
+                  failures.push(
+                    `[realdevice ${label}] #192 画像ありで案内文の幅・折り返しが変わった(${m.h2.width}x${m.h2.height} / 画像なし ${base.h2.width}x${base.h2.height})`,
+                  )
+                }
+              }
               for (const t of m.tiles) {
                 if (overlap(m.photo, t.rect)) {
                   failures.push(`[realdevice ${label}] #122 画像がタイル「${t.label}」と重なる`)
@@ -1721,6 +1739,8 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
             }
           } else if (m.photo) {
             failures.push(`[realdevice ${label}] #122 未設定なのに画像がある`)
+          } else {
+            noPhotoBaseline.set(name, { guideHeight: m.guide.height, h2: m.h2 })
           }
 
           // どの条件でも、ホームの全タイルが画面内でスクロールなし
