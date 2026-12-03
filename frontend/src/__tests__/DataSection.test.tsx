@@ -179,14 +179,18 @@ describe('DataSection: 取り込み', () => {
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
-  it('連続で成功しても、読み直しの予約は 1 回だけ', async () => {
-    const { choose, button, reload } = setup()
+  it('成功の後にもう一度ファイルを選んで成功しても(2 度目の成功経路)、読み直しの予約は 1 回だけ', async () => {
+    // 読み直し待ちの間も 2 つのボタンは使えないが、隠しのファイル入力は残るので、2 度目の成功には届きうる
+    const { choose, button, reload, applied, status } = setup()
     await choose(json({ headHoldMultiplier: 4 }))
-    vi.useFakeTimers()
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
     fireEvent.click(button('はい、取り込む') as HTMLButtonElement)
     vi.advanceTimersByTime(RELOAD_DELAY_MS - 100)
-    expect(reload).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(RELOAD_DELAY_MS)
+    await choose(json({ headHoldMultiplier: 3 }), 'second.json')
+    await waitFor(() => expect(status().textContent).toContain('second.json'))
+    fireEvent.click(button('はい、取り込む') as HTMLButtonElement)
+    expect(applied.length).toBe(2)
+    vi.advanceTimersByTime(RELOAD_DELAY_MS * 3)
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
