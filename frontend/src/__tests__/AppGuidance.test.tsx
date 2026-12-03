@@ -174,13 +174,12 @@ describe('Issue #58: 常時案内(App 結合)', () => {
   })
 
   describe('緊急の案内', () => {
+    // 帯の右端の解除ボタンを 2 回押す(#203。2 回目は 1 回目から 0.5 秒以上・5 秒以内)
     function clearEmergencyViaMenu(container: HTMLElement) {
-      openCaregiverMenu(container)
-      const clear = Array.from(container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('緊急を解除'),
-      ) as HTMLElement
+      const clear = container.querySelector('.emergency-clear') as HTMLElement
       fireEvent.click(clear)
-      closeCaregiverMenu(container)
+      vi.advanceTimersByTime(600)
+      fireEvent.click(clear)
     }
 
     it('緊急開始で振動の案内が出て、解除で消える', () => {

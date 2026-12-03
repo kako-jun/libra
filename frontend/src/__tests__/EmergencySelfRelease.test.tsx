@@ -20,6 +20,7 @@ import {
   advanceSteps,
   breadcrumb,
   clearDeviceCalls,
+  clearByBandButton,
   closeCaregiverMenu,
   isEmergency,
   isHome,
@@ -318,7 +319,7 @@ describe('Issue #108: 本人による緊急の解除', () => {
 
     it('緊急詳細の入口は、詳細を全部選んだあとも残る', () => {
       const { container } = startEmergency()
-      for (const label of ['苦しい', '痛い', '息ができない', '吐きそう', '胸が痛い']) {
+      for (const label of ['苦しい', '痛い', '息ができない', '吐きそう', '胸が痛い', '管が抜けた']) {
         tap(container, label)
         tap(container, '緊急')
       }
@@ -329,10 +330,11 @@ describe('Issue #108: 本人による緊急の解除', () => {
   describe('介助者の解除との関係', () => {
     it('確認画面を開いたまま介助者が解除したあと、本人が「解除する」を押しても何も伝えない', () => {
       const { container } = openReleaseConfirm()
-      openCaregiverMenu(container)
-      ;(container.querySelector('.caregiver-emergency-clear') as HTMLElement).click()
+      clearByBandButton(container) // 帯の解除ボタン(#203)。確認画面は開いたまま
       expect(isEmergency(container)).toBe(false)
-      closeCaregiverMenu(container) // 閉じるとホームへ戻る
+      expect(breadcrumb(container)).toEqual(['ホーム', '緊急', '緊急を解除'])
+      tap(container, '戻る')
+      tap(container, '戻る')
       expect(isHome(container)).toBe(true)
       expect(shownMessage(container)).toBeNull()
       expect(tileLabels(container)).not.toContain('解除する')
@@ -347,11 +349,9 @@ describe('Issue #108: 本人による緊急の解除', () => {
       window.localStorage.clear()
 
       const caregiver = startEmergency()
-      openCaregiverMenu(caregiver.container)
-      ;(caregiver.container.querySelector('.caregiver-emergency-clear') as HTMLElement).click()
+      clearByBandButton(caregiver.container)
       expect({ band: isEmergency(caregiver.container), saved: savedEmergency() }).toEqual(selfState)
-      // 違いは伝達欄だけ: 介助者の解除では「緊急を解除しました。」を出さない
-      closeCaregiverMenu(caregiver.container)
+      // 違いは伝達欄だけ: 帯のボタンの解除では「緊急を解除しました。」を出さない
       expect(shownMessage(caregiver.container)).toBeNull()
     })
   })

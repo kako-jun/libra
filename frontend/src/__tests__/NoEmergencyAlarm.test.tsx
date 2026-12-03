@@ -70,12 +70,12 @@ function selectByLabel(container: HTMLElement, label: string) {
   expect(scanningLabel(container)).toBe(label)
   fireEvent.keyDown(window, { key: ' ' })
 }
+// 帯の右端の解除ボタンを 2 回押す(#203。2 回目は 1 回目から 0.5 秒以上・5 秒以内)
 function clearEmergencyViaCaregiver(container: HTMLElement) {
-  fireEvent.click(container.querySelector('.caregiver-button') as HTMLElement)
-  const target = Array.from(container.querySelectorAll('button')).find((b) =>
-    b.textContent?.includes('緊急を解除'),
-  ) as HTMLElement
+  const target = container.querySelector('.emergency-clear') as HTMLElement
   expect(target).toBeTruthy()
+  fireEvent.click(target)
+  vi.advanceTimersByTime(600)
   fireEvent.click(target)
 }
 function tap(ms: number) {

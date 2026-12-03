@@ -24,6 +24,7 @@ import App from '../App'
 import { HAPTIC_PATTERNS } from '../lib/feedback'
 import {
   EMERGENCY_MESSAGE,
+  clearByBandButton,
   clearDeviceCalls,
   closeCaregiverMenu,
   emergencyBand,
@@ -167,9 +168,7 @@ describe('Issue #120: 伝達履歴を左右の矢印で振り返る', () => {
     const { container } = render(() => <App />)
     sendMessages(container, ['はい', 'いいえ'])
     tap(container, '緊急')
-    openCaregiverMenu(container)
-    ;(container.querySelector('.caregiver-emergency-clear') as HTMLElement).click()
-    closeCaregiverMenu(container)
+    clearByBandButton(container)
     expect(panelLabel(container)).toBe(LATEST)
     // 最新が空・履歴は残る → 文を隠して「いまは…」を出し、枠は残す
     expect(shownMessage(container)).toBeNull()
@@ -269,9 +268,7 @@ describe('Issue #120: 伝達履歴を左右の矢印で振り返る', () => {
     tap(container, '緊急')
     tap(container, '戻る')
     tap(container, 'いいえ') // 緊急中の伝達
-    openCaregiverMenu(container)
-    ;(container.querySelector('.caregiver-emergency-clear') as HTMLElement).click()
-    closeCaregiverMenu(container)
+    clearByBandButton(container)
     // 介助者の解除で最新は空。履歴(はい・いいえ)は残る
     expect(shownMessage(container)).toBeNull()
     expect(noneText(container)).toBe('まだ伝えたことはありません。')
@@ -287,22 +284,24 @@ describe('Issue #135: 背景色は表示中の内容が持つ色で決める', (
 
   /** 伝達欄の色調(globals.css は :root[data-message-tone='urgent'] のときだけ赤にする) */
   const tone = () => document.documentElement.dataset.messageTone
-  /** 赤い内容「胸がとても痛いです。」を伝える */
+  /** 赤い内容「胸がとても痛い」を押す(#203: 緊急に合流する。伝達欄は変わらず、履歴に緊急の記録として積まれる) */
+  const RED_RECORD = `${EMERGENCY_MESSAGE}胸がとても痛い`
   const sendRed = (c: HTMLElement) => {
     for (const label of ['不快', '痛い', '胸', 'とても']) tap(c, label)
-    expect(shownMessage(c)).toBe('胸がとても痛いです。')
+    expect(isEmergency(c)).toBe(true)
   }
   const click = (button: HTMLElement | null) => fireEvent.click(button as HTMLElement)
 
-  it('赤 → 通常の順に伝え、矢印で往復すると赤は赤・通常は通常のまま', () => {
+  it('赤 → 通常の順に伝え、矢印で往復すると赤の記録は赤・通常は通常のまま', () => {
     const { container } = render(() => <App />)
     sendRed(container)
-    expect(tone()).toBe('urgent')
+    // 赤い内容は伝達欄を赤くしない(緊急に合流するだけ)
+    expect(tone()).toBe('neutral')
     tap(container, 'はい')
     expect(tone()).toBe('neutral')
     for (let i = 0; i < 2; i += 1) {
       click(prevButton(container))
-      expect(shownMessage(container)).toBe('胸がとても痛いです。')
+      expect(shownMessage(container)).toBe(RED_RECORD)
       expect(tone()).toBe('urgent')
       click(nextButton(container))
       expect(shownMessage(container)).toBe('はい。')
@@ -310,16 +309,21 @@ describe('Issue #135: 背景色は表示中の内容が持つ色で決める', (
     }
   })
 
-  it('通常 → 赤の順に伝え、矢印で往復すると通常は通常・赤は赤のまま', () => {
+  it('通常 → 赤の順に伝え、矢印で往復すると通常は通常・赤の記録は赤のまま', () => {
     const { container } = render(() => <App />)
+    tap(container, '緊急')
+    tap(container, '戻る')
     tap(container, 'はい')
     sendRed(container)
+    // すでに緊急だったので、伝達欄は直前の通常の伝達のまま(新しく緊急になったときだけ既定の文に戻る)
+    expect(shownMessage(container)).toBe('はい。')
     for (let i = 0; i < 2; i += 1) {
       click(prevButton(container))
+      expect(shownMessage(container)).toBe(RED_RECORD)
+      expect(tone()).toBe('urgent')
+      click(nextButton(container))
       expect(shownMessage(container)).toBe('はい。')
       expect(tone()).toBe('neutral')
-      click(nextButton(container))
-      expect(tone()).toBe('urgent')
     }
   })
 
@@ -357,16 +361,14 @@ describe('Issue #135: 背景色は表示中の内容が持つ色で決める', (
     sendRed(container)
     tap(container, 'はい')
     tap(container, '緊急')
-    openCaregiverMenu(container)
-    ;(container.querySelector('.caregiver-emergency-clear') as HTMLElement).click()
-    closeCaregiverMenu(container)
+    clearByBandButton(container)
     expect(noneText(container)).toBe('まだ伝えたことはありません。')
     expect(tone()).toBe('neutral')
-    // 緊急の呼び出し(赤) → はい(通常) → 赤の伝達(赤)
+    // はい(通常) → 赤い言葉の記録(赤) → 緊急の呼び出し(赤)
     for (const [text, expected] of [
-      [EMERGENCY_MESSAGE, 'urgent'],
       ['はい。', 'neutral'],
-      ['胸がとても痛いです。', 'urgent'],
+      [RED_RECORD, 'urgent'],
+      [EMERGENCY_MESSAGE, 'urgent'],
     ]) {
       click(prevButton(container))
       expect(shownMessage(container)).toBe(text)
@@ -377,16 +379,18 @@ describe('Issue #135: 背景色は表示中の内容が持つ色で決める', (
     expect(tone()).toBe('neutral')
   })
 
-  it('緊急中に伝えた赤い内容は、再読み込みの後も赤', () => {
-    const first = render(() => <App />)
-    tap(first.container, '緊急')
-    tap(first.container, '戻る')
-    sendRed(first.container)
-    first.unmount()
-    cleanup()
-    delete document.documentElement.dataset.messageTone
-    const second = render(() => <App />)
-    expect(shownMessage(second.container)).toBe('胸がとても痛いです。')
+  it('保存済みの緊急中の直前の伝達が赤の色を持っていれば、再読み込みの後も赤(旧版の保存データの復元)', () => {
+    window.localStorage.setItem(
+      'libra:emergency',
+      JSON.stringify({
+        active: true,
+        details: [],
+        sub: '胸がとても痛いです。',
+        subTone: 'urgent',
+      }),
+    )
+    const { container } = render(() => <App />)
+    expect(shownMessage(container)).toBe('胸がとても痛いです。')
     expect(tone()).toBe('urgent')
   })
 })
@@ -437,9 +441,8 @@ describe('Issue #123: もう一度', () => {
     it('介助者が緊急を解除したあとも、何も伝えない', () => {
       const { container } = render(() => <App />)
       tap(container, '緊急')
-      openCaregiverMenu(container)
-      ;(container.querySelector('.caregiver-emergency-clear') as HTMLElement).click()
-      closeCaregiverMenu(container)
+      tap(container, '戻る')
+      clearByBandButton(container)
       expect(repeatTile(container).classList.contains('tile-unavailable')).toBe(true)
       clearDeviceCalls()
       tap(container, 'もう一度')

@@ -3,7 +3,7 @@
 // 設定用のルートキー `libra`（settings.ts）とは別キー。設定のリセット・検証と混ぜない。
 // 有効期限は設けない（誤報の害より見逃しの害が大きい）。
 
-import { URGENT_DETAIL_LABELS, type Tone } from './menus'
+import type { Tone } from './menus'
 
 export interface EmergencyState {
   /** 緊急が有効か。保存されるのは true のときだけ */
@@ -16,6 +16,10 @@ export interface EmergencyState {
   subTone?: 'urgent'
 }
 
+/** 詳細 1 件の長さの上限(文字数)と、積める件数の上限。保存・復元と raiseEmergency が共有する */
+export const EMERGENCY_DETAIL_MAX_LENGTH = 40
+export const EMERGENCY_DETAILS_MAX_COUNT = 30
+
 export const EMERGENCY_STORAGE_KEY = 'libra:emergency'
 
 /** 未知の値を EmergencyState へ丸める。active が true でない・型違いは null（通常起動）。 */
@@ -23,15 +27,19 @@ export function normalizeEmergencyState(input: unknown): EmergencyState | null {
   if (typeof input !== 'object' || input === null) return null
   const raw = input as Record<string, unknown>
   if (raw.active !== true) return null
-  const details = Array.isArray(raw.details)
-    ? raw.details.filter(
-        (d): d is string => typeof d === 'string' && URGENT_DETAIL_LABELS.includes(d),
-      )
-    : []
+  // 詳細は固定の緊急の詳細に限らない(赤い定型文のラベルや痛みの文も入る。介助者が編集したラベルも
+  // 再読み込みの後に帯へ残す)。空でない文字列を、1 件 40 文字まで・30 件まで・重なりなしで受け入れる
+  const details = (Array.isArray(raw.details) ? raw.details : [])
+    .filter(
+      (d): d is string =>
+        typeof d === 'string' && d.length > 0 && d.length <= EMERGENCY_DETAIL_MAX_LENGTH,
+    )
+    .filter((d, i, all) => all.indexOf(d) === i)
+    .slice(0, EMERGENCY_DETAILS_MAX_COUNT)
   const sub = typeof raw.sub === 'string' ? raw.sub : null
   return {
     active: true,
-    details: details.filter((d, i) => details.indexOf(d) === i),
+    details,
     sub,
     ...(sub !== null && raw.subTone === 'urgent' ? { subTone: 'urgent' as const } : {}),
   }

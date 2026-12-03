@@ -163,7 +163,11 @@ describe('Issue #139: 本人画面の円(下位画面の無入力 3 周)', () =>
     tap(container, '文字盤')
     expect(container.querySelector('.tile-empty')).not.toBeNull()
     expect(inEmptyCell()).toBe(true)
+    // 緊急中は案内の帯が出る。空きマスがある文字盤でも、円は空きマスに置かない
+    tap(container, '戻る')
     tap(container, '緊急')
+    tap(container, '戻る')
+    tap(container, '文字盤')
     expect(container.querySelector('.screen-notes')).not.toBeNull()
     expect(container.querySelector('.tile-empty')).not.toBeNull()
     expect(inEmptyCell()).toBe(false)
