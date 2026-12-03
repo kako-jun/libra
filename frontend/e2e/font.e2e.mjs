@@ -33,6 +33,7 @@ const TABS = [
   'display',
   'phrases',
   'backup',
+  'credits',
   'about',
 ]
 

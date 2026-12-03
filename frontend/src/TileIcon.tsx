@@ -2,11 +2,14 @@
 // - 色は文字色(currentColor。アイコンは赤くしない)。緊急入口は色や面で装飾しない(Issue #36)。赤みのある面になるのは
 //   押すと伝達欄が赤くなるパネルだけで(Issue #136)、アイコンでは区別しない
 // - 表示専用。読み上げ・スキャン順・aria-label には含めない(aria-hidden)
-// - 対象は、ホームの項目と「戻る」(項目の id で決まる)。介助者が編集できるフレーズの項目には付けない
+// - 対象は、ホームの項目と「戻る」。アイコンは項目の id でなく、メニュー項目の `icon`(種類)で決める(Issue #194)。
+//   menus.ts がシステムの項目にだけ `icon` を付け、介助者が編集・取り込みできるフレーズの項目は持たない
+//   (フレーズの id がたまたま `back` などと同じでも付かない)
 
 import type { JSX } from 'solid-js'
+import type { TileIconKey } from './lib/menus'
 
-const ICONS: Record<string, () => JSX.Element> = {
+const ICONS: Record<TileIconKey, () => JSX.Element> = {
   // 緊急: 呼び鈴
   emergency: () => (
     <>
@@ -33,7 +36,7 @@ const ICONS: Record<string, () => JSX.Element> = {
     </>
   ),
   // 快: 笑顔
-  'comfort-nav': () => (
+  comfort: () => (
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M8.5 9.5v.5M15.5 9.5v.5" />
@@ -41,7 +44,7 @@ const ICONS: Record<string, () => JSX.Element> = {
     </>
   ),
   // 不快: つらい顔
-  'discomfort-nav': () => (
+  discomfort: () => (
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M8.5 9.5v.5M15.5 9.5v.5" />
@@ -49,21 +52,21 @@ const ICONS: Record<string, () => JSX.Element> = {
     </>
   ),
   // 要望: 吹き出し
-  'requests-nav': () => (
+  requests: () => (
     <>
       <path d="M4 5h16v11H11l-5 4v-4H4z" />
       <path d="M8.5 10.5h.5M12 10.5h.5M15.5 10.5h.5" />
     </>
   ),
   // 文字盤: 文字の並んだ盤
-  'letters-nav': () => (
+  letters: () => (
     <>
       <rect x="3" y="4" width="18" height="16" rx="1.5" />
       <path d="M3 9.5h18M3 14.5h18M9 4v16M15 4v16" />
     </>
   ),
   // モールス: 短点と長点
-  'morse-nav': () => (
+  morse: () => (
     <>
       <circle cx="4.5" cy="12" r="1.6" fill="currentColor" />
       <path d="M10.5 12h10" stroke-width="3.2" />
@@ -78,15 +81,10 @@ const ICONS: Record<string, () => JSX.Element> = {
   ),
 }
 
-/** その項目にアイコンがあるか */
-export function hasTileIcon(itemId: string): boolean {
-  return itemId in ICONS
-}
-
-export default function TileIcon(props: { itemId: string }) {
+export default function TileIcon(props: { icon: TileIconKey }) {
   return (
     <svg class="tile-icon" viewBox="0 0 24 24" aria-hidden="true">
-      {ICONS[props.itemId]?.()}
+      {ICONS[props.icon]()}
     </svg>
   )
 }

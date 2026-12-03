@@ -521,7 +521,7 @@ describe('Issue #58: 常時案内(App 結合)', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
       const tabs = Array.from(container.querySelectorAll('[role="tab"]')) as HTMLElement[]
-      expect(tabs.length).toBe(9)
+      expect(tabs.length).toBe(10)
       for (const tab of tabs) {
         fireEvent.click(tab)
         expect(container.querySelector('.caregiver-notes')).toBeNull()

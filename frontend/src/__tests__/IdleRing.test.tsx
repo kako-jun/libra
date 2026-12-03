@@ -11,6 +11,7 @@ import {
   openCaregiverMenu,
   pressSwitch,
   scanningLabel,
+  selectCaregiverTab,
   setSettings,
   setupApp,
   tap,
@@ -305,5 +306,52 @@ describe('Issue #139: 介助者用メニューの円(60 秒で閉じる)', () =>
     closeCaregiverMenu(container)
     openCaregiverMenu(container)
     expect(progressOf(menuRing(container))).toBe(0)
+  })
+})
+
+describe('Issue #191: 円の隣の説明文', () => {
+  const CAPTION = '操作しないまま60秒たつと、ホームに戻ります。'
+  const TABS = [
+    '使用準備',
+    '選び方',
+    '音と振動',
+    '表示',
+    'フレーズ',
+    'モールス',
+    '入力テスト',
+    'データ',
+    'クレジット',
+    'このアプリ',
+  ]
+
+  it('介助者用メニューは、入力テストを含む全タブで円の隣に同じ文言が出て、読み上げの対象になる', () => {
+    const { container } = render(() => <App />)
+    openCaregiverMenu(container)
+    for (const label of TABS) {
+      selectCaregiverTab(container, label)
+      const slot = menuRing(container)
+      expect(slot, label).not.toBeNull()
+      expect(slot?.querySelector('.idle-ring-caption')?.textContent, label).toBe(CAPTION)
+      expect(slot?.getAttribute('aria-hidden'), label).toBeNull()
+      expect(slot?.querySelector('.idle-ring')?.getAttribute('aria-hidden'), label).toBe('true')
+    }
+  })
+
+  it('文節は 3 つに分かれ、改行できる場所は文節の間だけ', () => {
+    const { container } = render(() => <App />)
+    openCaregiverMenu(container)
+    const phrases = Array.from(
+      menuRing(container)?.querySelectorAll('.idle-ring-caption-phrase') ?? [],
+    ).map((e) => e.textContent)
+    expect(phrases).toEqual(['操作しないまま', '60秒たつと、', 'ホームに戻ります。'])
+  })
+
+  it('本人画面の円には説明文が出ず、円ごと読み上げの対象外のまま', () => {
+    const { container } = render(() => <App />)
+    tap(container, '不快')
+    const slot = selfRing(container)
+    expect(slot).not.toBeNull()
+    expect(slot?.querySelector('.idle-ring-caption')).toBeNull()
+    expect(slot?.getAttribute('aria-hidden')).toBe('true')
   })
 })

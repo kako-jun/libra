@@ -42,7 +42,7 @@ import {
 import { computeGridLayout } from './lib/gridLayout'
 import { applyHeadingFit } from './lib/fitHeading'
 import PhraseEditor, { SettingsBackup } from './PhraseEditor'
-import TileIcon, { hasTileIcon } from './TileIcon'
+import TileIcon from './TileIcon'
 import TilePreview from './TilePreview'
 import RangeField from './RangeField'
 import ChoiceField from './ChoiceField'
@@ -122,6 +122,7 @@ const CAREGIVER_TABS = [
   { id: 'input', label: 'モールス' },
   { id: 'inputtest', label: '入力テスト' },
   { id: 'backup', label: 'データ' },
+  { id: 'credits', label: 'クレジット' },
   { id: 'about', label: 'このアプリ' },
 ] as const
 const CAREGIVER_TAB_NAV_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
@@ -816,7 +817,7 @@ export default function App() {
     })
   })
 
-  // Issue #122: 「介助者用」ボタンの左に出す、利用者の好きな画像。端末内だけに保存する
+  // Issue #122/#192: 案内欄の壁紙として「介助者用」ボタンの左に敷く、利用者の好きな画像。端末内だけに保存する
   const [photo, setPhoto] = createSignal<string | null>(loadPhoto())
   const [photoStatus, setPhotoStatus] = createSignal('')
   let photoInputEl: HTMLInputElement | undefined
@@ -1882,12 +1883,11 @@ export default function App() {
           </div>
         </div>
 
-        {/* Issue #122: 介助者が選んだ好きな画像。未設定なら何も出さない(余白も増やさない) */}
-        <Show when={photo()}>
-          {(src) => <img class="guide-photo" src={src()} alt="好きな画像" draggable={false} />}
-        </Show>
-
         <div class="message-panel-controls">
+          {/* Issue #122/#192: 介助者が選んだ好きな画像。案内欄の背景(レイアウトに参加しない。ボタンの左端から左へ敷く)。未設定なら何も出さない */}
+          <Show when={photo()}>
+            {(src) => <img class="guide-photo" src={src()} alt="" draggable={false} />}
+          </Show>
           <button
             type="button"
             class="caregiver-button"
@@ -2063,9 +2063,7 @@ export default function App() {
               <span class="tile-number">{index() + 1}</span>
               <span class="tile-label">
                 {/* Issue #115: ラベルの左にアイコンを併記する(同じ行。入りきらない幅ではアイコンが上の行に回る) */}
-                <Show when={hasTileIcon(item.id)}>
-                  <TileIcon itemId={item.id} />
-                </Show>
+                <Show when={item.icon}>{(icon) => <TileIcon icon={icon()} />}</Show>
                 {item.label}
               </span>
               <Show when={item.detail}>
@@ -2593,7 +2591,7 @@ export default function App() {
                     {(src) => <img class="photo-preview" src={src()} alt="いまの画像" />}
                   </Show>
                   <p class="caregiver-hint">
-                    本人画面の「介助者用」ボタンの左に出ます。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。
+                    本人画面の案内欄に、「介助者用」ボタンの左へ壁紙のように敷かれます（左側は透けて消え、枠に合わせて切り抜かれます）。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。
                   </p>
                   <Show when={photoStatus()}>
                     <p class="caregiver-status" role="status">
@@ -2645,6 +2643,28 @@ export default function App() {
               </div>
             </Show>
 
+            <Show when={caregiverTab() === 'credits'}>
+              <div
+                class="caregiver-tabpanel"
+                role="tabpanel"
+                id="caregiver-tabpanel"
+                aria-labelledby="caregiver-tab-credits"
+                tabindex="0"
+              >
+                {/* Issue #191: フォントのライセンスなどクレジット類を置く、「このアプリ」から分けた専用タブ。オフラインでも開ける */}
+                <dl class="app-info">
+                  <div>
+                    <dt>
+                      <a href={FONT_LICENSE_URL} target="_blank" rel="noopener noreferrer">
+                        フォントのライセンス
+                      </a>
+                    </dt>
+                    <dd>画面に使っているフォントのライセンスを開きます。</dd>
+                  </div>
+                </dl>
+              </div>
+            </Show>
+
             <Show when={caregiverTab() === 'about'}>
               <div
                 class="caregiver-tabpanel"
@@ -2653,27 +2673,35 @@ export default function App() {
                 aria-labelledby="caregiver-tab-about"
                 tabindex="0"
               >
-                {/* Issue #118・#149: 利用ガイド・掲示板・作者サイト・フォントのライセンス・利用回数・バージョン。
+                {/* Issue #118・#149: 利用ガイド・掲示板・作者サイト・利用回数・バージョン(フォントのライセンスは「クレジット」タブ)。
                     使い方の本文は置かず、利用ガイドへのリンクだけにする。外部リンクはオフラインでは開けないだけで、
                     伝達機能には影響しない */}
-                <div class="caregiver-item">
-                  <div class="app-links">
-                    <a href={USER_GUIDE_URL} target="_blank" rel="noopener noreferrer">
-                      利用ガイド
-                    </a>
-                    <a href={FEEDBACK_BBS_URL} target="_blank" rel="noopener noreferrer">
-                      ご意見・ご感想の掲示板
-                    </a>
-                    <a href={AUTHOR_SITE_URL} target="_blank" rel="noopener noreferrer">
-                      作者サイト
-                    </a>
-                    <a href={FONT_LICENSE_URL} target="_blank" rel="noopener noreferrer">
-                      フォントのライセンス
-                    </a>
+                {/* Issue #191: 各項目は「見出し + 一段インデントした説明文」の縦並び(枠・背景・右寄せなし) */}
+                <dl class="app-info">
+                  <div>
+                    <dt>
+                      <a href={USER_GUIDE_URL} target="_blank" rel="noopener noreferrer">
+                        利用ガイド
+                      </a>
+                    </dt>
+                    <dd>使い方を説明したページを開きます。</dd>
                   </div>
-                </div>
-
-                <dl class="app-facts">
+                  <div>
+                    <dt>
+                      <a href={FEEDBACK_BBS_URL} target="_blank" rel="noopener noreferrer">
+                        ご意見・ご感想の掲示板
+                      </a>
+                    </dt>
+                    <dd>ご意見やご感想を書き込める掲示板を開きます。</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <a href={AUTHOR_SITE_URL} target="_blank" rel="noopener noreferrer">
+                        作者サイト
+                      </a>
+                    </dt>
+                    <dd>作者の公式サイトを開きます。</dd>
+                  </div>
                   <div>
                     <dt>利用回数</dt>
                     <dd class="app-usage-count">
@@ -2681,16 +2709,21 @@ export default function App() {
                         ? '取得できませんでした'
                         : `${usageCount()?.toLocaleString('ja-JP')} 回`}
                     </dd>
+                    <dd>このアプリを使った回数。</dd>
                   </div>
                   <div>
                     <dt>バージョン</dt>
                     <dd class="app-version">{APP_RELEASE_DATE}</dd>
+                    <dd>このアプリの公開日。</dd>
                   </div>
                 </dl>
               </div>
             </Show>
             {/* Issue #139: 自動で閉じるまでの円。パネルの中なので、ここのタップでも数え直す */}
-            <IdleRing progress={caregiverIdleProgress} />
+            <IdleRing
+              progress={caregiverIdleProgress}
+              caption={['操作しないまま', '60秒たつと、', 'ホームに戻ります。']}
+            />
           </div>
         </div>
       </Show>
