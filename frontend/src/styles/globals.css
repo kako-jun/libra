@@ -1774,6 +1774,8 @@ h1[data-fit='wrap'] {
   min-height: 72px;
   /* Issue #109: 介助者用ボタンの上・右・下の余白を同じ値にする。左(文字側)だけ別の値 */
   --guide-pad: 10px;
+  /* 文字と「介助者用」ボタンの間隔。好きな画像(Issue #192)はこの分を食ってボタンの左端に接する */
+  --guide-button-gap: 12px;
   padding: var(--guide-pad) var(--guide-pad) var(--guide-pad) 18px;
   color: var(--text);
   background: var(--surface-calm);
@@ -1920,7 +1922,7 @@ h1[data-fit='wrap'] {
      案内の枠が約44px高くなっていた。見出しと同じ行の右端に置く(モールス画面と同じ配置) */
   grid-column: 3;
   grid-row: 1;
-  margin-left: 12px;
+  margin-left: var(--guide-button-gap);
   /* Issue #109: 案内欄の高さいっぱいに伸ばす(ボタンの上下の余白 = --guide-pad) */
   align-self: stretch;
   min-height: 44px;
@@ -2153,8 +2155,8 @@ h1[data-fit='wrap'] {
     padding-left: 8px;
   }
 
-  .screen-guide .message-panel-controls {
-    margin-left: 4px;
+  .screen-guide {
+    --guide-button-gap: 4px;
   }
 }
 
@@ -2488,20 +2490,24 @@ h1[data-fit='wrap'] {
 }
 
 /* ===================================================================
-   Issue #122: 利用者の好きな画像。本人が一番よく見る、案内欄の「介助者用」ボタンの左に出す。
-   縦横比は保ち(切り抜かない)、高さは画面の高さに合わせる。低い画面では格子を優先して小さくする。
+   Issue #122 / #192: 利用者の好きな画像。案内欄の壁紙として、「介助者用」ボタンの左に敷く。
+   画像は帯の上端・下端に接し(--guide-pad の余白を負のマージンで食う)、右端はボタンの左端に接する。
+   左は mask で透明に溶け、帯の背景(--surface-calm)に消える。切り抜く(cover)。角丸なし。
+   幅は自分の列の中だけ(文字の列に食い込まない)。狭い画面・低い画面は幅を抑えて文字と格子を優先する。
+   高さは帯の高さに従う(contain: size で画像の元の大きさを帯の高さに影響させない)。
    ボタンではないので、押すと背景と同じく黄色のパネルを選ぶ(Issue #134。画像自体は pointer-events:none)。
    =================================================================== */
 .guide-photo {
   grid-column: 2;
   grid-row: 1;
-  align-self: center;
-  width: auto;
-  max-width: 34vw;
-  height: clamp(56px, 13vh, 120px);
-  margin-left: 12px;
-  border-radius: 8px;
-  object-fit: contain;
+  align-self: stretch;
+  contain: size;
+  box-sizing: border-box;
+  width: min(30vw, 320px);
+  margin: calc(-1 * var(--guide-pad)) calc(-1 * var(--guide-button-gap)) calc(-1 * var(--guide-pad)) 0;
+  object-fit: cover;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 65%);
+  mask-image: linear-gradient(to right, transparent, #000 65%);
   pointer-events: none;
   -webkit-user-drag: none;
 }
@@ -2509,15 +2515,13 @@ h1[data-fit='wrap'] {
 /* 狭い画面では、現在地と案内の文字の幅を残す(画像に押されて案内が何行にも折り返さないようにする) */
 @media (max-width: 480px) {
   .guide-photo {
-    max-width: 22vw;
-    height: clamp(48px, 9vh, 76px);
+    width: 22vw;
   }
 }
 
 @media (max-height: 500px) {
   .guide-photo {
-    height: 44px;
-    max-width: 22vw;
+    width: min(22vw, 200px);
   }
 }
 
@@ -2525,13 +2529,15 @@ h1[data-fit='wrap'] {
   display: none;
 }
 
+/* Issue #192: 本人画面の壁紙に近い見え方(切り抜き・左へ溶ける)。帯の縦横比(約 4:1)に合わせる */
 .photo-preview {
   justify-self: end;
-  max-width: min(100%, 240px);
-  max-height: 160px;
-  border: var(--grid-line-width) solid var(--grid-line);
-  border-radius: 8px;
-  object-fit: contain;
+  width: 240px;
+  max-width: 100%;
+  height: 60px;
+  object-fit: cover;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 65%);
+  mask-image: linear-gradient(to right, transparent, #000 65%);
 }
 
 /* ===================================================================
