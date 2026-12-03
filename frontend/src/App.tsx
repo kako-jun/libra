@@ -2702,19 +2702,17 @@ export default function App() {
                     </dt>
                     <dd>作者の公式サイトを開きます。</dd>
                   </div>
-                  <div>
+                  <div class="app-facts-start">
                     <dt>利用回数</dt>
                     <dd class="app-usage-count">
                       {usageCount() === null
                         ? '取得できませんでした'
                         : `${usageCount()?.toLocaleString('ja-JP')} 回`}
                     </dd>
-                    <dd>このアプリを使った回数。</dd>
                   </div>
                   <div>
                     <dt>バージョン</dt>
                     <dd class="app-version">{APP_RELEASE_DATE}</dd>
-                    <dd>このアプリの公開日。</dd>
                   </div>
                 </dl>
               </div>
