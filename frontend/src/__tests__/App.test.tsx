@@ -2238,6 +2238,7 @@ describe('App', () => {
       'モールス',
       '入力テスト',
       'データ',
+      'クレジット',
       'このアプリ',
     ]
     const IDLE_MS = 60000
@@ -2274,7 +2275,7 @@ describe('App', () => {
       fireEvent.keyDown(window, { key: ' ' }) // 先頭の「緊急」を選ぶ
     }
 
-    it('tablist は 1 つで、tab が 9 つ決まった順序で並ぶ', () => {
+    it('tablist は 1 つで、tab が 10 個決まった順序で並ぶ', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
       expect(container.querySelectorAll('[role="tablist"]').length).toBe(1)
@@ -2479,7 +2480,7 @@ describe('App', () => {
       expect(selectedLabel(container)).toBe('表示')
     })
 
-    it('緊急中は全 9 タブで「緊急を解除」と「閉じる」が常設される', () => {
+    it('緊急中は全 10 タブで「緊急を解除」と「閉じる」が常設される', () => {
       const { container } = render(() => <App />)
       activateEmergency()
       openCaregiverMenu(container)
@@ -2614,7 +2615,7 @@ describe('App', () => {
       expect((container.querySelector('textarea') as HTMLTextAreaElement).value).toBe('')
     })
 
-    it('全 9 タブのクリック巡回と矢印巡回で console.error / console.warn が出ない', () => {
+    it('全 10 タブのクリック巡回と矢印巡回で console.error / console.warn が出ない', () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {})
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const { container } = render(() => <App />)
@@ -2638,10 +2639,10 @@ describe('App', () => {
         configurable: true,
         get: () => left,
         set: (value: number) => {
-          left = Math.max(0, Math.min(700, value))
+          left = Math.max(0, Math.min(800, value))
         },
       })
-      Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 900 })
+      Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 1000 })
       Object.defineProperty(list, 'clientWidth', { configurable: true, value: 200 })
       list.getBoundingClientRect = () => ({ left: 0, right: 200 }) as DOMRect
       list.scrollTo = ((options: ScrollToOptions) => {
@@ -2664,9 +2665,9 @@ describe('App', () => {
       const list = stubTabRects(container)
       fireEvent.keyDown(tab, { key: 'End' })
       expect(visible(list, tabByLabel(container, 'このアプリ'))).toBe(true)
-      expect(list.scrollLeft).toBe(700)
+      expect(list.scrollLeft).toBe(800)
       fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowLeft' })
-      expect(visible(list, tabByLabel(container, 'データ'))).toBe(true)
+      expect(visible(list, tabByLabel(container, 'クレジット'))).toBe(true)
       fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Home' })
       expect(list.scrollLeft).toBe(0)
     })

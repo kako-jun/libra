@@ -1427,12 +1427,16 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
   const viewports = [
     // [名前, 幅, 高さ, 期待する --guide-pad, 期待するパンくず→指示文の間隔]
     ['1024x768', 1024, 768, 10, 10],
+    ['1280x800', 1280, 800, 10, 10],
     ['390x844', 390, 844, 4, 10],
     ['844x390', 844, 390, 4, 4],
     ['320x568', 320, 568, 4, 10],
     ['568x320', 568, 320, 4, 4],
   ]
   const EPS = 1
+  const guideBorder = 1
+  // #192: 画像は背景(レイアウトに参加しない)。画像なしの案内欄の高さ・案内文の位置と大きさを覚え、画像ありと比べる
+  const noPhotoBaseline = new Map()
   try {
     for (const [name, width, height, guidePad, crumbGap] of viewports) {
       for (const withPhoto of [false, true]) {
@@ -1506,6 +1510,14 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
               })),
               photo: rect(photo),
               photoDisplay: cs(photo)?.display,
+              photoStyle: photo
+                ? {
+                    mask: cs(photo).maskImage || cs(photo).webkitMaskImage,
+                    pointerEvents: cs(photo).pointerEvents,
+                    objectFit: cs(photo).objectFit,
+                    radius: cs(photo).borderTopLeftRadius,
+                  }
+                : null,
               tiles: tiles.map((t) => ({
                 label: t.querySelector('.tile-label')?.textContent,
                 rect: rect(t),
@@ -1677,13 +1689,55 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
               if (overlap(m.photo, m.button)) {
                 failures.push(`[realdevice ${label}] #122 画像が「介助者用」ボタンと重なる`)
               }
-              if (m.photo.height > 120 + EPS) {
+              // #192: 壁紙。帯の上下端にくっつき、右端は「介助者用」ボタンの左端にくっつく
+              if (Math.abs(m.photo.top - m.guide.top) > guideBorder + EPS) {
                 failures.push(
-                  `[realdevice ${label}] #122 画像の高さ ${m.photo.height}px(上限 120px)`,
+                  `[realdevice ${label}] #192 画像の上端が案内欄の上端にくっつかない(${m.photo.top} / ${m.guide.top})`,
                 )
+              }
+              if (Math.abs(m.photo.bottom - m.guide.bottom) > guideBorder + EPS) {
+                failures.push(
+                  `[realdevice ${label}] #192 画像の下端が案内欄の下端にくっつかない(${m.photo.bottom} / ${m.guide.bottom})`,
+                )
+              }
+              if (Math.abs(m.photo.right - m.button.left) > EPS) {
+                failures.push(
+                  `[realdevice ${label}] #192 画像の右端が「介助者用」ボタンの左端にくっつかない(${m.photo.right} / ${m.button.left})`,
+                )
+              }
+              if (
+                !/linear-gradient/.test(m.photoStyle.mask) ||
+                !/transparent|rgba\(0, 0, 0, 0\)/.test(m.photoStyle.mask)
+              ) {
+                failures.push(
+                  `[realdevice ${label}] #192 画像の左がグラデーションで透明にならない(${m.photoStyle.mask})`,
+                )
+              }
+              if (m.photoStyle.pointerEvents !== 'none') {
+                failures.push(`[realdevice ${label}] #134 画像が pointer-events:none でない`)
+              }
+              if (m.photoStyle.objectFit !== 'cover' || m.photoStyle.radius !== '0px') {
+                failures.push(`[realdevice ${label}] #192 画像が切り抜き(cover)・角丸なしでない`)
               }
               if (!(m.photo.top >= m.guide.top - EPS && m.photo.bottom <= m.guide.bottom + EPS)) {
                 failures.push(`[realdevice ${label}] #122 画像が案内欄からはみ出す`)
+              }
+              // #192: 画像ありでも、帯の高さ・案内文の幅・折り返し(h2 の高さ)は画像なしと同じ
+              const base = noPhotoBaseline.get(name)
+              if (base) {
+                if (Math.abs(m.guide.height - base.guideHeight) > 0.5) {
+                  failures.push(
+                    `[realdevice ${label}] #192 画像ありで帯の高さが変わった(${m.guide.height} / 画像なし ${base.guideHeight})`,
+                  )
+                }
+                if (
+                  Math.abs(m.h2.height - base.h2.height) > 0.5 ||
+                  Math.abs(m.h2.width - base.h2.width) > 0.5
+                ) {
+                  failures.push(
+                    `[realdevice ${label}] #192 画像ありで案内文の幅・折り返しが変わった(${m.h2.width}x${m.h2.height} / 画像なし ${base.h2.width}x${base.h2.height})`,
+                  )
+                }
               }
               for (const t of m.tiles) {
                 if (overlap(m.photo, t.rect)) {
@@ -1693,6 +1747,8 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
             }
           } else if (m.photo) {
             failures.push(`[realdevice ${label}] #122 未設定なのに画像がある`)
+          } else {
+            noPhotoBaseline.set(name, { guideHeight: m.guide.height, h2: m.h2 })
           }
 
           // どの条件でも、ホームの全タイルが画面内でスクロールなし
@@ -2049,6 +2105,7 @@ async function checkCaregiverChoices(chromium, port) {
             'モールス',
             '入力テスト',
             'データ',
+            'クレジット',
             'このアプリ',
           ]) {
             await openCaregiverTab(page, tab)
@@ -2363,6 +2420,86 @@ async function checkMessagePanelFixed(chromium, port) {
       return failures
     }
     for (const vpFailures of await mapLimit(viewports, checkViewport)) failures.push(...vpFailures)
+  } finally {
+    await browser.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
+  return failures
+}
+
+// Issue #195: 下位へ進むパネルの右端の帯(.tile-nav::before)が、ラベルの文字・アイコンにかからない
+// (ラベルの右端 <= タイルの右端 - 帯の幅 + 1px)。帯の位置(上・下・右端に接する)と pointer-events:none も見る。
+// ホームの下位へ進むタイルを、390 と 320 の幅 x 標準・特大で測る。
+async function checkNavEdgeBand(chromium, port) {
+  const server = await startServer('plain', port)
+  const browser = await launchBrowser(chromium)
+  const failures = []
+  try {
+    for (const [width, height] of [
+      [390, 844],
+      [320, 568],
+    ]) {
+      for (const fontSize of ['standard', 'xlarge']) {
+        const context = await browser.newContext({ viewport: { width, height } })
+        const page = await context.newPage()
+        await page.addInitScript(
+          (value) => window.localStorage.setItem('libra', JSON.stringify(value)),
+          { intervalMs: 600000, fontSize },
+        )
+        await page.goto(`http://localhost:${port}/`)
+        await page.evaluate(() => document.fonts.ready)
+        await page.waitForTimeout(400)
+        const rows = await page.evaluate(() =>
+          [...document.querySelectorAll('.grid-board .tile-nav')].map((tile) => {
+            const tr = tile.getBoundingClientRect()
+            const before = getComputedStyle(tile, '::before')
+            const band = parseFloat(before.width)
+            const label = tile.querySelector('.tile-label')
+            const range = document.createRange()
+            range.selectNodeContents(label)
+            const textRight = Math.max(...[...range.getClientRects()].map((r) => r.right))
+            return {
+              name: label.textContent,
+              bandWidth: band,
+              tileRight: tr.right,
+              labelRight: label.getBoundingClientRect().right,
+              textRight,
+              pe: before.pointerEvents,
+              top: before.top,
+              right: before.right,
+              bottom: before.bottom,
+              position: before.position,
+            }
+          }),
+        )
+        if (rows.length === 0)
+          failures.push(`[nav-edge-band] ${width}x${height} ${fontSize} 下位へ進むタイルが無い`)
+        for (const r of rows) {
+          const where = `[nav-edge-band] ${width}x${height} ${fontSize} ${r.name}`
+          const bandLeft = r.tileRight - r.bandWidth
+          if (!(r.bandWidth > 0)) failures.push(`${where} 帯の幅が不正 ${r.bandWidth}`)
+          if (r.labelRight > bandLeft + 1)
+            failures.push(
+              `${where} ラベルの矩形が帯にかかる (右端 ${r.labelRight.toFixed(1)} > 帯の左端 ${bandLeft.toFixed(1)})`,
+            )
+          if (r.textRight > bandLeft + 1)
+            failures.push(
+              `${where} ラベルの文字が帯にかかる (${r.textRight.toFixed(1)} > ${bandLeft.toFixed(1)})`,
+            )
+          if (r.pe !== 'none') failures.push(`${where} pointer-events が none でない ${r.pe}`)
+          if (
+            r.position !== 'absolute' ||
+            r.top !== '0px' ||
+            r.right !== '0px' ||
+            r.bottom !== '0px'
+          )
+            failures.push(
+              `${where} 帯が上・下・右端に接していない ${r.position} ${r.top} ${r.right} ${r.bottom}`,
+            )
+        }
+        await context.close()
+      }
+    }
   } finally {
     await browser.close()
     await new Promise((resolve) => server.close(resolve))
@@ -2985,6 +3122,7 @@ export const layoutChecks = [
   },
   { name: 'message-panel-fixed', weight: 114, run: checkMessagePanelFixed },
   { name: 'breadcrumb-center', fast: true, weight: 15, run: checkBreadcrumbCentered },
+  { name: 'nav-edge-band', fast: true, weight: 20, run: checkNavEdgeBand },
   { name: 'home-grid', weight: 146, run: checkHomeGrid },
   { name: 'wrapping', weight: 85, run: checkWrapping },
 ]

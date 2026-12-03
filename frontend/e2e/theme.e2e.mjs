@@ -116,6 +116,8 @@ async function checkScanRingSurface(chromium, port) {
                 ring: af.borderTopColor,
                 shadow: af.boxShadow,
                 before: bf.content,
+                isNav: t.classList.contains('tile-nav'),
+                beforePe: bf.pointerEvents,
                 label: lab ? getComputedStyle(lab).color : null,
                 detail: det ? getComputedStyle(det).color : null,
                 others: tiles
@@ -129,8 +131,12 @@ async function checkScanRingSurface(chromium, port) {
             }, i)
             const where = `[scan-ring] ${tag} ${name}#${i}`
             if (r.shadow !== 'none') failures.push(`${where} ::after に box-shadow ${r.shadow}`)
-            if (r.before !== 'none' && r.before !== 'normal')
+            // Issue #195: ::before は下位へ進むパネル(.tile-nav)の右端の帯だけ許す(pointer-events:none)。
+            // スキャン枠(::after)と別層で、黄枠の測定には関わらない
+            if (r.before !== 'none' && r.before !== 'normal' && !r.isNav)
               failures.push(`${where} ::before がある ${r.before}`)
+            if (r.isNav && r.beforePe !== 'none')
+              failures.push(`${where} 帯が pointer-events:none でない ${r.beforePe}`)
             const ringFill = ratio(parse(r.ring), parse(r.fill))
             if (ringFill < 3) failures.push(`${where} 黄枠と面が 3:1 未満 (${ringFill.toFixed(2)})`)
             const text = r.label ? ratio(parse(r.label), parse(r.fill)) : 99
