@@ -363,6 +363,33 @@ describe('#203 段階 2: 帯の解除ボタン', () => {
     expect(clearLabel(container)).toBe('もう一度押すと解除します')
   })
 
+  it(`窓の上限: タイマーが働かなくても、${CLEAR_CONFIRM_MAX_MS}ms を過ぎた 2 回目は解除しない(時刻だけ進める)`, () => {
+    const { container } = startEmergency()
+    const button = bandClearButton(container) as HTMLElement
+    const base = performance.now()
+    fireEvent.click(button)
+    const now = vi.spyOn(performance, 'now')
+    try {
+      now.mockReturnValue(base + CLEAR_CONFIRM_MAX_MS + 1) // タイマーは発火させない
+      fireEvent.click(button)
+      expect(isEmergency(container)).toBe(true)
+      expect(clearLabel(container)).toBe('もう一度押すと解除します') // 新しい 1 回目になる
+      now.mockReturnValue(base + CLEAR_CONFIRM_MAX_MS) // ちょうど上限は解除できる(別の 1 回目から)
+      fireEvent.click(button)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it('キーの押下だけ(OS のリピート。選択は動かない)でも「解除」に戻る', () => {
+    const { container } = startEmergency()
+    fireEvent.click(bandClearButton(container) as HTMLElement)
+    expect(clearLabel(container)).toBe('もう一度押すと解除します')
+    fireEvent.keyDown(window, { key: ' ', repeat: true }) // 押し続けたリピート: 実行も画面の移動も起きない
+    expect(clearLabel(container)).toBe('解除')
+    expect(isHome(container)).toBe(true)
+  })
+
   it('本人のスイッチ入力（キー）・パネルの押下・背景の押下で「解除」に戻る', () => {
     const { container } = startEmergency()
     const arm = () => fireEvent.click(bandClearButton(container) as HTMLElement)

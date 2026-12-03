@@ -2749,7 +2749,7 @@ h1[data-fit='wrap'] {
    「伝えた状態:」の行はボタンの下から帯の全幅を使う(帯が高くなりすぎないように)。色は帯の文字色(--urgent-text)
    をそのまま使う(帯の地に対して 4.5:1 を保つ。#81)。1 回目の後は枠を太くする(色だけに頼らない) */
 .emergency-status {
-  --emergency-clear-width: 7rem;
+  --emergency-clear-width: 8rem;
   position: relative;
   box-sizing: border-box;
   min-height: 48px;

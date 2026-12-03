@@ -2436,6 +2436,82 @@ async function checkMessagePanelFixed(chromium, port) {
   return failures
 }
 
+// #203: 帯の解除ボタンは、1 回目の後の文(「もう一度押すと解除します」)も 48px の高さの中に収まり、
+// 帯の主文と重ならない(前後とも 48×48px 以上)。320x568・390x844・低い横長・文字特大で測る
+async function checkClearButtonArmedFit(chromium, port) {
+  const server = await startServer('plain', port)
+  const browser = await launchBrowser(chromium)
+  const failures = []
+  try {
+    for (const [width, height] of [
+      [320, 568],
+      [390, 844],
+      [568, 320],
+      [844, 390],
+    ]) {
+      for (const fontSize of ['standard', 'xlarge']) {
+        const tag = `[clear-armed ${width}x${height} ${fontSize}]`
+        const context = await browser.newContext({ viewport: { width, height } })
+        const page = await context.newPage()
+        await page.addInitScript(
+          (value) => {
+            window.localStorage.setItem('libra', JSON.stringify(value))
+            window.localStorage.setItem(
+              'libra:emergency',
+              JSON.stringify({ active: true, details: ['苦しい'], sub: null }),
+            )
+          },
+          { intervalMs: 600000, fontSize },
+        )
+        await page.goto(`http://localhost:${port}/`)
+        await page.evaluate(() => document.fonts.ready)
+        await page.waitForTimeout(400)
+        const measure = () =>
+          page.evaluate(() => {
+            const button = document.querySelector('.emergency-clear')
+            const message = document.querySelector('.emergency-status-message')
+            const range = document.createRange()
+            range.selectNodeContents(message)
+            const textRight = Math.max(...[...range.getClientRects()].map((r) => r.right))
+            const b = button.getBoundingClientRect()
+            return {
+              text: button.textContent,
+              w: b.width,
+              h: b.height,
+              over: button.scrollHeight - button.clientHeight,
+              overX: button.scrollWidth - button.clientWidth,
+              gap: b.left - textRight,
+              fontPx: Number.parseFloat(getComputedStyle(button).fontSize),
+            }
+          })
+        const before = await measure()
+        await page.locator('.emergency-clear').click()
+        await page.waitForTimeout(200)
+        const armed = await measure()
+        for (const [name, m] of [
+          ['通常', before],
+          ['1回目の後', armed],
+        ]) {
+          if (m.w < 48 || m.h < 48) failures.push(`${tag} ${name}: 48px 未満(${m.w}x${m.h})`)
+          if (m.over > 0 || m.overX > 0)
+            failures.push(`${tag} ${name}: 文がボタンからはみ出す(縦 ${m.over}px 横 ${m.overX}px)`)
+          if (m.gap < 0) failures.push(`${tag} ${name}: 主文と重なる(${m.gap.toFixed(1)}px)`)
+          if (m.fontPx < 16) failures.push(`${tag} ${name}: 文字が 16px 未満(${m.fontPx}px)`)
+        }
+        if (armed.text !== 'もう一度押すと解除します')
+          failures.push(`${tag} 1回目の後の文が違う(${armed.text})`)
+        if (armed.w !== before.w || armed.h !== before.h)
+          failures.push(`${tag} 1回目の前後でボタンの大きさが変わる`)
+        await context.close()
+      }
+    }
+  } finally {
+    await browser.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
+  return failures
+}
+
 // Issue #195: 下位へ進むパネルの右端の帯(.tile-nav::before)が、ラベルの文字・アイコンにかからない
 // (ラベルの右端 <= タイルの右端 - 帯の幅 + 1px)。帯の位置(上・下・右端に接する)と pointer-events:none も見る。
 // ホームの下位へ進むタイルを、390 と 320 の幅 x 標準・特大で測る。
@@ -3137,6 +3213,7 @@ export const layoutChecks = [
   { name: 'message-panel-fixed', weight: 114, run: checkMessagePanelFixed },
   { name: 'breadcrumb-center', fast: true, weight: 15, run: checkBreadcrumbCentered },
   { name: 'nav-edge-band', fast: true, weight: 20, run: checkNavEdgeBand },
+  { name: 'clear-armed-fit', fast: true, weight: 15, run: checkClearButtonArmedFit },
   { name: 'home-grid', weight: 146, run: checkHomeGrid },
   { name: 'wrapping', weight: 85, run: checkWrapping },
 ]

@@ -901,7 +901,8 @@ export default function App() {
     setClearArmed(false)
   }
   const pressClearButton = () => {
-    const now = Date.now()
+    // 窓の時刻は単調時計(端末の時刻の変更・補正に左右されない)
+    const now = performance.now()
     if (clearArmed() && now - clearArmedAt <= CLEAR_CONFIRM_MAX_MS) {
       // 0.5 秒未満の 2 回目(手が当たった二度押し・タップの跳ね)は数えない。1 回目の状態は続く
       if (now - clearArmedAt < CLEAR_CONFIRM_MIN_MS) return
@@ -988,7 +989,7 @@ export default function App() {
       // 詳細も伝達履歴に積む(解除の後でも、何が起きたかを介助者が振り返れる)
       pushHistory(emergencyDetailHistoryText(detail), 'urgent', true)
     }
-    // 「もう一度」は帯(緊急＋詳細)を伝え直す
+    // 「もう一度」は帯(緊急＋詳細)を伝え直す。詳細が既出・上限で積まれなかったときも、緊急の伝え直しになる(仕様)
     repeatTargetsEmergency = true
     goTo('home')
   }
