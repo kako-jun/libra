@@ -8,8 +8,8 @@
 //   緊急開始(urgentDetail)            | .screen-notes に振動案内だけ → 解除で帯ごと消える
 //   緊急復元+振動ON                   | 再起動後の振動注意 → 画面に触れると消える
 //   緊急復元+振動OFF                  | 帯ごと出ない
-//   介助者用メニュー「スキャン」タブ   | 各設定の下の説明(Issue #111)が現在の設定値に追従(連打無視・押し方・読み上げ割り込み)
-//   介助者用メニュー表示中            | 上部の固定説明は出さない(Issue #138)。60秒で閉じる等の動きは変わらない
+//   介助者メニュー「スキャン」タブ   | 各設定の下の説明(Issue #111)が現在の設定値に追従(連打無視・押し方・読み上げ割り込み)
+//   介助者メニュー表示中            | 上部の固定説明は出さない(Issue #138)。60秒で閉じる等の動きは変わらない
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import App from '../App'
@@ -68,7 +68,7 @@ function screenNotes(container: HTMLElement): string[] {
 function notesText(container: HTMLElement): string {
   return screenNotes(container).join('\n')
 }
-/** 介助者用メニュー「スキャン」タブの、各設定の下の説明(.caregiver-behavior。Issue #111) */
+/** 介助者メニュー「スキャン」タブの、各設定の下の説明(.caregiver-behavior。Issue #111) */
 function behaviorNotes(container: HTMLElement): string[] {
   return Array.from(container.querySelectorAll('p.caregiver-hint.caregiver-behavior')).map(
     (p) => p.textContent ?? '',
@@ -497,7 +497,7 @@ describe('Issue #58: 常時案内(App 結合)', () => {
       expect(container.querySelector('.screen-notes button')).toBeNull()
     })
 
-    it('案内に絵文字が含まれない(画面・介助者用メニュー)', () => {
+    it('案内に絵文字が含まれない(画面・介助者メニュー)', () => {
       const emoji = /\p{Extended_Pictographic}/u
       const { container } = render(() => <App />)
       fireEvent.keyDown(window, { key: ' ' }) // 緊急で行を増やす
@@ -516,7 +516,7 @@ describe('Issue #58: 常時案内(App 結合)', () => {
     })
   })
 
-  describe('介助者用メニューの上部の固定説明は無い(Issue #138。自動で閉じる動きは変えない)', () => {
+  describe('介助者メニューの上部の固定説明は無い(Issue #138。自動で閉じる動きは変えない)', () => {
     it('どのタブでも上部の固定説明(枠ごと)が無く、ヘッダの直後はタブ列', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
@@ -545,7 +545,7 @@ describe('Issue #58: 常時案内(App 結合)', () => {
     })
   })
 
-  describe('介助者用メニューと本人画面の実挙動', () => {
+  describe('介助者メニューと本人画面の実挙動', () => {
     it('60秒の自動クローズ: フレーズ欄の打鍵では延びず、パネル内のタップでだけ延びる', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
@@ -643,7 +643,7 @@ describe('Issue #58: 常時案内(App 結合)', () => {
       delete (window as unknown as { matchMedia?: unknown }).matchMedia
     })
 
-    it('高さ500px以下でも、介助者用メニューの設定の下の説明は通常文言のまま(本人画面の帯だけ短縮形)', () => {
+    it('高さ500px以下でも、介助者メニューの設定の下の説明は通常文言のまま(本人画面の帯だけ短縮形)', () => {
       mockMatchMedia(true)
       const { container } = render(() => <App />)
       expect(container.querySelector('.screen-notes')).toBeNull() // 通常時は帯なし

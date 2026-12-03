@@ -43,7 +43,7 @@ async function chooseFile(c: HTMLElement) {
   await Promise.resolve()
 }
 
-describe('Issue #122: 好きな画像(本人画面・介助者用メニュー「表示」タブ)', () => {
+describe('Issue #122: 好きな画像(本人画面・介助者メニュー「表示」タブ)', () => {
   beforeEach(setupApp)
   afterEach(teardownApp)
 

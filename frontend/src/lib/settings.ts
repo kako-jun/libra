@@ -90,7 +90,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 const STORAGE_KEY = 'libra'
 
-/** タブごとに初期値へ戻せる設定のまとまり(Issue #117)。介助者用メニューのタブ id と同じ名前 */
+/** タブごとに初期値へ戻せる設定のまとまり(Issue #117)。介助者メニューのタブ id と同じ名前 */
 export type SettingsSection = 'scan' | 'input' | 'feedback' | 'display' | 'phrases'
 
 /** 各まとまりに属する設定キー。全キーがどれか1つだけに属する(テストで検査しやすいよう一覧で持つ) */
@@ -130,7 +130,7 @@ const INTERVAL_MS_MIN = 500
 const INTERVAL_MS_MAX = 5000
 const HEAD_HOLD_MULTIPLIER_MIN = 1
 const HEAD_HOLD_MULTIPLIER_MAX = 5
-/** 連打無視の下限(ms。Issue #164)。0 にはできない。介助者用メニューのスライダーの下限もこれを使う */
+/** 連打無視の下限(ms。Issue #164)。0 にはできない。介助者メニューのスライダーの下限もこれを使う */
 export const DEBOUNCE_MS_MIN = 100
 const DEBOUNCE_MS_MAX = 3000
 const MIN_HOLD_MS_MIN = 0

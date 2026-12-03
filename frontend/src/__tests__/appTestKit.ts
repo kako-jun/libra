@@ -189,7 +189,7 @@ export function advanceSteps(c: HTMLElement, n: number): void {
 
 export const menuOpen = (c: HTMLElement): boolean => c.querySelector('.caregiver-overlay') !== null
 
-/** 介助者用メニューを開く(キーボード・支援技術の click 相当。押下を伴わない) */
+/** 介助者メニューを開く(キーボード・支援技術の click 相当。押下を伴わない) */
 export function openCaregiverMenu(c: HTMLElement): void {
   fireEvent.click(c.querySelector('.caregiver-button') as HTMLElement)
   expect(menuOpen(c)).toBe(true)

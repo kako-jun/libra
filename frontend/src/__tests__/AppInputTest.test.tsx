@@ -1,4 +1,4 @@
-// Issue #7: 介助者用メニュー「入力テスト」タブ(Bluetooth リモコン等のキーが届くかの診断)。
+// Issue #7: 介助者メニュー「入力テスト」タブ(Bluetooth リモコン等のキーが届くかの診断)。
 // 受けたキーを記録するだけで、メニューを閉じず、スキャン・選択・モールスなどは実行しない。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render } from '@solidjs/testing-library'

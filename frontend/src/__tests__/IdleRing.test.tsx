@@ -261,7 +261,7 @@ describe('Issue #139: モールス入力の無操作での復帰', () => {
   })
 })
 
-describe('Issue #139: 介助者用メニューの円(60 秒で閉じる)', () => {
+describe('Issue #139: 介助者メニューの円(60 秒で閉じる)', () => {
   it('開いてから満ちていき、満ちる時刻に閉じる', () => {
     const { container } = render(() => <App />)
     openCaregiverMenu(container)
@@ -324,7 +324,7 @@ describe('Issue #191: 円の隣の説明文', () => {
     'このアプリ',
   ]
 
-  it('介助者用メニューは、入力テストを含む全タブで円の隣に同じ文言が出て、読み上げの対象になる', () => {
+  it('介助者メニューは、入力テストを含む全タブで円の隣に同じ文言が出て、読み上げの対象になる', () => {
     const { container } = render(() => <App />)
     openCaregiverMenu(container)
     for (const label of TABS) {

@@ -206,7 +206,7 @@ describe('Issue #140 / #157: タブの並びと矢印キーの移動順', () => 
   })
 })
 
-describe('Issue #163: 介助者用メニューの文字(静的。計算後の値は実ブラウザで確認する)', () => {
+describe('Issue #163: 介助者メニューの文字(静的。計算後の値は実ブラウザで確認する)', () => {
   let css = ''
   beforeAll(async () => {
     // @ts-expect-error node:fs の型定義は無い(実行時には存在する)
@@ -214,7 +214,7 @@ describe('Issue #163: 介助者用メニューの文字(静的。計算後の値
     const cwd = (globalThis as unknown as { process: { cwd: () => string } }).process.cwd()
     css = fs.readFileSync(`${cwd}/src/styles/globals.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   })
-  /** 介助者用メニュー内の規則(本人画面の .caregiver-button は含めない) */
+  /** 介助者メニュー内の規則(本人画面の .caregiver-button は含めない) */
   const menuRules = () =>
     [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
       .map((m) => ({ selectors: m[1].split(',').map((s) => s.trim()), body: m[2] }))

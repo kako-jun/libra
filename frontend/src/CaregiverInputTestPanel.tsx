@@ -11,7 +11,7 @@ import {
 } from './lib/inputTest'
 
 /**
- * 介助者用メニュー「入力テスト」タブの中身(Issue #7)。Bluetooth リモコン等のキーが届くかの診断。
+ * 介助者メニュー「入力テスト」タブの中身(Issue #7)。Bluetooth リモコン等のキーが届くかの診断。
  * 記録は App のキー入力処理が行い、ここは表示だけ。この画面ではスキャン・選択・モールスを実行しない
  */
 export default function CaregiverInputTestPanel(props: {

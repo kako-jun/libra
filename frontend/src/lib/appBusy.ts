@@ -16,7 +16,7 @@ export interface BusyState {
   holdProgressing: boolean
   /** スイッチ・キー・ポインターを押している最中（heldInputs） */
   inputHeld: boolean
-  /** 介助者用メニューが開いている（設定の編集・入力テストを含む） */
+  /** 介助者メニューが開いている（設定の編集・入力テストを含む） */
   caregiverMenuOpen: boolean
   /** 現在の画面。home 以外は痛み部位選択などの階層の途中 */
   screen: string

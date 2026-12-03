@@ -539,11 +539,11 @@ describe('App', () => {
     expect(scanningLabel(container)).toBe('緊急')
   })
 
-  it('Issue #22: 介助者ボタンは「介助者用」と表示され、介助者用メニューを開くことを示す', () => {
+  it('Issue #22: 介助者ボタンは「介助者用」と表示され、介助者メニューを開くことを示す', () => {
     const { container } = render(() => <App />)
     const button = container.querySelector('.caregiver-button') as HTMLElement
     expect(button.textContent?.trim()).toBe('介助者用')
-    expect(button.getAttribute('aria-label')).toBe('介助者用メニューを開く')
+    expect(button.getAttribute('aria-label')).toBe('介助者メニューを開く')
   })
 
   it('介助者ボタンの touch pointerdown で直ちにメニューが開く', () => {
@@ -683,7 +683,7 @@ describe('App', () => {
     const button = container.querySelector('.caregiver-button') as HTMLElement
     fireEvent.click(button)
 
-    // 緊急詳細画面にも「緊急を解除」のタイルがあるので、介助者用メニューのヘッダのボタンで引く
+    // 緊急詳細画面にも「緊急を解除」のタイルがあるので、介助者メニューのヘッダのボタンで引く
     const clearButton = container.querySelector('.caregiver-emergency-clear') as HTMLElement
     expect(clearButton.textContent).toBe('緊急を解除')
     fireEvent.click(clearButton)
@@ -1715,7 +1715,7 @@ describe('App', () => {
     expect(status.classList.contains('warn')).toBe(true)
   })
 
-  it('Issue #119: Fullscreen API が使える環境でも、介助者用メニューに「全画面にする」ボタンは無い', () => {
+  it('Issue #119: Fullscreen API が使える環境でも、介助者メニューに「全画面にする」ボタンは無い', () => {
     const original = document.documentElement.requestFullscreen
     const requestFullscreen = vi.fn().mockResolvedValue(undefined)
     document.documentElement.requestFullscreen = requestFullscreen
