@@ -194,20 +194,29 @@ describe('Issue #118: 「このアプリ」タブ', () => {
     expect(tabs.at(-1)).toBe('このアプリ')
   })
 
-  it('4 つのリンクは仕様の行き先で、別の画面で開き、開いた先へ参照元を渡さない', () => {
+  it('「ライセンス」タブは「このアプリ」の直前にあり、フォントのライセンスのリンクだけを見出し+説明文で出す(Issue #191)', () => {
+    const { container } = render(() => <App />)
+    openCaregiverMenu(container)
+    const tabs = Array.from(container.querySelectorAll('[role="tab"]')).map((t) => t.textContent)
+    expect(tabs.at(-2)).toBe('ライセンス')
+    const panel = selectCaregiverTab(container, 'ライセンス')
+    const link = panel.querySelector('dt a') as HTMLAnchorElement
+    expect(link.textContent?.trim()).toBe('フォントのライセンス')
+    expect(link.getAttribute('href')).toBe(FONT_LICENSE_URL)
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(panel.querySelector('dd')?.textContent).toBe(
+      '画面に使っているフォントのライセンスを開きます。',
+    )
+  })
+
+  it('3 つのリンクは仕様の行き先で、別の画面で開き、開いた先へ参照元を渡さない', () => {
     const { container } = render(() => <App />)
     const panel = openAbout(container)
     const links = Object.fromEntries(
       Array.from(panel.querySelectorAll('a')).map((a) => [a.textContent?.trim(), a]),
     )
-    expect(Object.keys(links)).toEqual([
-      '利用ガイド',
-      'ご意見・ご感想の掲示板',
-      '作者サイト',
-      'フォントのライセンス',
-    ])
+    expect(Object.keys(links)).toEqual(['利用ガイド', 'ご意見・ご感想の掲示板', '作者サイト'])
     expect(links['利用ガイド']?.getAttribute('href')).toBe(USER_GUIDE_URL)
-    expect(links['フォントのライセンス']?.getAttribute('href')).toBe(FONT_LICENSE_URL)
     expect(links['ご意見・ご感想の掲示板']?.getAttribute('href')).toBe(FEEDBACK_BBS_URL)
     expect(links['作者サイト']?.getAttribute('href')).toBe(AUTHOR_SITE_URL)
     for (const a of Object.values(links)) {
@@ -247,9 +256,7 @@ describe('Issue #118: 「このアプリ」タブ', () => {
     const { container } = render(() => <App />)
     await Promise.resolve()
     const panel = openAbout(container)
-    expect(panel.querySelector('.app-usage-count')?.textContent).toBe(
-      '取得できませんでした',
-    )
+    expect(panel.querySelector('.app-usage-count')?.textContent).toBe('取得できませんでした')
     closeCaregiverMenu(container)
     tap(container, 'はい')
     expect(shownMessage(container)).toBe('はい。')
