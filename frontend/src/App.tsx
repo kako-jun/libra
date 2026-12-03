@@ -122,6 +122,7 @@ const CAREGIVER_TABS = [
   { id: 'input', label: 'モールス' },
   { id: 'inputtest', label: '入力テスト' },
   { id: 'backup', label: 'データ' },
+  { id: 'credits', label: 'クレジット' },
   { id: 'about', label: 'このアプリ' },
 ] as const
 const CAREGIVER_TAB_NAV_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
@@ -2642,6 +2643,28 @@ export default function App() {
               </div>
             </Show>
 
+            <Show when={caregiverTab() === 'credits'}>
+              <div
+                class="caregiver-tabpanel"
+                role="tabpanel"
+                id="caregiver-tabpanel"
+                aria-labelledby="caregiver-tab-credits"
+                tabindex="0"
+              >
+                {/* Issue #191: フォントのライセンスなどクレジット類を置く、「このアプリ」から分けた専用タブ。オフラインでも開ける */}
+                <dl class="app-info">
+                  <div>
+                    <dt>
+                      <a href={FONT_LICENSE_URL} target="_blank" rel="noopener noreferrer">
+                        フォントのライセンス
+                      </a>
+                    </dt>
+                    <dd>画面に使っているフォントのライセンスを開きます。</dd>
+                  </div>
+                </dl>
+              </div>
+            </Show>
+
             <Show when={caregiverTab() === 'about'}>
               <div
                 class="caregiver-tabpanel"
@@ -2650,27 +2673,35 @@ export default function App() {
                 aria-labelledby="caregiver-tab-about"
                 tabindex="0"
               >
-                {/* Issue #118・#149: 利用ガイド・掲示板・作者サイト・フォントのライセンス・利用回数・バージョン。
+                {/* Issue #118・#149: 利用ガイド・掲示板・作者サイト・利用回数・バージョン(フォントのライセンスは「クレジット」タブ)。
                     使い方の本文は置かず、利用ガイドへのリンクだけにする。外部リンクはオフラインでは開けないだけで、
                     伝達機能には影響しない */}
-                <div class="caregiver-item">
-                  <div class="app-links">
-                    <a href={USER_GUIDE_URL} target="_blank" rel="noopener noreferrer">
-                      利用ガイド
-                    </a>
-                    <a href={FEEDBACK_BBS_URL} target="_blank" rel="noopener noreferrer">
-                      ご意見・ご感想の掲示板
-                    </a>
-                    <a href={AUTHOR_SITE_URL} target="_blank" rel="noopener noreferrer">
-                      作者サイト
-                    </a>
-                    <a href={FONT_LICENSE_URL} target="_blank" rel="noopener noreferrer">
-                      フォントのライセンス
-                    </a>
+                {/* Issue #191: 各項目は「見出し + 一段インデントした説明文」の縦並び(枠・背景・右寄せなし) */}
+                <dl class="app-info">
+                  <div>
+                    <dt>
+                      <a href={USER_GUIDE_URL} target="_blank" rel="noopener noreferrer">
+                        利用ガイド
+                      </a>
+                    </dt>
+                    <dd>使い方を説明したページを開きます。</dd>
                   </div>
-                </div>
-
-                <dl class="app-facts">
+                  <div>
+                    <dt>
+                      <a href={FEEDBACK_BBS_URL} target="_blank" rel="noopener noreferrer">
+                        ご意見・ご感想の掲示板
+                      </a>
+                    </dt>
+                    <dd>ご意見やご感想を書き込める掲示板を開きます。</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <a href={AUTHOR_SITE_URL} target="_blank" rel="noopener noreferrer">
+                        作者サイト
+                      </a>
+                    </dt>
+                    <dd>作者の公式サイトを開きます。</dd>
+                  </div>
                   <div>
                     <dt>利用回数</dt>
                     <dd class="app-usage-count">
@@ -2678,16 +2709,21 @@ export default function App() {
                         ? '取得できませんでした'
                         : `${usageCount()?.toLocaleString('ja-JP')} 回`}
                     </dd>
+                    <dd>このアプリを使った回数。</dd>
                   </div>
                   <div>
                     <dt>バージョン</dt>
                     <dd class="app-version">{APP_RELEASE_DATE}</dd>
+                    <dd>このアプリの公開日。</dd>
                   </div>
                 </dl>
               </div>
             </Show>
             {/* Issue #139: 自動で閉じるまでの円。パネルの中なので、ここのタップでも数え直す */}
-            <IdleRing progress={caregiverIdleProgress} />
+            <IdleRing
+              progress={caregiverIdleProgress}
+              caption={['操作しないまま', '60秒たつと、', 'ホームに戻ります。']}
+            />
           </div>
         </div>
       </Show>

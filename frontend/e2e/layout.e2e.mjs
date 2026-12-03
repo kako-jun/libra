@@ -2097,6 +2097,7 @@ async function checkCaregiverChoices(chromium, port) {
             'モールス',
             '入力テスト',
             'データ',
+            'クレジット',
             'このアプリ',
           ]) {
             await openCaregiverTab(page, tab)
