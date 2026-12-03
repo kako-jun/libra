@@ -57,7 +57,7 @@ describe('Issue #122: 好きな画像(本人画面・介助者用メニュー「
     const { container } = render(() => <App />)
     const img = guidePhoto(container)
     expect(img?.getAttribute('src')).toBe(PHOTO)
-    expect(img?.getAttribute('alt')).toBe('好きな画像')
+    expect(img?.getAttribute('alt')).toBe('')
     expect(img?.closest('.screen-guide')).toBe(container.querySelector('.screen-guide'))
     // ボタンより前(左)に置く
     const button = container.querySelector('.caregiver-button') as HTMLElement

@@ -1885,7 +1885,7 @@ export default function App() {
         <div class="message-panel-controls">
           {/* Issue #122/#192: 介助者が選んだ好きな画像。案内欄の背景(レイアウトに参加しない。ボタンの左端から左へ敷く)。未設定なら何も出さない */}
           <Show when={photo()}>
-            {(src) => <img class="guide-photo" src={src()} alt="好きな画像" draggable={false} />}
+            {(src) => <img class="guide-photo" src={src()} alt="" draggable={false} />}
           </Show>
           <button
             type="button"

@@ -2513,8 +2513,10 @@ h1[data-fit='wrap'] {
   height: calc(100% + 2 * var(--guide-pad));
   margin: 0;
   object-fit: cover;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 85%);
-  mask-image: linear-gradient(to right, transparent, #000 85%);
+  /* 文字が読めることを優先して控えめにする(明暗の強い写真でも、案内の小さい文字が読める範囲) */
+  opacity: 0.7;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 60%);
+  mask-image: linear-gradient(to right, transparent, #000 60%);
   pointer-events: none;
   -webkit-user-drag: none;
 }
@@ -2548,8 +2550,8 @@ h1[data-fit='wrap'] {
   max-width: 100%;
   height: 60px;
   object-fit: cover;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 85%);
-  mask-image: linear-gradient(to right, transparent, #000 85%);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 60%);
+  mask-image: linear-gradient(to right, transparent, #000 60%);
 }
 
 /* ===================================================================
