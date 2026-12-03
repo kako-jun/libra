@@ -2419,6 +2419,86 @@ async function checkMessagePanelFixed(chromium, port) {
   return failures
 }
 
+// Issue #195: 下位へ進むパネルの右端の帯(.tile-nav::before)が、ラベルの文字・アイコンにかからない
+// (ラベルの右端 <= タイルの右端 - 帯の幅 + 1px)。帯の位置(上・下・右端に接する)と pointer-events:none も見る。
+// ホームの下位へ進むタイルを、390 と 320 の幅 x 標準・特大で測る。
+async function checkNavEdgeBand(chromium, port) {
+  const server = await startServer('plain', port)
+  const browser = await launchBrowser(chromium)
+  const failures = []
+  try {
+    for (const [width, height] of [
+      [390, 844],
+      [320, 568],
+    ]) {
+      for (const fontSize of ['standard', 'xlarge']) {
+        const context = await browser.newContext({ viewport: { width, height } })
+        const page = await context.newPage()
+        await page.addInitScript(
+          (value) => window.localStorage.setItem('libra', JSON.stringify(value)),
+          { intervalMs: 600000, fontSize },
+        )
+        await page.goto(`http://localhost:${port}/`)
+        await page.evaluate(() => document.fonts.ready)
+        await page.waitForTimeout(400)
+        const rows = await page.evaluate(() =>
+          [...document.querySelectorAll('.grid-board .tile-nav')].map((tile) => {
+            const tr = tile.getBoundingClientRect()
+            const before = getComputedStyle(tile, '::before')
+            const band = parseFloat(before.width)
+            const label = tile.querySelector('.tile-label')
+            const range = document.createRange()
+            range.selectNodeContents(label)
+            const textRight = Math.max(...[...range.getClientRects()].map((r) => r.right))
+            return {
+              name: label.textContent,
+              bandWidth: band,
+              tileRight: tr.right,
+              labelRight: label.getBoundingClientRect().right,
+              textRight,
+              pe: before.pointerEvents,
+              top: before.top,
+              right: before.right,
+              bottom: before.bottom,
+              position: before.position,
+            }
+          }),
+        )
+        if (rows.length === 0)
+          failures.push(`[nav-edge-band] ${width}x${height} ${fontSize} 下位へ進むタイルが無い`)
+        for (const r of rows) {
+          const where = `[nav-edge-band] ${width}x${height} ${fontSize} ${r.name}`
+          const bandLeft = r.tileRight - r.bandWidth
+          if (!(r.bandWidth > 0)) failures.push(`${where} 帯の幅が不正 ${r.bandWidth}`)
+          if (r.labelRight > bandLeft + 1)
+            failures.push(
+              `${where} ラベルの矩形が帯にかかる (右端 ${r.labelRight.toFixed(1)} > 帯の左端 ${bandLeft.toFixed(1)})`,
+            )
+          if (r.textRight > bandLeft + 1)
+            failures.push(
+              `${where} ラベルの文字が帯にかかる (${r.textRight.toFixed(1)} > ${bandLeft.toFixed(1)})`,
+            )
+          if (r.pe !== 'none') failures.push(`${where} pointer-events が none でない ${r.pe}`)
+          if (
+            r.position !== 'absolute' ||
+            r.top !== '0px' ||
+            r.right !== '0px' ||
+            r.bottom !== '0px'
+          )
+            failures.push(
+              `${where} 帯が上・下・右端に接していない ${r.position} ${r.top} ${r.right} ${r.bottom}`,
+            )
+        }
+        await context.close()
+      }
+    }
+  } finally {
+    await browser.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
+  return failures
+}
+
 /**
  * Issue #128: パンくずの家アイコン・項目名・区切りの中心の高さが行の中で揃い(1px 以内)、
  * 階層を移っても家アイコンが上下に動かない。2 行に折り返す階層でも行ごとに揃う
@@ -3029,6 +3109,7 @@ export const layoutChecks = [
   },
   { name: 'message-panel-fixed', weight: 114, run: checkMessagePanelFixed },
   { name: 'breadcrumb-center', fast: true, weight: 15, run: checkBreadcrumbCentered },
+  { name: 'nav-edge-band', fast: true, weight: 20, run: checkNavEdgeBand },
   { name: 'home-grid', weight: 146, run: checkHomeGrid },
   { name: 'wrapping', weight: 85, run: checkWrapping },
 ]
