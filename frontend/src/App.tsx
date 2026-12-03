@@ -816,7 +816,7 @@ export default function App() {
     })
   })
 
-  // Issue #122: 「介助者用」ボタンの左に出す、利用者の好きな画像。端末内だけに保存する
+  // Issue #122/#192: 案内欄の壁紙として「介助者用」ボタンの左に敷く、利用者の好きな画像。端末内だけに保存する
   const [photo, setPhoto] = createSignal<string | null>(loadPhoto())
   const [photoStatus, setPhotoStatus] = createSignal('')
   let photoInputEl: HTMLInputElement | undefined
@@ -1882,12 +1882,11 @@ export default function App() {
           </div>
         </div>
 
-        {/* Issue #122: 介助者が選んだ好きな画像。未設定なら何も出さない(余白も増やさない) */}
-        <Show when={photo()}>
-          {(src) => <img class="guide-photo" src={src()} alt="好きな画像" draggable={false} />}
-        </Show>
-
         <div class="message-panel-controls">
+          {/* Issue #122/#192: 介助者が選んだ好きな画像。案内欄の背景(レイアウトに参加しない。ボタンの左端から左へ敷く)。未設定なら何も出さない */}
+          <Show when={photo()}>
+            {(src) => <img class="guide-photo" src={src()} alt="" draggable={false} />}
+          </Show>
           <button
             type="button"
             class="caregiver-button"
@@ -2591,7 +2590,7 @@ export default function App() {
                     {(src) => <img class="photo-preview" src={src()} alt="いまの画像" />}
                   </Show>
                   <p class="caregiver-hint">
-                    本人画面の「介助者用」ボタンの左に出ます。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。
+                    本人画面の案内欄に、「介助者用」ボタンの左へ壁紙のように敷かれます（左側は透けて消え、枠に合わせて切り抜かれます）。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。
                   </p>
                   <Show when={photoStatus()}>
                     <p class="caregiver-status" role="status">
