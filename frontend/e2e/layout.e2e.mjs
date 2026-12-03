@@ -1425,6 +1425,7 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
     ['568x320', 568, 320, 4, 4],
   ]
   const EPS = 1
+  const guideBorder = 1
   try {
     for (const [name, width, height, guidePad, crumbGap] of viewports) {
       for (const withPhoto of [false, true]) {
@@ -1498,6 +1499,14 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
               })),
               photo: rect(photo),
               photoDisplay: cs(photo)?.display,
+              photoStyle: photo
+                ? {
+                    mask: cs(photo).maskImage || cs(photo).webkitMaskImage,
+                    pointerEvents: cs(photo).pointerEvents,
+                    objectFit: cs(photo).objectFit,
+                    radius: cs(photo).borderTopLeftRadius,
+                  }
+                : null,
               tiles: tiles.map((t) => ({
                 label: t.querySelector('.tile-label')?.textContent,
                 rect: rect(t),
@@ -1669,14 +1678,41 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
               if (overlap(m.photo, m.button)) {
                 failures.push(`[realdevice ${label}] #122 画像が「介助者用」ボタンと重なる`)
               }
-              if (m.photo.height > 120 + EPS) {
+              // #192: 壁紙。帯の上下端にくっつき、右端は「介助者用」ボタンの左端にくっつく
+              if (Math.abs(m.photo.top - m.guide.top) > guideBorder + EPS) {
                 failures.push(
-                  `[realdevice ${label}] #122 画像の高さ ${m.photo.height}px(上限 120px)`,
+                  `[realdevice ${label}] #192 画像の上端が案内欄の上端にくっつかない(${m.photo.top} / ${m.guide.top})`,
                 )
+              }
+              if (Math.abs(m.photo.bottom - m.guide.bottom) > guideBorder + EPS) {
+                failures.push(
+                  `[realdevice ${label}] #192 画像の下端が案内欄の下端にくっつかない(${m.photo.bottom} / ${m.guide.bottom})`,
+                )
+              }
+              if (Math.abs(m.photo.right - m.button.left) > EPS) {
+                failures.push(
+                  `[realdevice ${label}] #192 画像の右端が「介助者用」ボタンの左端にくっつかない(${m.photo.right} / ${m.button.left})`,
+                )
+              }
+              if (
+                !/linear-gradient/.test(m.photoStyle.mask) ||
+                !/transparent|rgba\(0, 0, 0, 0\)/.test(m.photoStyle.mask)
+              ) {
+                failures.push(
+                  `[realdevice ${label}] #192 画像の左がグラデーションで透明にならない(${m.photoStyle.mask})`,
+                )
+              }
+              if (m.photoStyle.pointerEvents !== 'none') {
+                failures.push(`[realdevice ${label}] #134 画像が pointer-events:none でない`)
+              }
+              if (m.photoStyle.objectFit !== 'cover' || m.photoStyle.radius !== '0px') {
+                failures.push(`[realdevice ${label}] #192 画像が切り抜き(cover)・角丸なしでない`)
               }
               if (!(m.photo.top >= m.guide.top - EPS && m.photo.bottom <= m.guide.bottom + EPS)) {
                 failures.push(`[realdevice ${label}] #122 画像が案内欄からはみ出す`)
               }
+              // 注: 画像の列が文字の幅を使うため、狭い画面では案内の折り返しが増えて帯が高くなりうる(#192 の検証で確認済み。
+              // 帯の高さの一致は検査しない。画像自身の高さが帯を押し広げないことは上下端の一致で見ている)
               for (const t of m.tiles) {
                 if (overlap(m.photo, t.rect)) {
                   failures.push(`[realdevice ${label}] #122 画像がタイル「${t.label}」と重なる`)
