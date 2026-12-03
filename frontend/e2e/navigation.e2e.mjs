@@ -7,7 +7,7 @@
 // - breadcrumb-not-truncated: パンくずが省略されず、折り返した祖先ボタンで正しい画面へ戻れる(#69/#81)
 // - press-anywhere: ボタン以外を押すと黄色を選ぶ(#134)。タッチとマウスで、背景の押下で画面が変わって指の下に
 //   現れたボタンへ同じ押下の click が届いても動かないこと、パネル・ボタンは自分の操作だけをすることを実描画で踏む
-// - idle-ring: 無操作で起きる動きの右下の円(#139)。ホームに無く、下位画面と介助者用メニューでは画面内の右下に描かれ、
+// - idle-ring: 無操作で起きる動きの右下の円(#139)。ホームに無く、下位画面と介助者メニューでは画面内の右下に描かれ、
 //   パネル・案内の文・タブの中身に重ならない。偽の時計で、円が満ちる時刻に画面が動くことも確かめる
 
 import { launchBrowser, runChecks, startServer } from './lib.mjs'
@@ -620,11 +620,11 @@ async function checkIdleRing(chromium, port) {
       }
       await page.clock.runFor(1600)
       if (await ringState(SELF)) fail('3 周の時刻を過ぎてもホームへ戻らない')
-      // 介助者用メニュー: 60 秒で閉じる
+      // 介助者メニュー: 60 秒で閉じる
       await page.locator('.caregiver-button').click()
       await page.clock.runFor(59000)
       const menu = await ringState(MENU)
-      checkPlace(menu, '介助者用メニュー')
+      checkPlace(menu, '介助者メニュー')
       if (!menu || Math.abs(menu.progress - 59 / 60) > 0.01) fail(`59秒の円 ${menu?.progress}`)
       await page.clock.runFor(1100)
       if (await ringState(MENU)) fail('60 秒で閉じない')

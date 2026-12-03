@@ -8,7 +8,7 @@
 // あることは保証しない(代わりの書体が OS に無い字は、同梱の書体の代替字形(豆腐)で描かれ、この検査を
 // 通る)。全字があることは、同梱ファイルの SHA-256 の固定(src/__tests__/SingleFont.test.ts)が担う。
 //
-// - single-font: 本人画面・介助者用メニューの全タブ・入力欄(UA の shadow DOM の中の文字まで)に、
+// - single-font: 本人画面・介助者メニューの全タブ・入力欄(UA の shadow DOM の中の文字まで)に、
 //   同梱の BIZ UDGothic 以外の書体で描かれた字が無い
 // - offline-all-glyphs: 2つのウェイトの woff2 が precache され、オフラインの reload でも同じ。以前の同梱
 //   (japanese + latin 分割)に無かった字を入れても別の書体にならない。ライセンス全文(OFL)も precache

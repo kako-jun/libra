@@ -6,7 +6,7 @@ import { IDLE_LAPS_BEFORE_HOME } from './idleLaps'
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 
-/** 起点の時刻から duration ミリ秒で 1 になる(介助者用メニューの自動で閉じる・モールスの無操作での復帰) */
+/** 起点の時刻から duration ミリ秒で 1 になる(介助者メニューの自動で閉じる・モールスの無操作での復帰) */
 export function timeProgress(since: number, duration: number, now: number): number {
   return clamp01((now - since) / duration)
 }

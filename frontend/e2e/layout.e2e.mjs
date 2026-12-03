@@ -1883,7 +1883,7 @@ async function checkRepeatPulseReducedMotion(chromium, port) {
   return failures
 }
 
-/** 介助者用メニューを開いて、タブを選ぶ */
+/** 介助者メニューを開いて、タブを選ぶ */
 async function openCaregiverTab(page, label) {
   if ((await page.locator('.caregiver-panel').count()) === 0) {
     await page.locator('.caregiver-button').click()
@@ -1895,7 +1895,7 @@ async function openCaregiverTab(page, label) {
 }
 
 /**
- * Issue #147・#148・#145: 介助者用メニューの値の選択肢が、実描画で 1 段(同じ上端)・44px 以上で、
+ * Issue #147・#148・#145: 介助者メニューの値の選択肢が、実描画で 1 段(同じ上端)・44px 以上で、
  * 名前が 1 行のまま枠に収まり、横にはみ出さないこと。列は等幅。ただし名前の長さがそろわない明るさの欄は
  * 名前の長さに合わせた列で、名前(と丸)の間が 8px 以上(#174 の決定)。丸が上の配置では間の空きがそろい、
  * 丸が左の配置ではいちばん長い名前以外の列が等幅で、1280px では全部の列が等幅(ほかの欄と丸がそろう)。
@@ -2813,7 +2813,7 @@ async function checkHomeGrid(chromium, port) {
 }
 
 /**
- * 押しっぱなしのスイッチのリピート(同じキーの keyboard.down の2回目以降は repeat: true)で、介助者用メニューの
+ * 押しっぱなしのスイッチのリピート(同じキーの keyboard.down の2回目以降は repeat: true)で、介助者メニューの
  * 値が変わらず、ボタンが実行されないこと。本人がキーを押した後にメニューが開き、ラジオや確認中の
  * 「初期値に戻す」にフォーカスがある状態を作る。jsdom は既定の動作を起こさないので実ブラウザで確かめる
  */

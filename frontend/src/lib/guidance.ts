@@ -1,9 +1,9 @@
-// 画面下の固定案内(.screen-notes: 緊急中の振動だけ)と、介助者用メニュー「選び方」タブの
+// 画面下の固定案内(.screen-notes: 緊急中の振動だけ)と、介助者メニュー「選び方」タブの
 // 原因の設定の下に出す動作の説明の文言。
 // 正本: docs/requirements.md §4.1.2 の「常時案内」表 / Issue #58
 //
 // 方針: 暗黙の操作は作らない。ただし画面を見れば分かることは書かず、見ても分からない挙動だけを書く
-// (本人画面は緊急中の振動、介助者用メニューは設定に応じた動作の説明。上部の固定帯は Issue #138 で削除した)。
+// (本人画面は緊急中の振動、介助者メニューは設定に応じた動作の説明。上部の固定帯は Issue #138 で削除した)。
 // 本人や介助者が任意に隠せる操作は設けない。副作用なし(テストしやすいよう文字列だけ返す)。
 // compact は低い画面(高さ500px以下)か狭い画面(幅480px以下)用の短縮形。出す・出さないは変えず、
 // 省くのは「理由」の語だけ。操作に関わる事実(何が起きるか・何をしても反応しない条件)は短縮形でも残す
@@ -23,7 +23,7 @@ export interface ScreenNotesContext {
   settings: Pick<Settings, 'hapticsEnabled'>
 }
 
-/** 見ても分からない設定依存の挙動を、介助者用メニューに出すための文脈 */
+/** 見ても分からない設定依存の挙動を、介助者メニューに出すための文脈 */
 export interface BehaviorNotesContext {
   settings: Pick<Settings, 'debounceMs' | 'minHoldMs' | 'activateOn' | 'auditoryScan' | 'voiceMode'>
 }
@@ -45,7 +45,7 @@ const SCREEN_CHANGE_NOTE_FULL =
 /**
  * 本人画面の下に常時出す案内。緊急中の周期振動まわりだけ(Issue #79)。
  * 順序は固定: 周期振動 → 再起動後は触れるまで振動なし / 振動できない端末。通常時は空配列(帯ごと出さない)。
- * 設定の細かい説明は buildBehaviorNotes で介助者用メニューへ出す。
+ * 設定の細かい説明は buildBehaviorNotes で介助者メニューへ出す。
  */
 export function buildScreenNotes(context: ScreenNotesContext): string[] {
   const { emergencyActive, vibrationAwaitsTouch, settings } = context
@@ -82,7 +82,7 @@ export interface BehaviorNoteMap {
 }
 
 /**
- * 見ても分からない、設定に応じた挙動の説明。介助者用メニューでは、原因の設定のすぐ下に出す(Issue #111。
+ * 見ても分からない、設定に応じた挙動の説明。介助者メニューでは、原因の設定のすぐ下に出す(Issue #111。
  * 以前は旧「状態」タブの「いまの動作」にまとめていた)。スクロールできるので短縮形は持たない。
  */
 export function buildBehaviorNoteMap(context: BehaviorNotesContext): BehaviorNoteMap {

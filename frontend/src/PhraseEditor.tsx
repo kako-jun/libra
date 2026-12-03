@@ -1,4 +1,4 @@
-// 介助者用メニューのフレーズ編集(Issue #8)。
+// 介助者メニューのフレーズ編集(Issue #8)。
 // 編集できるのは 快 › 気分・不快・不快 › 痛い・不快 › その他・要望の「伝達メッセージ」項目だけ。
 // 緊急・戻る・はい・いいえ・続けて/やめて/変えて・下位画面への遷移項目・痛みの強さは
 // menus.ts が構造で固定するため、
@@ -247,7 +247,7 @@ interface SettingsBackupProps {
   replaceSettings: (next: Settings) => void
 }
 
-/** 設定の書き出し/取り込み(端末の入れ替え用)。介助者用メニューの「データ」タブ */
+/** 設定の書き出し/取り込み(端末の入れ替え用)。介助者メニューの「データ」タブ */
 export function SettingsBackup(props: SettingsBackupProps) {
   const [backupText, setBackupText] = createSignal('')
   // 利用者が貼り付け・入力した未取り込みの値か（PWA 更新の再起動で守る対象。pwaUpdate の data-draft）。

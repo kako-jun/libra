@@ -4,7 +4,7 @@ import { defineConfig, type Plugin } from 'vite'
 import solidPlugin from 'vite-plugin-solid'
 import { releaseDate } from './scripts/release-date.mjs'
 
-// Issue #146: 介助者用メニュー「このアプリ」に出す日付(公開版の最後の変更日。日本時間)を埋め込む
+// Issue #146: 介助者メニュー「このアプリ」に出す日付(公開版の最後の変更日。日本時間)を埋め込む
 const lastChangeDate = releaseDate(fileURLToPath(new URL('.', import.meta.url)))
 
 // Issue #156: 同梱フォントを配るので、ライセンス(OFL 1.1)の全文も配信物に入れる。原本は1つだけにして

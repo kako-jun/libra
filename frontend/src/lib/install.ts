@@ -1,4 +1,4 @@
-// 介助者用メニュー「使用準備」タブの PWA インストール(Issue #158)。
+// 介助者メニュー「使用準備」タブの PWA インストール(Issue #158)。
 //
 // Chromium 系は、インストールを受け付けられるときに beforeinstallprompt を起動直後に出す。取りこぼすと
 // 後から取り直せないので、index.tsx が描画より前に initInstallCapture() を呼んで預かる。

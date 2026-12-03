@@ -19,7 +19,7 @@ libra/
 
 画面状態は `frontend/src/App.tsx` に集約し、画面ごとの項目は `frontend/src/lib/menus.ts` のビルダーが組み立てる。
 
-- 画面: 本人画面の全 `ScreenId`（home / urgentDetail / emergencyRelease / discomfort / discomfortOther / painLocation / painIntensity / comfort / requests / feelings / letters / lettersRow / morse）。親子関係・戻り先の正本は `requirements.md` §4.1.1 と `menus.ts` の `PARENT_SCREEN`。介助者用メニューは本人画面の階層に含めない
+- 画面: 本人画面の全 `ScreenId`（home / urgentDetail / emergencyRelease / discomfort / discomfortOther / painLocation / painIntensity / comfort / requests / feelings / letters / lettersRow / morse）。親子関係・戻り先の正本は `requirements.md` §4.1.1 と `menus.ts` の `PARENT_SCREEN`。介助者メニューは本人画面の階層に含めない
 - 画面IDと保存キー名の違い（Issue #93）: 画面ID `comfort` は「快」、`requests` は「要望」。フレーズの保存キー（`phrases` のグループ名、書き出し JSON のキー）`moodRequest` は「要望」のフレーズグループで、保存済み設定を壊さないため改名していない（`PHRASE_GROUP_SCREEN` が `moodRequest` → `requests` を対応づける）
 - 状態: 画面・直前に伝えたこと・伝達の履歴（端末のメモリ内だけ・最大 50 件。保存しない。Issue #120）・緊急状態（`libra:emergency`）・スキャン位置・文字盤の入力中文字列・介助者設定（`libra`）・好きな画像（`libra:photo`）
 - 入力: キー（任意のキー。Bluetooth シャッター等のキーを送る機器は非サポートだが、キーを送れば動くことがある）と、タイルの直接タップ/クリック。ボタン以外の押下は、キーと同じく現在のスキャン対象を実行する（`App.tsx` の `OWN_OPERATION_SELECTOR` に当たらない場所）。マウス・ペンのボタンは区別しない（Issue #181）。設定 `pressMode`（`tile` 既定 / `anywhere`）が `anywhere` のときは、パネル（`.tile`）への押下も背景と同じ扱いで黄色を選ぶ。数字キー（1-9）は URL に `?dev` を付けたときだけ有効な開発補助
@@ -59,7 +59,7 @@ Hono on Cloudflare Workers。現時点では薄い API に留める。
 - 文字入力中（text 系 input・textarea・contentEditable にフォーカス。スライダー等は対象外）
 - アプリ状態が busy（`appBusy.computeBusy` が理由の強さ `hard`/`soft`/`none` を返す。App.tsx が `registerAppBusy` で登録）
   - **hard**（消えると本人の入力が失われる）: 文字盤の未送信テキスト（`letterText`）／モールスの未送信テキスト・入力途中の符号（`morseText`・`morseView.code`）／モールス・押下時間の下限の長押し中（`morseHold`・`holdProgress`）／スイッチ・キー・ポインターを押している最中。**上限なし**で、解除まで無期限に待つ
-  - **soft**（消えても致命的でない）: 介助者用メニューを開いている間（設定編集・入力テストを含む）／ホーム以外の画面（痛み部位選択など階層の途中。`screen`・`painChoice`・`scanState` は画面に紐づく）／直近30秒以内に入力があった（`keydown`・`pointerdown`・`touchstart`。Gamepad・音声入力は無い）／読み上げ中（`speechSynthesis.speaking`）。下の最大60秒で打ち切る
+  - **soft**（消えても致命的でない）: 介助者メニューを開いている間（設定編集・入力テストを含む）／ホーム以外の画面（痛み部位選択など階層の途中。`screen`・`painChoice`・`scanState` は画面に紐づく）／直近30秒以内に入力があった（`keydown`・`pointerdown`・`touchstart`。Gamepad・音声入力は無い）／読み上げ中（`speechSynthesis.speaking`）。下の最大60秒で打ち切る
 - soft busy・text 入力中の defer は最大60秒で打ち切り、強制的に進める（永久に更新できなくならないため）。この60秒は緊急中・hard busy 中・未確定 draft の入力中は数えず（0に戻す）、解除後に改めて数え始める。**直近5秒以内に本人の入力（`keydown`・`pointerdown`・`touchstart`）があれば、その3秒チェックでは経過を進めない**（最初の defer からの単純な60秒ではなく、操作の最中に上限で打ち切って overlay を出さないため）。入力が5秒止まって初めて数え続け、合計60秒の「入力のない soft」で進む。操作し続ける限り延び続けるが、止まれば必ず進む
 - **未確定の draft**: 介助者の設定編集欄は、フレーズ編集（`PhraseEditor`）を含め全て**入力の度に localStorage へ即時保存**する（保存ボタン方式ではない。`updateSettings` → `saveSettings`）ので、reload しても失われない。例外は「データ」タブの設定取り込み欄（`SettingsBackup` の貼り付け欄。メモリだけ・未取り込み）で、**利用者が貼り付け・入力した値があるときだけ** `data-draft` 属性を付け、値が空でなくフォーカス中なら hard 相当（上限なしで待つ）にする。「書き出し」の結果表示と取り込み成功後（値もクリア）は付けない（消えても貼り直しにならないため）。値が空・フォーカスが外れたら通常の text 入力扱い（上限60秒）
 - **緊急が成立中・復元中（`emergencyActive`／`awaitingFirstTouch`）は上限なしで defer する**。overlay は緊急表示（上部の帯）と本人の操作を覆うので、緊急が解除されるまで出さず reload もしない。解除後は待ち時間が0から数え直しになり、soft busy などの通常の保護が再び効く
@@ -88,4 +88,4 @@ localStorage に3つのキーで保存する。
 
 ## 外部通信
 
-アプリが外部へ通信するのは、介助者用メニュー「このアプリ」タブの利用回数の取得だけ（Issue #118。`frontend/src/lib/appInfo.ts`）。Nostalgic のカウンター（公開 ID `libra-d59ef40c`）へ、起動ごとに 1 回、`increment`（本番のホスト `libra.llll-ll.com` で開いたとき）または `get`（それ以外のホスト）を送る。8 秒でタイムアウトし、失敗しても何も投げず「取得できません」と表示するだけで、伝達機能・スキャン・緊急には影響しない。画像・設定・緊急状態・履歴は送らない。画面のバージョンは公開版の最後の変更日で、`vite.config.ts` が `frontend/scripts/release-date.mjs`（HEAD の committer date を日本時間の YYYY-MM-DD にする。HEAD の 1 件だけを読むので浅い clone でも同じ値）をビルド時に呼んで埋め込む（`__RELEASE_DATE__`）。git から取れなければビルドは失敗する。Service Worker は、precache 済みの実ファイル（`/licenses/BIZUDGothic-OFL.txt` など）を直接開くナビゲーションでは、オフライン・失敗時にアプリ（`/`）ではなくそのファイルを返す。
+アプリが外部へ通信するのは、介助者メニュー「このアプリ」タブの利用回数の取得だけ（Issue #118。`frontend/src/lib/appInfo.ts`）。Nostalgic のカウンター（公開 ID `libra-d59ef40c`）へ、起動ごとに 1 回、`increment`（本番のホスト `libra.llll-ll.com` で開いたとき）または `get`（それ以外のホスト）を送る。8 秒でタイムアウトし、失敗しても何も投げず「取得できません」と表示するだけで、伝達機能・スキャン・緊急には影響しない。画像・設定・緊急状態・履歴は送らない。画面のバージョンは公開版の最後の変更日で、`vite.config.ts` が `frontend/scripts/release-date.mjs`（HEAD の committer date を日本時間の YYYY-MM-DD にする。HEAD の 1 件だけを読むので浅い clone でも同じ値）をビルド時に呼んで埋め込む（`__RELEASE_DATE__`）。git から取れなければビルドは失敗する。Service Worker は、precache 済みの実ファイル（`/licenses/BIZUDGothic-OFL.txt` など）を直接開くナビゲーションでは、オフライン・失敗時にアプリ（`/`）ではなくそのファイルを返す。

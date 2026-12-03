@@ -112,7 +112,7 @@ const wordGapFloor = (letterGapMs: number) =>
   Math.max(1500, Math.ceil((letterGapMs + MORSE_WORD_GAP_MARGIN_MS) / 100) * 100)
 /** 振り返れる伝達の件数の上限(Issue #120)。古いものから捨てる */
 const HISTORY_MAX = 50
-/** 介助者用メニューのカテゴリタブ(Issue #31)。重要なものほど左、関係の近いものは隣(Issue #140)。矢印キーの移動順もこの並び */
+/** 介助者メニューのカテゴリタブ(Issue #31)。重要なものほど左、関係の近いものは隣(Issue #140)。矢印キーの移動順もこの並び */
 const CAREGIVER_TABS = [
   { id: 'status', label: '使用準備' },
   { id: 'scan', label: '選び方' },
@@ -152,7 +152,7 @@ const MORSE_PRESS_ANYWHERE_HINT = 'ボタン以外を押すと、符号を入力
 const PRESS_ANYWHERE_MODE_HINT = 'どこを押しても、黄色を選びます'
 const MORSE_PRESS_ANYWHERE_MODE_HINT = 'どこを押しても、符号を入力します'
 
-/** 介助者用メニュー内の操作が途絶えたときに自動で閉じるまでの時間(requirements.md §6) */
+/** 介助者メニュー内の操作が途絶えたときに自動で閉じるまでの時間(requirements.md §6) */
 const CAREGIVER_MENU_IDLE_TIMEOUT_MS = 60000
 
 const VOICE_LABELS: Record<Settings['voiceMode'], string> = {
@@ -164,7 +164,7 @@ const VOICE_LABELS: Record<Settings['voiceMode'], string> = {
 
 const VOICE_MODES: Settings['voiceMode'][] = ['off', 'tone', 'short', 'full']
 
-// Issue #5: 画面スリープ防止(Wake Lock)の状態を介助者用メニューに表示する文言。
+// Issue #5: 画面スリープ防止(Wake Lock)の状態を介助者メニューに表示する文言。
 // 'active' 以外は本人の入力が届かなくなる恐れがあるため、端末側の自動ロック解除を促す。
 export const WAKE_LOCK_LABELS: Record<WakeLockStatus, string> = {
   active: '画面を消さない設定: できています',
@@ -177,7 +177,7 @@ export const WAKE_LOCK_LABELS: Record<WakeLockStatus, string> = {
 }
 
 // PR #11 レビュー対応(should-1): オフラインで動く準備(Service Worker がこのページを
-// 制御しているか)を Wake Lock と同じ扱いで介助者用メニューに表示する。
+// 制御しているか)を Wake Lock と同じ扱いで介助者メニューに表示する。
 export const OFFLINE_READY_LABELS: Record<OfflineReadyStatus, string> = {
   ready: '通信なしで使える準備: できています',
   'not-ready':
@@ -225,7 +225,7 @@ const TEXT_INPUT_TYPES = ['text', 'search', 'url', 'email', 'tel', 'password', '
 const SLIDER_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
 
 /**
- * 介助者用メニューの中で、閉じずにその部品の操作として扱う打鍵か(requirements.md §6)。
+ * 介助者メニューの中で、閉じずにその部品の操作として扱う打鍵か(requirements.md §6)。
  * 文字を入力する欄の文字入力・編集のキーと、スライダーの矢印キーだけ。ラジオ・チェックボックスなど
  * ほかの部品にフォーカスが残っていても、本人のスイッチとして扱う(値を変えずに閉じる)
  */
@@ -414,7 +414,7 @@ export default function App() {
     </Show>
   )
   const stepHistory = (delta: -1 | 1) => {
-    // 介助者用メニュー表示中は、背後の矢印を押しても動かさない(パンくずと同じガード)
+    // 介助者メニュー表示中は、背後の矢印を押しても動かさない(パンくずと同じガード)
     if (caregiverMenuOpen()) return
     setHistoryBack((back) => Math.min(olderCount(), Math.max(0, back + delta)))
   }
@@ -502,7 +502,7 @@ export default function App() {
   const [painChoice, setPainChoice] = createSignal<PainChoice | undefined>(undefined)
   // 文字盤の文字段階で表示している行(LETTER_ROWS の添字)
   const [letterRow, setLetterRow] = createSignal(0)
-  // Issue #5: 画面スリープ防止の状態。介助者用メニューに表示する
+  // Issue #5: 画面スリープ防止の状態。介助者メニューに表示する
   const [wakeLockStatus, setWakeLockStatus] = createSignal<WakeLockStatus>('unsupported')
   // Issue #5 / PR#11 should-1: オフラインで動く準備(SWがこのページを制御しているか)
   const [offlineReadyStatus, setOfflineReadyStatus] = createSignal<OfflineReadyStatus>('not-ready')
@@ -695,7 +695,7 @@ export default function App() {
   }
   const morseInput = createMorseInput({
     getConfig: morseConfig,
-    // 介助者用メニューを開いている間は、裏で文字が確定したり復帰したりしないよう時間を止める
+    // 介助者メニューを開いている間は、裏で文字が確定したり復帰したりしないよう時間を止める
     isPaused: caregiverMenuOpen,
     onHold: setMorseHold,
     onState: (state) => {
@@ -854,7 +854,7 @@ export default function App() {
     })
   }
 
-  // M3(a): 介助者用メニュー内の操作が60秒ないと自動で閉じ、スキャンを再開する。
+  // M3(a): 介助者メニュー内の操作が60秒ないと自動で閉じ、スキャンを再開する。
   // パネル内での操作(pointerdown)のたびに resetCaregiverIdleTimer を呼んで先延ばしする。
   let caregiverIdleTimer: number | undefined
   let caregiverIdleSince = Date.now()
@@ -1144,7 +1144,7 @@ export default function App() {
     onCleanup(stopWakeLock)
   })
 
-  // PR#11 should-1: オフラインで動く準備(SWの制御下にあるか)を介助者用メニューに表示する
+  // PR#11 should-1: オフラインで動く準備(SWの制御下にあるか)を介助者メニューに表示する
   onMount(() => {
     const stopOfflineReadyWatch = initOfflineReadyWatch(setOfflineReadyStatus)
     onCleanup(stopOfflineReadyWatch)
@@ -1202,7 +1202,7 @@ export default function App() {
 
   // 本人の入力は2経路。①パネルの直接タップ/クリック(押したパネルを実行。onTilePointerDown)
   // ②黄色のパネル(現在のスキャン対象)を実行する「オン」。任意キーと、
-  // パネル・ボタン・リンク以外の場所の押下(Issue #134)がこれに当たる。介助者用メニュー表示中は働かない。
+  // パネル・ボタン・リンク以外の場所の押下(Issue #134)がこれに当たる。介助者メニュー表示中は働かない。
   // pointerdown を見たポインターの記録(ポインター単位)。続く click は同じ操作の一部なのでパネルは実行しない。
   // pointerdown を伴わない click だけを支援技術の合成として実行する。背景・オーバーレイ・介助者
   // メニューの押下も記録し、メニューを閉じた押下の click が下のパネルへ届いても実行されないようにする。
@@ -1340,7 +1340,7 @@ export default function App() {
 
       // 通常タップで開く介助者ボタン自身の pointerdown は、ボタンのハンドラだけで
       // 処理する。メニューを開いた直後にウィンドウ側が「パネル外タップ」として
-      // 閉じないよう、介助者用メニュー表示中かどうかより先に除外する。
+      // 閉じないよう、介助者メニュー表示中かどうかより先に除外する。
       if (target?.closest('.caregiver-button')) return
 
       if (caregiverMenuOpen()) {
@@ -1845,7 +1845,7 @@ export default function App() {
                           class="breadcrumb-link"
                           data-breadcrumb-control
                           onClick={() => {
-                            // 介助者用メニュー表示中は背後のパンくずを押しても遷移しない(タイルの onTileClick と同じガード。支援技術が背後のボタンを合成 click で押す経路への備え)
+                            // 介助者メニュー表示中は背後のパンくずを押しても遷移しない(タイルの onTileClick と同じガード。支援技術が背後のボタンを合成 click で押す経路への備え)
                             if (caregiverMenuOpen()) return
                             resetIdleSteps()
                             goTo(target())
@@ -1895,7 +1895,7 @@ export default function App() {
             onPointerDown={() => openCaregiverMenu()}
             onClick={() => openCaregiverMenu()}
             onContextMenu={(event) => event.preventDefault()}
-            aria-label="介助者用メニューを開く"
+            aria-label="介助者メニューを開く"
           >
             介助者用
           </button>
@@ -2117,7 +2117,7 @@ export default function App() {
           <div class="caregiver-panel">
             <div class="caregiver-header">
               <div class="caregiver-header-grid">
-                <h2>介助者用メニュー</h2>
+                <h2>介助者メニュー</h2>
                 {/* Issue #137: 緊急が無いときは、解除ボタンごと出さない */}
                 <Show when={emergencyActive()}>
                   <button
@@ -2731,7 +2731,7 @@ export default function App() {
   )
 }
 
-/** 介助者用メニュー「使用準備」の1行。操作できない状態表示なので、ボタンに見える囲みにしない(Issue #111) */
+/** 介助者メニュー「使用準備」の1行。操作できない状態表示なので、ボタンに見える囲みにしない(Issue #111) */
 function StatusRow(props: { label: string; ok: boolean }) {
   // 「項目: 値 — 必要な対応」を、状態と対応に分けて出す
   const parts = () => props.label.split(' — ')
