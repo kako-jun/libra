@@ -218,6 +218,14 @@ const HAPTIC_STRENGTH_LABELS: Record<Settings['hapticsStrength'], string> = {
   strong: '強',
 }
 
+const HAPTIC_SOUND_LABELS: Record<Settings['hapticSoundMode'], string> = {
+  fallback: '振動の代わりにだけ鳴らす',
+  always: 'いつも鳴らす',
+  never: '鳴らさない',
+}
+
+const HAPTIC_SOUND_MODES: Settings['hapticSoundMode'][] = ['fallback', 'always', 'never']
+
 const FONT_SIZE_LABELS: Record<Settings['fontSize'], string> = {
   standard: '標準',
   large: '大',
@@ -680,9 +688,7 @@ export default function App() {
     playFeedback(event, {
       enabled: settings().hapticsEnabled,
       strength: settings().hapticsStrength,
-      soundWhenVoiceOff: settings().hapticSoundWhenVoiceOff,
-      soundAlso: settings().hapticSoundAlso,
-      voiceMode: settings().voiceMode,
+      sound: settings().hapticSoundMode,
     })
   }
 
@@ -2536,68 +2542,66 @@ export default function App() {
                 aria-labelledby="caregiver-tab-feedback"
                 tabindex="0"
               >
-                <ChoiceField
-                  label="音声モード"
-                  options={VOICE_MODES}
-                  labels={VOICE_LABELS}
-                  value={settings().voiceMode}
-                  onSelect={(voiceMode) => updateSettings({ voiceMode })}
-                />
-
-                <label class="caregiver-field caregiver-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={settings().hapticsEnabled}
-                    onChange={(event) =>
-                      updateSettings({ hapticsEnabled: event.currentTarget.checked })
-                    }
+                <div class="caregiver-group">
+                  <h3 class="caregiver-group-title">声で知らせる</h3>
+                  <ChoiceField
+                    label="音声モード"
+                    options={VOICE_MODES}
+                    labels={VOICE_LABELS}
+                    value={settings().voiceMode}
+                    onSelect={(voiceMode) => updateSettings({ voiceMode })}
                   />
-                  <span>本人に振動で知らせる</span>
-                </label>
-                <p class="caregiver-hint">
-                  押したとき・はい/いいえを伝えたとき・緊急のときに振動します。
-                </p>
+                </div>
 
-                <Show when={settings().hapticsEnabled}>
-                  <div class="caregiver-sub">
-                    <ChoiceField
-                      label="振動の強さ"
-                      options={HAPTIC_STRENGTHS}
-                      labels={HAPTIC_STRENGTH_LABELS}
-                      value={settings().hapticsStrength}
-                      onSelect={(hapticsStrength) => updateSettings({ hapticsStrength })}
-                    />
-
+                <div class="caregiver-group">
+                  <h3 class="caregiver-group-title">振動で知らせる</h3>
+                  <div class="caregiver-item">
                     <label class="caregiver-field caregiver-checkbox">
                       <input
                         type="checkbox"
-                        checked={settings().hapticSoundAlso}
+                        checked={settings().hapticsEnabled}
                         onChange={(event) =>
-                          updateSettings({ hapticSoundAlso: event.currentTarget.checked })
+                          updateSettings({ hapticsEnabled: event.currentTarget.checked })
                         }
                       />
-                      <span>振動に加えて、いつも短い効果音でも知らせる</span>
+                      <span>本人に振動で知らせる</span>
                     </label>
-                    <p class="caregiver-hint">振動しない端末向けです。</p>
-
-                    <label class="caregiver-field caregiver-checkbox">
-                      <input
-                        type="checkbox"
-                        checked={settings().hapticSoundWhenVoiceOff}
-                        onChange={(event) =>
-                          updateSettings({ hapticSoundWhenVoiceOff: event.currentTarget.checked })
-                        }
-                      />
-                      <span>
-                        振動できない端末では、音声モードが「読まない」でも短い効果音で知らせる
-                      </span>
-                    </label>
+                    <p class="caregiver-hint">
+                      押したとき・はい/いいえを伝えたとき・緊急のときに振動します。
+                    </p>
                   </div>
-                </Show>
+
+                  <Show when={settings().hapticsEnabled}>
+                    <div class="caregiver-sub">
+                      <ChoiceField
+                        label="振動の強さ"
+                        options={HAPTIC_STRENGTHS}
+                        labels={HAPTIC_STRENGTH_LABELS}
+                        value={settings().hapticsStrength}
+                        onSelect={(hapticsStrength) => updateSettings({ hapticsStrength })}
+                      />
+                    </div>
+                  </Show>
+                </div>
+
+                <div class="caregiver-group">
+                  <h3 class="caregiver-group-title">効果音で知らせる</h3>
+                  <ChoiceField
+                    label="効果音"
+                    layout="stack"
+                    options={HAPTIC_SOUND_MODES}
+                    labels={HAPTIC_SOUND_LABELS}
+                    value={settings().hapticSoundMode}
+                    onSelect={(hapticSoundMode) => updateSettings({ hapticSoundMode })}
+                  />
+                  <p class="caregiver-hint">
+                    振動できない端末では、振動の代わりに短い音で知らせます。「いつも鳴らす」を選ぶと、振動できる端末でも振動と一緒に音が鳴ります。緊急のときは音を出しません。
+                  </p>
+                </div>
 
                 <TabReset
                   tabLabel="音と振動"
-                  targets="音声モード・本人に振動で知らせる・振動の強さ・効果音"
+                  targets="音声モード・振動・振動の強さ・効果音"
                   onReset={() => resetSection('feedback')}
                 />
               </div>
