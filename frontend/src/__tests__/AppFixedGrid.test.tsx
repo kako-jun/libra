@@ -85,8 +85,6 @@ beforeAll(async () => {
 const PORTRAIT = { cols: '2', rows: '4', fill: true }
 const LANDSCAPE = { cols: '4', rows: '2', fill: true }
 // ホームの 8 項目は標準の格子。モールス使用の 9 項目だけ 10 セル(Issue #127)。文字盤の行段階は 15 セル(#121)
-const HOME9_PORTRAIT = { cols: '2', rows: '5', fill: true }
-const HOME9_LANDSCAPE = { cols: '5', rows: '2', fill: true }
 const LETTERS_PORTRAIT = { cols: '3', rows: '5', fill: true }
 const LETTERS_LANDSCAPE = { cols: '5', rows: '3', fill: true }
 
@@ -192,8 +190,9 @@ describe('Issue #47: App の固定格子・空きセル', () => {
 
     it('空きセルは .tile-empty・aria-hidden で、タイル(.tile)でも role=button でもない', () => {
       setViewport(390, 844)
-      setSettings({ morseEnabled: true })
       const { container } = render(() => <App />)
+      // 空きセルが出る画面は「その他」(モールス OFF で 7 項目。#203 段階 6)
+      press(container, 'その他')
       expect(emptyCells(container)).toHaveLength(1)
       for (const cell of Array.from(emptyCells(container))) {
         expect(cell.getAttribute('aria-hidden')).toBe('true')
@@ -201,8 +200,8 @@ describe('Issue #47: App の固定格子・空きセル', () => {
         expect(cell.getAttribute('role')).toBeNull()
         expect(cell.textContent).toBe('')
       }
-      // タイル + 空きセル = 格子のセル数(モールス使用のホームは10)
-      expect(tiles(container).length + emptyCells(container).length).toBe(10)
+      // タイル + 空きセル = 格子のセル数(標準の 8 セル)
+      expect(tiles(container).length + emptyCells(container).length).toBe(8)
     })
 
     it('伝達してもホームは 8 項目・同じ格子のまま(取り消しは出ない。Issue #125)', () => {
@@ -288,8 +287,8 @@ describe('Issue #47: App の固定格子・空きセル', () => {
   describe('空きセルは操作・スキャン・読み上げの対象外', () => {
     it('空きセルの click 単独は何も実行しない(メッセージ・緊急・画面不変)', () => {
       setViewport(390, 844)
-      setSettings({ morseEnabled: true })
       const { container } = render(() => <App />)
+      press(container, 'その他')
       const hBefore = container.querySelector('h1')?.textContent
       const screenBefore = board(container).getAttribute('aria-label')
       const labelsBefore = labels(container)
@@ -310,11 +309,12 @@ describe('Issue #47: App の固定格子・空きセル', () => {
 
     it('空きセルの押下は、黄色のタイルを 1 回だけ実行する(Issue #134)', () => {
       setViewport(390, 844)
-      // ホームの空きセルはモールス使用の 9 項目のときだけある(Issue #127)
-      setSettings({ intervalMs: INTERVAL_MS, morseEnabled: true })
+      // 空きセルは「その他」の画面(モールス OFF で 7 項目)にある(#203 段階 6)
+      setSettings({ intervalMs: INTERVAL_MS })
       const { container } = render(() => <App />)
+      press(container, 'その他')
       vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS)
-      expect(container.querySelector('.tile.scanning .tile-label')?.textContent).toBe('はい')
+      expect(container.querySelector('.tile.scanning .tile-label')?.textContent).toBe('気持ち')
       const cell = emptyCells(container)[0] as HTMLElement
       fireEvent.pointerDown(cell, { pointerId: 1 })
       fireEvent.pointerUp(document.body, { pointerId: 1 })
@@ -322,17 +322,19 @@ describe('Issue #47: App の固定格子・空きセル', () => {
         document.body,
         new PointerEvent('click', { pointerId: 1, bubbles: true, cancelable: true }),
       )
-      expect(container.querySelector('h1')?.textContent).toBe('はい。')
+      // 黄色だった「気持ち」が 1 回だけ実行され、気持ちの画面へ進む
+      expect(labels(container)).toContain('助けて')
     })
 
     it('スキャンは全タイルを順に巡回し、最後の項目の次は先頭へ戻る(周期=項目数。空きセルには止まらない)', () => {
       setViewport(390, 844)
-      setSettings({ intervalMs: INTERVAL_MS, morseEnabled: true })
+      setSettings({ intervalMs: INTERVAL_MS })
       const { container } = render(() => <App />)
+      press(container, 'その他')
       const all = labels(container)
       const n = all.length
-      expect(n).toBeLessThan(10) // 空きセルがある画面(周期が格子のセル数=10と区別できる)
-      expect(emptyCells(container)).toHaveLength(10 - n)
+      expect(n).toBeLessThan(8) // 空きセルがある画面(周期が格子のセル数=8と区別できる)
+      expect(emptyCells(container)).toHaveLength(8 - n)
       const seen: string[] = []
       vi.advanceTimersByTime(HEAD_HOLD_MS)
       for (let i = 0; i < n * 3 + 2; i += 1) {
@@ -355,10 +357,11 @@ describe('Issue #47: App の固定格子・空きセル', () => {
 
     it('キー(スペース)は currentMenu の範囲のタイルだけを実行する(最後の項目の次は先頭で、空きセルは対象にならない)', () => {
       setViewport(390, 844)
-      setSettings({ intervalMs: INTERVAL_MS, morseEnabled: true })
+      setSettings({ intervalMs: INTERVAL_MS })
       const { container } = render(() => <App />)
+      press(container, 'その他')
       const all = labels(container)
-      expect(all.length).toBeLessThan(10)
+      expect(all.length).toBeLessThan(8)
       vi.advanceTimersByTime(HEAD_HOLD_MS)
       // 最後のタイルまで進め、その次(空きセルがあれば止まってしまう位置)で先頭へ戻っていることを確認する
       let guard = 0
@@ -371,14 +374,15 @@ describe('Issue #47: App の固定格子・空きセル', () => {
       vi.advanceTimersByTime(INTERVAL_MS)
       expect(container.querySelector('.tile.scanning .tile-label')?.textContent).toBe(all[0])
       fireEvent.keyDown(window, { key: ' ' })
-      // 先頭は緊急: 実行されて緊急詳細(先頭は「戻る」)へ進む
-      expect(labels(container)[0]).toBe('戻る')
+      // 先頭は戻る: 実行されてホーム(先頭は「緊急」)へ戻る
+      expect(labels(container)[0]).toBe('緊急')
     })
 
     it('聴覚スキャン: 読み上げられるのはタイルのラベルだけで、空きセル分の読み上げは出ない', () => {
       setViewport(390, 844)
-      setSettings({ auditoryScan: true, intervalMs: INTERVAL_MS, morseEnabled: true })
+      setSettings({ auditoryScan: true, intervalMs: INTERVAL_MS })
       const { container } = render(() => <App />)
+      press(container, 'その他')
       const speak = (window as unknown as { speechSynthesis: { speak: ReturnType<typeof vi.fn> } })
         .speechSynthesis.speak
       vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS * 10)
@@ -614,23 +618,23 @@ describe('Issue #47: App の固定格子・空きセル', () => {
     })
   })
 
-  describe('モールス使用のホーム(9項目)は空き 1 マスの格子で、伝達しても変わらない(Issue #127)', () => {
+  describe('モールス使用でもホームは 8 項目・空きセル無しで、伝達しても変わらない(#203 段階 6。旧 Issue #127 の 9 項目は廃止)', () => {
     for (const [w, h, grid] of [
-      [390, 844, HOME9_PORTRAIT],
-      [768, 1024, HOME9_PORTRAIT],
-      [844, 390, HOME9_LANDSCAPE],
+      [390, 844, PORTRAIT],
+      [768, 1024, PORTRAIT],
+      [844, 390, LANDSCAPE],
     ] as const) {
-      it(`${w}x${h}: 9 項目・空きセル 1・はい と いいえ は添字 2・3`, () => {
+      it(`${w}x${h}: 8 項目・空きセル 0・はい と いいえ は添字 2・3`, () => {
         setViewport(w, h)
         setSettings({ intervalMs: INTERVAL_MS, morseEnabled: true })
         const { container } = render(() => <App />)
         for (const sent of [false, true]) {
           if (sent) press(container, 'はい')
-          expect(labels(container)).toHaveLength(9)
+          expect(labels(container)).toHaveLength(8)
           expect(labels(container).slice(2, 4)).toEqual(['はい', 'いいえ'])
-          expect(labels(container).at(-1)).toBe('モールス')
+          expect(labels(container).at(-1)).toBe('その他')
           expect(gridOf(container)).toEqual(grid)
-          expect(emptyCells(container)).toHaveLength(1)
+          expect(emptyCells(container)).toHaveLength(0)
         }
       })
     }
@@ -644,6 +648,8 @@ describe('Issue #47: App の固定格子・空きセル', () => {
       ] as const) {
         setViewport(w, h)
         const { container, unmount } = render(() => <App />)
+        press(container, 'その他')
+        vi.advanceTimersByTime(1000)
         press(container, '文字盤')
         expect(tiles(container)).toHaveLength(14)
         expect(gridOf(container)).toEqual(grid)
@@ -681,8 +687,9 @@ describe('Issue #47: App の固定格子・空きセル', () => {
 
     it('通常時は常時案内(.screen-notes)が出ない(空きセルは影響しない)', () => {
       setViewport(390, 844)
-      setSettings({ morseEnabled: true })
       const { container } = render(() => <App />)
+      // 空きセルがある「その他」の画面(モールス OFF で 7 項目)でも出ない(#203 段階 6)
+      press(container, 'その他')
       expect(emptyCells(container).length).toBeGreaterThan(0)
       expect(container.querySelector('.screen-notes')).toBeNull()
     })

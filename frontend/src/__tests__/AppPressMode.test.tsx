@@ -211,6 +211,10 @@ describe('Issue #181: どこを押しても黄色を選ぶモード', () => {
   it('モールス画面: どのボタンの押下も符号になる(短押しは短点)', () => {
     setSettings({ pressMode: 'anywhere', morseEnabled: true })
     const { container } = render(() => <App />)
+    // モールスは段階 6 で「その他」の中へ移ったので、まず「その他」を選ぶ
+    for (let i = 0; i < 400 && scanningLabel(container) !== 'その他'; i += 1)
+      vi.advanceTimersByTime(100)
+    press($(container, '.grid-board'), { pointerType: 'mouse' })
     for (let i = 0; i < 400 && scanningLabel(container) !== 'モールス'; i += 1)
       vi.advanceTimersByTime(100)
     press($(container, '.grid-board'), { pointerType: 'mouse' })
@@ -252,6 +256,10 @@ describe('Issue #181: 指示文は設定で出し分ける', () => {
     expect(text()).toBe(hint)
     for (const t of [hint, morseHint]) expect(t).not.toMatch(/[()（）]/)
     // モールス画面へ(黄色を合わせてから、パネルなら押したもの・背景なら黄色)
+    // モールスは段階 6 で「その他」の中へ移ったので、まず「その他」を選ぶ
+    for (let i = 0; i < 400 && scanningLabel(container) !== 'その他'; i += 1)
+      vi.advanceTimersByTime(100)
+    press($(container, '.grid-board'), { pointerType: 'mouse' })
     for (let i = 0; i < 400 && scanningLabel(container) !== 'モールス'; i += 1)
       vi.advanceTimersByTime(100)
     press($(container, '.grid-board'), { pointerType: 'mouse' })

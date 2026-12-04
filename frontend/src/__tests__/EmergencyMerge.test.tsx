@@ -123,6 +123,7 @@ describe('#203 段階 2: 赤いパネルは緊急に合流する', () => {
     it('モールスの SOS: 緊急の詳細の画面へ移る（詳細なしの入口）', () => {
       setSettings({ morseEnabled: true })
       const { container } = render(() => <App />)
+      tap(container, 'その他')
       tap(container, 'モールス')
       for (const symbol of '...---...') {
         fireEvent.keyDown(window, { key: ' ' })
@@ -265,13 +266,13 @@ describe('#203 段階 2: 赤いパネルは緊急に合流する', () => {
     it('全画面から集めた赤い定型文は、どれを押しても帯が立ち、詳細に入り、ホームへ戻る', { timeout: 60_000 }, () => {
       const routes = collectRedRoutes()
       // 既定の赤: 不快の 苦しい・息ができない / 不快 › その他の 気分が悪い・吐きそう・管が抜けた・落ちそう /
-      // 要望の 来てほしい・助けて(#203 段階 4)/ 胸の 場所だけ・少し・かなり・とても /
+      // 要望の 来てほしい・助けて(#203 段階 4)/ 気持ちの 助けて(#203 段階 6)/ 胸の 場所だけ・少し・かなり・とても /
       // 細かい部位 30 か所それぞれの とても(#203 段階 5)
       const painSiteCount = (
         ['painHead', 'painBack', 'painBelly', 'painArm', 'painLeg'] as const
       ).reduce((n, g) => n + DEFAULT_PHRASES[g].length, 0)
       expect(painSiteCount).toBe(30)
-      expect(routes.length).toBe(8 + 4 + painSiteCount)
+      expect(routes.length).toBe(9 + 4 + painSiteCount)
       for (const route of routes) {
         window.localStorage.clear()
         const view = render(() => <App />)

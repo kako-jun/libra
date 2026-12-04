@@ -180,6 +180,7 @@ describe('Issue #76: 下位画面の無入力3周でホームへ自動復帰', (
 
   it('支援技術の合成 click(pointerdown を伴わない onTileClick)でも数え直しになる', () => {
     const { container } = render(() => <App />)
+    selectByLabel(container, 'その他')
     selectByLabel(container, '文字盤')
     const n = tileCount(container)
     expect(n).toBe(14)
@@ -199,6 +200,7 @@ describe('Issue #76: 下位画面の無入力3周でホームへ自動復帰', (
 
   it('末尾の1つ手前(13番目)で入力しても、その入力から3周ぶんかかる(2周ちょっとでは戻らない)', () => {
     const { container } = render(() => <App />)
+    selectByLabel(container, 'その他')
     selectByLabel(container, '文字盤')
     const n = tileCount(container)
     // 13番目(index 12)まで進めて入力(タイルの直接タップ。「1字消す」は#95以降 末尾の14番目だが、位置と無関係に押せる)(タイルの直接タップ)
@@ -460,6 +462,9 @@ describe('Issue #76: 下位画面の無入力3周でホームへ自動復帰', (
   it('モールス画面では戻らない', () => {
     setSettings({ morseEnabled: true })
     const { container } = render(() => <App />)
+    fireEvent.pointerDown(tile(container, 'その他'), { pointerId: 1 })
+    fireEvent.pointerUp(window, { pointerId: 1 })
+    vi.advanceTimersByTime(1000)
     fireEvent.pointerDown(tile(container, 'モールス'), { pointerId: 1 })
     fireEvent.pointerUp(window, { pointerId: 1 })
     expect(container.querySelector('.morse-panel')).not.toBeNull()

@@ -164,7 +164,7 @@ describe('TC-08: 新グループの既定 id と、要望(moodRequest)から大�
 })
 
 describe('TC-10: normalizePhraseSets のグループキーと画面対応', () => {
-  it('17 グループすべてを受け入れ、未知のグループ(comfort / replyMore3)は捨てる(#203 段階 5 で 12 → 17)', () => {
+  it('23 グループすべてを受け入れ、未知のグループ(comfort / replyMore3)は捨てる(#203 段階 6 で 17 → 23)', () => {
     const one = (id: string) => [{ id, label: 'x', text: 'x。' }]
     const input: Record<string, unknown> = {}
     for (const group of PHRASE_GROUPS) input[group] = one(`id-${group}`)
@@ -172,7 +172,7 @@ describe('TC-10: normalizePhraseSets のグループキーと画面対応', () =
     input.replyMore3 = one('id-replyMore3')
     const result = normalizePhraseSets(input)
     expect(Object.keys(result).sort()).toEqual([...PHRASE_GROUPS].sort())
-    expect(PHRASE_GROUPS).toHaveLength(17)
+    expect(PHRASE_GROUPS).toHaveLength(23)
     for (const group of PHRASE_GROUPS) expect(result[group]).toHaveLength(1)
   })
 
@@ -223,22 +223,26 @@ describe('TC-16: メニューのグラフ到達可能性', () => {
     return seen
   }
 
-  it.each([false, true])('モールス=%s: 気分(feelings)はホームから辿れず、返事 3 画面には辿れる', (morse) => {
+  it.each([false, true])('モールス=%s: 気持ち(feelingsMain)はホーム › その他 から辿れ、返事 3 画面にも辿れる', (morse) => {
     const seen = reachable(morse)
-    // 段階 6 で feelings の入口(その他 › 気持ち)ができたら、この主張は逆転させなければならない
-    expect(seen.has('feelings')).toBe(false)
+    // 段階 6 で その他 › 気持ち の入口ができたため、段階 3〜5 の「辿れない」から逆転させた
+    expect(seen.has('feelingsMain')).toBe(true)
+    expect(seen.has('feelingsMore')).toBe(true)
     expect(seen.has('reply')).toBe(true)
     expect(seen.has('replyMore')).toBe(true)
     expect(seen.has('replyMore2')).toBe(true)
   })
 
-  it('正の対照: 気分の画面自体は存在し、既定フレーズを返す', () => {
-    expect(labels(buildMenu('feelings'))).toEqual([
+  it('正の対照: 気持ちの画面は段階 6 の既定(助けて(赤)・不安・さみしい・こわい・つらい・その他)を返す', () => {
+    expect(labels(buildMenu('feelingsMain'))).toEqual([
       '戻る',
       '緊急',
+      '助けて',
       '不安',
       'さみしい',
-      '落ち着かない',
+      'こわい',
+      'つらい',
+      'その他',
     ])
   })
 })

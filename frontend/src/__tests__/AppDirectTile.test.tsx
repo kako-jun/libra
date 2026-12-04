@@ -467,6 +467,10 @@ describe('Issue #38: タイル直接選択', () => {
     const enterMorseByTile = () => {
       setSettings({ morseEnabled: true })
       const view = render(() => <App />)
+      // モールスは段階 6 でホームの「その他」の中へ移った
+      fireEvent.pointerDown(tile(view.container, 'その他'), { pointerId: 1 })
+      fireEvent.pointerUp(window, { pointerId: 1 })
+      vi.advanceTimersByTime(1000) // 連打無視区間を過ぎてから次のタイルを押す
       fireEvent.pointerDown(tile(view.container, 'モールス'), { pointerId: 1 })
       expect(view.container.querySelector('.morse-panel')).not.toBeNull()
       fireEvent.pointerUp(window, { pointerId: 1 })

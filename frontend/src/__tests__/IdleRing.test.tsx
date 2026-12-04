@@ -160,6 +160,7 @@ describe('Issue #139: 本人画面の円(下位画面の無入力 3 周)', () =>
     expect(container.querySelector('.tile-empty')).toBeNull()
     expect(inEmptyCell()).toBe(false)
     tap(container, '戻る')
+    tap(container, 'その他')
     tap(container, '文字盤')
     expect(container.querySelector('.tile-empty')).not.toBeNull()
     expect(inEmptyCell()).toBe(true)
@@ -167,6 +168,7 @@ describe('Issue #139: 本人画面の円(下位画面の無入力 3 周)', () =>
     tap(container, '戻る')
     tap(container, '緊急')
     tap(container, '戻る')
+    tap(container, 'その他')
     tap(container, '文字盤')
     expect(container.querySelector('.screen-notes')).not.toBeNull()
     expect(container.querySelector('.tile-empty')).not.toBeNull()
@@ -221,6 +223,7 @@ describe('Issue #139: モールス入力の無操作での復帰', () => {
   const openMorse = () => {
     setSettings({ morseEnabled: true })
     const rendered = render(() => <App />)
+    tap(rendered.container, 'その他')
     tap(rendered.container, 'モールス')
     expect(rendered.container.querySelector('.morse-panel')).not.toBeNull()
     return rendered
@@ -253,6 +256,12 @@ describe('Issue #139: モールス入力の無操作での復帰', () => {
   it('短すぎて符号にならない押下は数え直さないので、円も元の起点のまま', () => {
     setSettings({ morseEnabled: true, minHoldMs: 500 })
     const { container } = render(() => <App />)
+    fireEvent.click(
+      Array.from(container.querySelectorAll('.tile')).find(
+        (el) => el.getAttribute('aria-label') === 'その他',
+      ) as Element,
+    )
+    vi.advanceTimersByTime(1000)
     fireEvent.click(
       Array.from(container.querySelectorAll('.tile')).find(
         (el) => el.getAttribute('aria-label') === 'モールス',

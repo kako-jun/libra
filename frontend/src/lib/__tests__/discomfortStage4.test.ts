@@ -260,7 +260,7 @@ describe('S4-06: DEFAULT_PHRASES.requestsMore2 の完全な固定(要望 › そ
   })
 })
 
-describe('S4-14: tone: urgent の全体集合は、段階 4 の 8 語 + 胸(chest)だけ', () => {
+describe('S4-14: tone: urgent の全体集合は、段階 4 の 8 語 + 胸(chest) + 気持ちの助けて(段階 6)だけ', () => {
   it('全グループを通して (group,id) の集合が §4.3 のとおりで、それ以外に赤は無い', () => {
     const urgent: string[] = []
     for (const group of PHRASE_GROUPS) {
@@ -279,6 +279,8 @@ describe('S4-14: tone: urgent の全体集合は、段階 4 の 8 語 + 胸(ches
         'moodRequest:come-here',
         'moodRequest:help',
         'painLocation:chest',
+        // その他 › 気持ち の助けては、要望の助けてと同じ言葉で同じ扱い(§4.3。#203 段階 6)
+        'feelings:help',
       ].sort(),
     )
   })
@@ -315,12 +317,13 @@ describe('S4-26/S4-27: メニューのグラフ到達可能性(段階 4)', () =>
   }
 
   it.each([false, true])(
-    'モールス=%s: あいさつ(greetings)にも気分(feelings)にもホームから辿れず、段階 4 の 6 画面には辿れる',
+    'モールス=%s: あいさつ(greetingsMain)にも気持ち(feelingsMain)にもホーム › その他 から辿れ、段階 4 の 6 画面にも辿れる',
     (morse) => {
       const seen = reachable(morse)
-      // 段階 6 でホームの「その他」から あいさつ・気持ち への入口ができたら、この主張は逆転させなければならない
-      expect(seen.has('greetings')).toBe(false)
-      expect(seen.has('feelings')).toBe(false)
+      // 段階 6 でホームの「その他」から あいさつ・気持ち への入口ができたため、段階 4 の
+      // 「辿れない」から逆転させた
+      expect(seen.has('greetingsMain')).toBe(true)
+      expect(seen.has('feelingsMain')).toBe(true)
       for (const screen of [
         'discomfort',
         'discomfortOther',
@@ -334,13 +337,32 @@ describe('S4-26/S4-27: メニューのグラフ到達可能性(段階 4)', () =>
     },
   )
 
-  it('正の対照: あいさつの画面自体は存在し、既定は ありがとう 1 語だけ', () => {
+  it('正の対照: あいさつの画面は段階 6 の既定 5 語(文はラベル+句点) + その他 を返す', () => {
     expect(DEFAULT_PHRASES.greetings).toEqual([
       { id: 'thanks', label: 'ありがとう', text: 'ありがとう。' },
+      { id: 'good-morning', label: 'おはよう', text: 'おはよう。' },
+      { id: 'good-night', label: 'おやすみ', text: 'おやすみ。' },
+      { id: 'sorry', label: 'ごめんね', text: 'ごめんね。' },
+      { id: 'see-you', label: 'またね', text: 'またね。' },
     ])
-    const items = buildMenu('greetings')
-    expect(labels(items)).toEqual(['戻る', '緊急', 'ありがとう'])
-    expect(texts(items.slice(2))).toEqual(['ありがとう。'])
+    const items = buildMenu('greetingsMain')
+    expect(labels(items)).toEqual([
+      '戻る',
+      '緊急',
+      'ありがとう',
+      'おはよう',
+      'おやすみ',
+      'ごめんね',
+      'またね',
+      'その他',
+    ])
+    expect(texts(items.slice(2, 7))).toEqual([
+      'ありがとう。',
+      'おはよう。',
+      'おやすみ。',
+      'ごめんね。',
+      'またね。',
+    ])
   })
 })
 
@@ -356,13 +378,12 @@ describe('S4-30: ありがとう(thanks)は要望のどの画面にも出ない'
   })
 })
 
-describe('S4-31: PHRASE_GROUPS は 17 キーをこの順で明示する(#203 段階 5 で痛い部位の 5 キーを追加)', () => {
-  it('並びは [reply, replyMore, replyMore2, feelings, discomfort, painLocation, painHead, painBack, painBelly, painArm, painLeg, discomfortOther, discomfortMore, moodRequest, requestsMore, requestsMore2, greetings]', () => {
+describe('S4-31: PHRASE_GROUPS は 23 キーをこの順で明示する(#203 段階 6 で「その他」の下の 6 キーを追加)', () => {
+  it('並びは [reply, replyMore, replyMore2, discomfort, painLocation, painHead, painBack, painBelly, painArm, painLeg, discomfortOther, discomfortMore, moodRequest, requestsMore, requestsMore2, feelings, feelingsMore, greetings, greetingsMore, surroundings, surroundingsMore, questions, questionsMore]', () => {
     expect(PHRASE_GROUPS).toEqual([
       'reply',
       'replyMore',
       'replyMore2',
-      'feelings',
       'discomfort',
       'painLocation',
       'painHead',
@@ -375,9 +396,17 @@ describe('S4-31: PHRASE_GROUPS は 17 キーをこの順で明示する(#203 段
       'moodRequest',
       'requestsMore',
       'requestsMore2',
+      // 気持ち・あいさつは段階 6 で「その他」の下へ移ったため、この位置に並ぶ
+      'feelings',
+      'feelingsMore',
       'greetings',
+      'greetingsMore',
+      'surroundings',
+      'surroundingsMore',
+      'questions',
+      'questionsMore',
     ])
-    expect(PHRASE_GROUPS).toHaveLength(17)
+    expect(PHRASE_GROUPS).toHaveLength(23)
   })
 
   it('新グループも PHRASE_GROUP_SCREEN で対応する画面へ結ばれ、その画面は実在する', () => {
@@ -386,18 +415,19 @@ describe('S4-31: PHRASE_GROUPS は 17 キーをこの順で明示する(#203 段
     expect(PHRASE_GROUP_SCREEN.moodRequest).toBe('requests')
     expect(PHRASE_GROUP_SCREEN.requestsMore).toBe('requestsMore')
     expect(PHRASE_GROUP_SCREEN.requestsMore2).toBe('requestsMore2')
-    expect(PHRASE_GROUP_SCREEN.greetings).toBe('greetings')
+    // 画面 ID は保存キー(greetings)と衝突させないため greetingsMain(#203 段階 6)
+    expect(PHRASE_GROUP_SCREEN.greetings).toBe('greetingsMain')
     for (const group of PHRASE_GROUPS) {
       expect(PATIENT_SCREEN_IDS).toContain(PHRASE_GROUP_SCREEN[group])
     }
   })
 
-  it('normalizePhraseSets は 12 グループすべてを受け入れ、未知のグループは捨てる', () => {
+  it('normalizePhraseSets は 23 グループすべてを受け入れ、未知のグループは捨てる', () => {
     const one = (id: string) => [{ id, label: 'x', text: 'x。' }]
     const input: Record<string, unknown> = {}
     for (const group of PHRASE_GROUPS) input[group] = one(`id-${group}`)
-    input.greetingsMore = one('id-greetingsMore')
     input.discomfortMore2 = one('id-discomfortMore2')
+    input.questionsMore2 = one('id-questionsMore2')
     const result = normalizePhraseSets(input)
     expect(Object.keys(result).sort()).toEqual([...PHRASE_GROUPS].sort())
     for (const group of PHRASE_GROUPS) expect(result[group]).toHaveLength(1)
@@ -408,7 +438,7 @@ describe('S4-32〜S4-34: parseBackup と段階 4 のグループキー', () => {
   const backupWith = (phrases: unknown): string =>
     JSON.stringify({ app: 'libra', version: 1, phrases })
 
-  it('S4-32: 全 12 グループを含むバックアップを受け入れ、値をそのまま保つ', () => {
+  it('S4-32: 全 23 グループを含むバックアップを受け入れ、値をそのまま保つ', () => {
     const phrases: Record<string, unknown> = {}
     for (const group of PHRASE_GROUPS) {
       phrases[group] = [{ id: `id-${group}`, label: `ラベル${group}`, text: `文${group}。` }]
@@ -441,7 +471,7 @@ describe('S4-32〜S4-34: parseBackup と段階 4 のグループキー', () => {
     }
   })
 
-  it.each(['greetingsMore', 'discomfortMore2'])(
+  it.each(['discomfortMore2', 'questionsMore2'])(
     'S4-34: 未知のグループキー %s を含むバックアップは invalid で取り込まない',
     (key) => {
       const result = parseBackup(
@@ -453,13 +483,13 @@ describe('S4-32〜S4-34: parseBackup と段階 4 のグループキー', () => {
 })
 
 describe('S4-35〜S4-37: FIXED_ITEM_COUNT・画面の項目数・編集の警告の境界', () => {
-  it('S4-35: FIXED_ITEM_COUNT の段階 4 分は discomfortOther=3, discomfortMore=2, moodRequest=3, requestsMore=3, requestsMore2=2, greetings=2', () => {
+  it('S4-35: FIXED_ITEM_COUNT の段階 4 分は discomfortOther=3, discomfortMore=2, moodRequest=3, requestsMore=3, requestsMore2=2, greetings=3(段階 6 で「その他」への遷移が付いた)', () => {
     expect(FIXED_ITEM_COUNT.discomfortOther).toBe(3)
     expect(FIXED_ITEM_COUNT.discomfortMore).toBe(2)
     expect(FIXED_ITEM_COUNT.moodRequest).toBe(3)
     expect(FIXED_ITEM_COUNT.requestsMore).toBe(3)
     expect(FIXED_ITEM_COUNT.requestsMore2).toBe(2)
-    expect(FIXED_ITEM_COUNT.greetings).toBe(2)
+    expect(FIXED_ITEM_COUNT.greetings).toBe(3)
   })
 
   it('S4-36: 段階 4 の 6 グループは、既定で screenItemCount がちょうど 8(目安いっぱい・超過ではない)', () => {
@@ -510,11 +540,11 @@ describe('S4-35〜S4-37: FIXED_ITEM_COUNT・画面の項目数・編集の警告
 })
 
 describe('S4-45: SCREEN_TITLES の段階 4 分', () => {
-  it('discomfortMore / requestsMore / requestsMore2 の題は「その他」、greetings は「あいさつ」', () => {
+  it('discomfortMore / requestsMore / requestsMore2 の題は「その他」、greetingsMain は「あいさつ」', () => {
     expect(SCREEN_TITLES.discomfortMore).toBe('その他')
     expect(SCREEN_TITLES.requestsMore).toBe('その他')
     expect(SCREEN_TITLES.requestsMore2).toBe('その他')
-    expect(SCREEN_TITLES.greetings).toBe('あいさつ')
+    expect(SCREEN_TITLES.greetingsMain).toBe('あいさつ')
   })
 })
 
@@ -611,7 +641,16 @@ describe('S4-49: 段階 4 の 7 画面を全部空に編集したときの画面
       screen: 'requestsMore2',
     })
     expect(labels(buildMenu('requestsMore2', { phrases: empty }))).toEqual(['戻る', '緊急'])
-    expect(labels(buildMenu('greetings', { phrases: empty }))).toEqual(['戻る', '緊急'])
+    // あいさつは段階 6 で「その他」(greetingsMore)への遷移が付いたので、空でも遷移だけ残る
+    expect(labels(buildMenu('greetingsMain', { phrases: empty }))).toEqual([
+      '戻る',
+      '緊急',
+      'その他',
+    ])
+    expect(buildMenu('greetingsMain', { phrases: empty }).at(-1)?.action).toEqual({
+      type: 'navigate',
+      screen: 'greetingsMore',
+    })
   })
 })
 
@@ -634,7 +673,7 @@ describe('S4-50: 敵対的な編集(上限 20 件・使えないラベル)でも
     ['moodRequest', 'requests'],
     ['requestsMore', 'requestsMore'],
     ['requestsMore2', 'requestsMore2'],
-    ['greetings', 'greetings'],
+    ['greetings', 'greetingsMain'],
   ] as const)('%s: 20 件入れても使えないラベルは出ず、items[0..1] は戻る・緊急', (group, screen) => {
     const list = hostile20()
     expect(list).toHaveLength(MAX_PHRASES_PER_GROUP)

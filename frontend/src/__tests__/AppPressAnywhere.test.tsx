@@ -34,6 +34,7 @@ import {
   tap,
   teardownApp,
   tile,
+  tileLabels,
   vibrations,
 } from './appTestKit'
 
@@ -87,9 +88,20 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       ['押し方の案内', '.screen-guide-hint'],
       ['パンくずの現在地(リンクでない)', '.screen-breadcrumb li'],
     ])('%s', (_name, selector) => {
-      // ホームの空きマスはモールス使用の 9 項目のときだけある(Issue #127)
-      if (selector === '.tile-empty') setSettings({ morseEnabled: true })
       const { container } = render(() => <App />)
+      if (selector === '.tile-empty') {
+        // 空きマスは「その他」の画面(モールス OFF で 7 項目)にある(#203 段階 6)。
+        // 黄色の「気持ち」を空きマスの押下で 1 回だけ実行できることを見る
+        tap(container, 'その他')
+        vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS)
+        expect(scanningLabel(container)).toBe('気持ち')
+        const before = vibrations().length
+        press($(container, selector))
+        expect(tileLabels(container)).toContain('助けて')
+        // 遷移の受理は 1 回だけ(二重実行していない)
+        expect(vibrations().length - before).toBe(1)
+        return
+      }
       scanToYes(container)
       const before = vibrations().length
       press($(container, selector))
@@ -388,6 +400,8 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
     function enterMorse() {
       setSettings({ morseEnabled: true })
       const view = render(() => <App />)
+      press(tile(view.container, 'その他'))
+      vi.advanceTimersByTime(1000)
       press(tile(view.container, 'モールス'))
       expect(view.container.querySelector('.morse-panel')).not.toBeNull()
       return view
@@ -575,6 +589,8 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
     it('モールス: 2 本目の背景は符号にならない', () => {
       setSettings({ morseEnabled: true })
       const { container } = render(() => <App />)
+      press(tile(container, 'その他'))
+      vi.advanceTimersByTime(1000)
       press(tile(container, 'モールス'))
       const panel = $(container, '.morse-panel')
       later()
@@ -658,6 +674,7 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       expect(hint()).toBe(HINT)
       press($(container, '.breadcrumb-link'), 5)
       vi.advanceTimersByTime(600)
+      tap(container, 'その他')
       tap(container, 'モールス')
       expect(hint()).toBe(MORSE_HINT)
       for (const text of [HINT, MORSE_HINT]) expect(text).not.toMatch(/[()（）]/)

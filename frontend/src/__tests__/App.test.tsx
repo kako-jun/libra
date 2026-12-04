@@ -147,8 +147,11 @@ describe('App', () => {
 
   it('連打無視区間内の2回目の押下では二重に遷移しない', () => {
     const { container } = render(() => <App />)
-    // 文字盤ナビへ進める(index7)
+    // 「その他」ナビへ進める(ホーム index7。段階 6 で文字盤は その他 の中へ移った)
     vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS * 6)
+    expect(scanningLabel(container)).toBe('その他')
+    fireEvent.keyDown(window, { key: ' ' }) // その他 画面へ遷移
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS * 5)
     expect(scanningLabel(container)).toBe('文字盤')
     fireEvent.keyDown(window, { key: ' ' }) // letters 画面へ遷移
     expect(container.querySelector('.letter-strip')).not.toBeNull()
@@ -177,6 +180,7 @@ describe('App', () => {
 
   it('Issue #4: Space キーだけで「めかね」を入力・確定できる', () => {
     const { container } = render(() => <App />)
+    selectByScan(container, 'その他')
     selectByScan(container, '文字盤')
     for (const [row, char] of [
       ['ま行', 'め'],
@@ -196,20 +200,27 @@ describe('App', () => {
 
   it('Issue #4: ホームではいで答えて文字盤に戻っても入力途中の文字列が保持される', () => {
     const { container } = render(() => <App />)
+    selectByScan(container, 'その他')
     selectByScan(container, '文字盤')
     selectByScan(container, 'あ行')
     selectByScan(container, 'あ')
     expect(container.querySelector('.letter-strip output')?.textContent).toBe('あ')
 
-    selectByScan(container, '戻る')
+    // 戻るを繰り返してホームへ戻る(文字盤・文字の段階 → 文字盤 → その他 → ホーム)
+    const atHome = () =>
+      container.querySelector('.screen-breadcrumb')?.textContent?.trim() === 'ホーム'
+    for (let i = 0; i < 4 && !atHome(); i += 1) selectByScan(container, '戻る')
+    expect(atHome()).toBe(true)
     selectByScan(container, 'はい')
     expect(h1Text(container)).toBe('はい。')
+    selectByScan(container, 'その他')
     selectByScan(container, '文字盤')
     expect(container.querySelector('.letter-strip output')?.textContent).toBe('あ')
   })
 
   it('Issue #40: 文字入力の途中でも2番目に緊急があり、1周以内に届く', () => {
     const { container } = render(() => <App />)
+    selectByScan(container, 'その他')
     selectByScan(container, '文字盤')
     selectByScan(container, 'わ行')
     expect(scanningLabel(container)).toBe('戻る')
@@ -375,10 +386,11 @@ describe('App', () => {
     expectPath(['ホーム', '不快', '痛い場所'])
     selectByLabel(container, '戻る')
     selectByLabel(container, '戻る')
+    selectByLabel(container, 'その他')
     selectByLabel(container, '文字盤')
-    expectPath(['ホーム', '文字盤'])
+    expectPath(['ホーム', 'その他', '文字盤'])
     selectByLabel(container, 'わ行')
-    expectPath(['ホーム', '文字盤', 'わ行', '文字盤・文字'])
+    expectPath(['ホーム', 'その他', '文字盤', 'わ行', '文字盤・文字'])
     expect(container.querySelector('.screen-guide')?.getAttribute('aria-label')).toBe('現在の画面')
   })
 
@@ -398,6 +410,7 @@ describe('App', () => {
     expectNoStrip() // back
     selectByLabel(container, '戻る')
     selectByLabel(container, '戻る')
+    selectByLabel(container, 'その他')
     selectByLabel(container, '文字盤')
     expectNoStrip() // navigate
     selectByLabel(container, 'あ行')
@@ -454,6 +467,7 @@ describe('App', () => {
     selectByLabel(container, '戻る')
     selectByLabel(container, '戻る')
     selectByLabel(container, '戻る')
+    selectByLabel(container, 'その他')
     selectByLabel(container, '文字盤')
     selectByLabel(container, 'あ行')
     selectByLabel(container, 'あ')
@@ -499,20 +513,21 @@ describe('App', () => {
     selectByLabel(container, '戻る')
     selectByLabel(container, '戻る')
     selectByLabel(container, '戻る')
+    selectByLabel(container, 'その他')
     selectByLabel(container, '文字盤')
     selectByLabel(container, 'あ行')
     expect(
       Array.from(container.querySelectorAll('.screen-breadcrumb li')).map(
         (item) => item.textContent,
       ),
-    ).toEqual(['ホーム', '文字盤', 'あ行', '文字盤・文字'])
+    ).toEqual(['ホーム', 'その他', '文字盤', 'あ行', '文字盤・文字'])
     selectByLabel(container, '戻る')
     selectByLabel(container, 'わ行')
     expect(
       Array.from(container.querySelectorAll('.screen-breadcrumb li')).map(
         (item) => item.textContent,
       ),
-    ).toEqual(['ホーム', '文字盤', 'わ行', '文字盤・文字'])
+    ).toEqual(['ホーム', 'その他', '文字盤', 'わ行', '文字盤・文字'])
   })
 
   it('緊急中のホームも通常と同じ 8 項目(Issue #125/#127)', () => {
@@ -526,7 +541,7 @@ describe('App', () => {
 
   it('伝達してもホームの項目は変わらず、取り消しは出ない。2周しても同じ並びを巡る(Issue #125)', () => {
     const { container } = render(() => <App />)
-    const home = ['緊急', 'もう一度', 'はい', 'いいえ', '返事', '不快', '要望', '文字盤']
+    const home = ['緊急', 'もう一度', 'はい', 'いいえ', '返事', '不快', '要望', 'その他']
     expect(tileLabels(container)).toEqual(home)
     vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
     fireEvent.keyDown(window, { key: ' ' }) // はい を選択 → home に戻る
@@ -884,7 +899,7 @@ describe('App', () => {
       '返事',
       '返事 › その他',
       '返事 › その他 › その他',
-      '返事 › 気分',
+      'その他 › 気持ち',
       '不快',
       '不快 › 痛い',
       '不快 › その他',
@@ -1178,6 +1193,7 @@ describe('App', () => {
   function enterMorse() {
     window.localStorage.setItem('libra', JSON.stringify({ morseEnabled: true }))
     const view = render(() => <App />)
+    selectByLabel(view.container, 'その他')
     selectByLabel(view.container, 'モールス')
     expect(view.container.querySelector('.morse-panel')).not.toBeNull()
     return view
@@ -1288,6 +1304,7 @@ describe('App', () => {
     sendCode('...---...')
     expect(h1Text(container)).toBe('緊急です。来てください。')
     selectByLabel(container, '戻る')
+    selectByLabel(container, 'その他')
     selectByLabel(container, 'モールス')
     expect(morseTextOf(container).trim()).toBe('い')
   })
@@ -1301,6 +1318,7 @@ describe('App', () => {
     vi.advanceTimersByTime(1600)
     expect(container.querySelector('.morse-panel')).toBeNull()
     expect(scanningLabel(container)).toBe('緊急') // スキャンが再開している
+    selectByLabel(container, 'その他')
     selectByLabel(container, 'モールス')
     expect(morseTextOf(container)).toBe('い')
   })
@@ -1350,6 +1368,7 @@ describe('App', () => {
   function enterMorseWith(settings: Record<string, unknown>) {
     window.localStorage.setItem('libra', JSON.stringify({ morseEnabled: true, ...settings }))
     const view = render(() => <App />)
+    selectByLabel(view.container, 'その他')
     selectByLabel(view.container, 'モールス')
     expect(view.container.querySelector('.morse-panel')).not.toBeNull()
     return view
@@ -1416,6 +1435,13 @@ describe('App', () => {
     const { container } = render(() => <App />)
     // 先頭待機が間隔の整数倍でないので、100ms ずつ進めて目的の項目で押す
     vi.advanceTimersByTime(600)
+    // モールスは段階 6 で「その他」の中へ移ったので、まず「その他」を選ぶ(下限以上の長押しで)
+    for (let i = 0; i < 400 && scanningLabel(container) !== 'その他'; i += 1)
+      vi.advanceTimersByTime(100)
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' })
+    vi.advanceTimersByTime(1100)
+    fireEvent.keyUp(window, { key: ' ', code: 'Space' })
+    vi.advanceTimersByTime(600)
     for (let i = 0; i < 400 && scanningLabel(container) !== 'モールス'; i += 1)
       vi.advanceTimersByTime(100)
     fireEvent.keyDown(window, { key: ' ', code: 'Space' })
@@ -1431,6 +1457,13 @@ describe('App', () => {
     window.localStorage.setItem('libra', JSON.stringify({ morseEnabled: true, minHoldMs: 800 }))
     const { container } = render(() => <App />)
     // 先頭待機が間隔の整数倍でないので、100ms ずつ進めて目的の項目で押す
+    vi.advanceTimersByTime(600)
+    // モールスは段階 6 で「その他」の中へ移ったので、まず「その他」を選ぶ(下限以上の長押しで)
+    for (let i = 0; i < 400 && scanningLabel(container) !== 'その他'; i += 1)
+      vi.advanceTimersByTime(100)
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' })
+    vi.advanceTimersByTime(900)
+    fireEvent.keyUp(window, { key: ' ', code: 'Space' })
     vi.advanceTimersByTime(600)
     for (let i = 0; i < 400 && scanningLabel(container) !== 'モールス'; i += 1)
       vi.advanceTimersByTime(100)
@@ -2227,17 +2260,15 @@ describe('App', () => {
       expect(container.querySelectorAll('.tile-empty')).toHaveLength(0)
     })
 
-    it('Issue #127: モールス使用の横長ホーム 9 項目は 5列×2行で、空きセル 1 つは aria-hidden', () => {
+    it('モールス使用でも横長ホームは 8 項目・4列×2行で、空きセルは無い(#203 段階 6。旧 Issue #127 の 9 項目は廃止)', () => {
       window.localStorage.setItem('libra', JSON.stringify({ morseEnabled: true }))
       const { container } = render(() => <App />)
       setViewport(1000, 500)
-      expect(tileLabels(container)).toHaveLength(9)
+      expect(tileLabels(container)).toHaveLength(8)
       const board = container.querySelector('.grid-board') as HTMLElement
-      expect(board.style.getPropertyValue('--cols')).toBe('5')
+      expect(board.style.getPropertyValue('--cols')).toBe('4')
       expect(board.style.getPropertyValue('--rows')).toBe('2')
-      const empties = container.querySelectorAll('.tile-empty')
-      expect(empties).toHaveLength(1)
-      expect(empties[0].getAttribute('aria-hidden')).toBe('true')
+      expect(container.querySelectorAll('.tile-empty')).toHaveLength(0)
     })
 
     it('向きが変わると固定格子が切り替わる(8 項目のホームも下位画面も 横長 4列×2行 / 縦長 2列×4行)', () => {

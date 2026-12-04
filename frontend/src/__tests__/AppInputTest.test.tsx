@@ -229,6 +229,7 @@ describe('Issue #7: 入力テスト表示中のキーの扱い', () => {
   it('モールス入力中でも、入力テスト表示中のキーはモールスに入らない(SOS でも緊急にならない)', () => {
     setSettings({ morseEnabled: true })
     const { container: c } = render(() => <App />)
+    tap(c, 'その他')
     tap(c, 'モールス')
     expect(c.querySelector('.morse-panel')).not.toBeNull()
     openCaregiverMenu(c)
