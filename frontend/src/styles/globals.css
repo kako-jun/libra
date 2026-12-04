@@ -1080,6 +1080,24 @@ h1[data-fit='wrap'] {
   padding-top: 0;
 }
 
+/* 音と振動タブの3グループ(声・振動・効果音)。見出しで区切り、グループ間は線と余白で分ける */
+.caregiver-group {
+  display: grid;
+  gap: 12px;
+}
+
+.caregiver-tabpanel > .caregiver-group + .caregiver-group {
+  padding-top: 16px;
+  border-top: 1px solid var(--grid-line);
+}
+
+.caregiver-group-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
 /* Issue #117: タブごとの「初期値に戻す」。タブの末尾に、設定とは区切って右寄せで置く */
 .caregiver-reset {
   display: grid;

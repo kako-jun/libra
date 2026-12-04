@@ -554,18 +554,7 @@ async function checkFontSizeMonotonicity(chromium, port) {
     ['urgentDetail', ['緊急']],
     [
       'emerg5(緊急中ホーム)',
-      [
-        '緊急',
-        '胸が痛い',
-        '緊急',
-        '苦しい',
-        '緊急',
-        '吐きそう',
-        '緊急',
-        '痛い',
-        '緊急',
-        '管が抜けた',
-      ],
+      ['緊急', '胸が痛い', '緊急', '苦しい', '緊急', '吐きそう', '緊急', '痛い', '緊急', '管が抜けた'],
     ],
     // ホームの「その他」と、その下の画面(#203 段階 6)
     ['homeOther', ['その他']],
@@ -582,6 +571,11 @@ async function checkFontSizeMonotonicity(chromium, port) {
   // セルが小さすぎて label-ratio を上げても既にこの下限に張り付いている場合、
   // 「特大 ≥ 標準×1.15」の判定は意味を持たない(除外する)
   const LABEL_FLOOR_PX = 1.05 * 16
+
+  // 描画されるタイルラベルが設計上存在しない画面。モールスだけが格子ボードを
+  // is-hidden で隠してモールスパネルに替える(App.tsx で screen()==='morse' のときだけ付く)。
+  // それ以外の画面でラベルが1つも測れないのは異常なので、下のガードで失敗にする
+  const NO_VISIBLE_LABEL_SCREENS = ['morse']
 
   try {
     // 画面サイズごとの検査は互いに独立(context が別)なので、画面サイズ単位で並列に回す(Issue #186)。
@@ -610,11 +604,17 @@ async function checkFontSizeMonotonicity(chromium, port) {
           // バグではない)
           await page.evaluate(() => document.fonts.ready)
           // PR#16 4巡目 should-b: 1つのラベルだけでなく、画面上の全 .tile-label の
-          // 最小値で比較する(should-cのラベルサイズ統一が崩れた場合も検知できるように)
+          // 最小値で比較する(should-cのラベルサイズ統一が崩れた場合も検知できるように)。
+          // モールス画面は格子ボードを隠し(is-hidden、0×0)モールスパネルに替えるため、DOM に
+          // 残る不可視のラベルは「画面上の」ラベルではない。除く(段階 6 でモールス画面を
+          // この検査の対象に加えたときに、隠れたボードの computed style を測ってしまっていた)
           const size = await page.evaluate(() => {
-            const labels = [...document.querySelectorAll('.tile-label')].map((el) =>
-              parseFloat(getComputedStyle(el).fontSize),
-            )
+            const labels = [...document.querySelectorAll('.tile-label')]
+              .filter((el) => {
+                const r = el.getBoundingClientRect()
+                return r.width > 0 && r.height > 0
+              })
+              .map((el) => parseFloat(getComputedStyle(el).fontSize))
             return labels.length > 0 ? Math.min(...labels) : null
           })
           // Issue #193: ホームの低いセル(中身の高さ 100px 未満。320x568・360x640 など)は、アイコンを
@@ -627,6 +627,14 @@ async function checkFontSizeMonotonicity(chromium, port) {
             ),
           )
           if (font === 'standard') standardSize = size
+          // ラベルが全て不可視(0×0)だと size が null になり、単調性・倍率の判定がどちらも
+          // 素通りしてしまう。CSS の不具合で格子全体が潰れた場合に空転合格しないよう、
+          // ラベルが見えるはずの画面では標準サイズで1つも測れなければ失敗にする
+          if (font === 'standard' && size == null && !NO_VISIBLE_LABEL_SCREENS.includes(screenName)) {
+            vpFailures.push(
+              `[monotonic ${vw}x${vh} ${screenName}] 標準サイズで描画されるタイルラベルが1つも無い(単調性・倍率を判定できない)`,
+            )
+          }
           if (size != null && prevSize != null && size < prevSize - 0.1) {
             vpFailures.push(
               `[monotonic ${vw}x${vh} ${screenName}] ${prevFont}=${prevSize.toFixed(1)}px > ${font}=${size.toFixed(1)}px(文字サイズを上げたのにラベルが縮んだ)`,
@@ -637,8 +645,15 @@ async function checkFontSizeMonotonicity(chromium, port) {
           // 1.25倍差になる設計。1.15はその下に余裕を持たせた下限値)
           if (font === 'xlarge' && size != null && standardSize != null) {
             // 320x568 のホーム(伝達後・モールス使用・緊急中を含む)は、下限に張り付いていても免除しない
-            // (以前は下限に固定され、特大にしても文字が変わらなかった)
-            const mustGrow = vw === 320 && vh === 568 && screenName.startsWith('home')
+            // (以前は下限に固定され、特大にしても文字が変わらなかった)。
+            // homeOther(ホームの「その他」の下の画面)は名前が home で始まるが下位画面なので含めない。
+            // 他の下位画面と同じく、セルが小さく下限に張り付く場合は免除する(段階 6 で追加した画面)
+            const mustGrow =
+              vw === 320 &&
+              vh === 568 &&
+              ['home', 'home+sent', 'home+morse', 'home+morse+sent', 'home+emergency'].includes(
+                screenName,
+              )
             const atFloor = !mustGrow && standardSize <= LABEL_FLOOR_PX + 0.5
             // ホーム(8 セル。モールス使用でも同じ #203 段階 6)・文字盤(15 セル格子 #121)も他の画面と同じ 1.15 倍を求める
             // (PR #124 レビュー S1。一時 1.05 倍に緩めていたのを、ラベルの式を直して戻した)
@@ -2115,7 +2130,7 @@ async function checkCaregiverChoices(chromium, port) {
   const server = await startServer('plain', port)
   const browser = await launchBrowser(chromium)
   const failures = []
-  const groupsByTab = { 選び方: 2, 音と振動: 2, 表示: 2 }
+  const groupsByTab = { 選び方: 2, 音と振動: 3, 表示: 2 }
   try {
     for (const viewport of [
       { width: 240, height: 653 },
@@ -2181,12 +2196,15 @@ async function checkCaregiverChoices(chromium, port) {
               const id = `${name} ${tab} ${group.options.map((o) => o.name).join('/')}`
               if (group.overflow > 0) failures.push(`${id}: 横にはみ出す(${group.overflow}px)`)
               const [first] = group.options
-              // 「画面を押したとき」の欄だけが積み欄。layout="stack" が外れたら、240・280px でも落ちる
-              if (group.stacked !== (first.name === '押した場所のパネルを選ぶ')) {
+              // 積み欄は「画面を押したとき」と「効果音」だけ。layout="stack" が外れたら、240・280px でも落ちる
+              if (
+                group.stacked !==
+                ['押した場所のパネルを選ぶ', '振動の代わりにだけ鳴らす'].includes(first.name)
+              ) {
                 failures.push(`${id}: 積み欄の指定が違う(stacked=${group.stacked})`)
               }
               if (group.stacked) {
-                // Issue #181: 縦に積む欄(画面を押したとき)。名前が長いので 1 つずつ縦に並べ、全幅で 1 行・44px 以上。
+                // Issue #181: 縦に積む欄(画面を押したとき・効果音)。名前が長いので 1 つずつ縦に並べ、全幅で 1 行・44px 以上。
                 // 文字は幅 320px 以上では 16px、それより狭い幅では 12px 以上 16px 以下(縮めるのは入らない幅だけ)
                 group.options.forEach((o, i) => {
                   const prev = group.options[i - 1]
@@ -3055,9 +3073,10 @@ async function checkHomeGrid(chromium, port) {
                 `${name} 格子 ${m.cols}列×${m.rows}行(期待 ${expected.cols}列×${expected.rows}行)`,
               )
             }
-            const emptyExpected = morseEnabled ? 1 : 0
-            if (m.empties.length !== emptyExpected) {
-              failures.push(`${name} 空きマス ${m.empties.length}(期待 ${emptyExpected})`)
+            // ホームはモールス使用でも空きマス無し(段階 6 でモールスは「その他」の中へ移り、
+            // 旧仕様の「9 項目・空き 1 マス」は無くなった)
+            if (m.empties.length !== 0) {
+              failures.push(`${name} 空きマス ${m.empties.length}(期待 0)`)
             }
             const rowTops = new Set(m.tiles.map((t) => Math.round(t.top)))
             if (rowTops.size !== expected.rows) {

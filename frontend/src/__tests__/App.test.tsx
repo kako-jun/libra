@@ -4,6 +4,7 @@ import App from '../App'
 import * as wakeLockModule from '../lib/wakeLock'
 import * as offlineReadyModule from '../lib/offlineReady'
 import { chooseRadio, radioByName } from './appTestKit'
+import { resumeToneAudioContext } from '../lib/tone'
 import { HAPTIC_PATTERNS, feedbackPattern } from '../lib/feedback'
 
 // requirements.md 既定値: intervalMs=1500, headHoldMultiplier=4/3(=headHoldMs 2000), debounceMs=500
@@ -1176,6 +1177,109 @@ describe('App', () => {
     const { container } = render(() => <App />)
     selectByLabel(container, 'はい')
     expect(lastVibration()).toEqual(HAPTIC_PATTERNS.yes)
+  })
+
+  it('効果音: 振動 OFF でも「音と振動」タブに効果音の欄が出て、隠れるのは振動の強さだけ', () => {
+    window.localStorage.setItem('libra', JSON.stringify({ hapticsEnabled: false }))
+    const { container } = render(() => <App />)
+    openCaregiverMenu(container)
+    selectCaregiverTab(container, '音と振動')
+    const panel = container.querySelector('.caregiver-tabpanel') as HTMLElement
+    const groups = Array.from(panel.querySelectorAll('[role="radiogroup"]'))
+    const groupLabels = groups.map(
+      (g) => document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent,
+    )
+    expect(groupLabels).toContain('音声モード')
+    expect(groupLabels).toContain('効果音')
+    expect(groupLabels).not.toContain('振動の強さ')
+    const soundGroup = groups.find(
+      (g) =>
+        document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent === '効果音',
+    ) as HTMLElement
+    expect(soundGroup.querySelectorAll('input[type="radio"]')).toHaveLength(3)
+    // チェックボックスは「本人に振動で知らせる」の 1 つだけ(旧い効果音のチェックボックスは無い)
+    expect(panel.querySelectorAll('input[type="checkbox"]')).toHaveLength(1)
+    expect(panel.textContent).not.toContain('振動に加えて、いつも短い効果音でも知らせる')
+    expect(panel.textContent).not.toContain('音声モードが「読まない」でも短い効果音で知らせる')
+    chooseRadio(soundGroup, '鳴らさない')
+    const s = JSON.parse(window.localStorage.getItem('libra') ?? '{}')
+    expect(s.hapticSoundMode).toBe('never')
+    expect(s.hapticsEnabled).toBe(false)
+  })
+
+  it('効果音「いつも鳴らす」: 振動 OFF でも「はい」で音が鳴り、振動はしない', () => {
+    window.localStorage.setItem(
+      'libra',
+      JSON.stringify({ hapticsEnabled: false, hapticSoundMode: 'always' }),
+    )
+    resumeToneAudioContext() // 実アプリは最初の pointerdown で呼ぶ
+    const { container } = render(() => <App />)
+    oscillatorStartCount = 0
+    vibrateMock().mockClear()
+    selectByLabel(container, 'はい')
+    expect(vibrateMock()).not.toHaveBeenCalled()
+    expect(oscillatorStartCount).toBeGreaterThan(0)
+  })
+
+  it('効果音 fallback: 振動できない端末では、音声モード OFF でも「はい」で音が鳴る', () => {
+    window.localStorage.setItem(
+      'libra',
+      JSON.stringify({ voiceMode: 'off', hapticSoundMode: 'fallback' }),
+    )
+    delete (navigator as unknown as { vibrate?: unknown }).vibrate
+    resumeToneAudioContext()
+    const { container } = render(() => <App />)
+    oscillatorStartCount = 0
+    selectByLabel(container, 'はい')
+    expect(oscillatorStartCount).toBeGreaterThan(0)
+  })
+
+  it('効果音「鳴らさない」: 振動できない端末でも音は鳴らず、読み上げはされる', () => {
+    window.localStorage.setItem(
+      'libra',
+      JSON.stringify({ voiceMode: 'full', hapticSoundMode: 'never' }),
+    )
+    delete (navigator as unknown as { vibrate?: unknown }).vibrate
+    resumeToneAudioContext()
+    const { container } = render(() => <App />)
+    oscillatorStartCount = 0
+    const speak = (window as unknown as { speechSynthesis: { speak: ReturnType<typeof vi.fn> } })
+      .speechSynthesis.speak
+    speak.mockClear()
+    selectByLabel(container, 'はい')
+    expect(oscillatorStartCount).toBe(0)
+    expect(speak).toHaveBeenCalled()
+  })
+
+  it('音声モードが「効果音だけ」でも、効果音を「鳴らさない」にすると合図の音は出ない（振動は出る）', () => {
+    window.localStorage.setItem(
+      'libra',
+      JSON.stringify({ voiceMode: 'tone', hapticSoundMode: 'never' }),
+    )
+    resumeToneAudioContext() // 実アプリは最初の pointerdown で呼ぶ
+    const { container } = render(() => <App />)
+    oscillatorStartCount = 0
+    vibrateMock().mockClear()
+    selectByLabel(container, 'はい')
+    expect(oscillatorStartCount).toBe(0)
+    expect(vibrateMock()).toHaveBeenCalled()
+    expect(lastVibration()).toEqual(HAPTIC_PATTERNS.yes)
+  })
+
+  it('旧キーだけの保存値で設定を変えると、保存される JSON に旧キーが残らない', () => {
+    window.localStorage.setItem(
+      'libra',
+      JSON.stringify({ hapticSoundAlso: true, hapticSoundWhenVoiceOff: true }),
+    )
+    const { container } = render(() => <App />)
+    openCaregiverMenu(container)
+    selectCaregiverTab(container, '音と振動')
+    const panel = container.querySelector('.caregiver-tabpanel') as HTMLElement
+    chooseRadio(panel, '全部読む')
+    const s = JSON.parse(window.localStorage.getItem('libra') ?? '{}')
+    expect(s.hapticSoundMode).toBe('fallback')
+    expect(s).not.toHaveProperty('hapticSoundAlso')
+    expect(s).not.toHaveProperty('hapticSoundWhenVoiceOff')
   })
 
   // Issue #14: モールス。押している長さが符号になる(短い=・、長い=－)
@@ -2805,6 +2909,7 @@ describe('App', () => {
     it.each([
       ['モールス', { morseEnabled: true, morseDashMs: 900 }, 'morseEnabled', false],
       ['音と振動', { hapticsStrength: 'strong', intervalMs: 3000 }, 'hapticsStrength', 'standard'],
+      ['音と振動', { hapticSoundMode: 'never', intervalMs: 3000 }, 'hapticSoundMode', 'fallback'],
     ] as const)('「%s」タブも、そのタブの設定だけを初期値に戻す', (tab, stored, key, expected) => {
       const { panel } = openTab(tab, stored)
       fireEvent.click(resetButton(panel))
@@ -2812,6 +2917,12 @@ describe('App', () => {
       const s = saved()
       expect(s[key]).toBe(expected)
       if ('intervalMs' in stored) expect(s.intervalMs).toBe(3000)
+    })
+
+    it('音と振動タブの確認文言には、対象として効果音が含まれる', () => {
+      const { panel } = openTab('音と振動', { hapticSoundMode: 'never' })
+      fireEvent.click(resetButton(panel))
+      expect(panel.textContent).toContain('対象は音声モード・本人に振動で知らせる・振動の強さ・効果音')
     })
 
     it('編集済みのフレーズも、フレーズタブのリセットで既定のプリセットへ戻る', () => {

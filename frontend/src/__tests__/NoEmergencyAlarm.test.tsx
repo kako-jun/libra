@@ -256,7 +256,7 @@ describe('Issue #43: 緊急の警告音廃止', () => {
 
   describe('回帰: 効果音・読み上げ・聴覚スキャンは残っている', () => {
     it('効果音ONなら通常操作(はい)で oscillator が鳴る', () => {
-      window.localStorage.setItem('libra', JSON.stringify({ hapticSoundAlso: true }))
+      window.localStorage.setItem('libra', JSON.stringify({ hapticSoundMode: 'always' }))
       resumeToneAudioContext() // 実アプリは最初の pointerdown で呼ぶ
       const { container } = render(() => <App />)
       oscillatorCount = 0
@@ -265,7 +265,7 @@ describe('Issue #43: 緊急の警告音廃止', () => {
     })
 
     it('効果音ONでも、緊急(選択・周期)では効果音を重ねず振動だけ出す', () => {
-      window.localStorage.setItem('libra', JSON.stringify({ hapticSoundAlso: true }))
+      window.localStorage.setItem('libra', JSON.stringify({ hapticSoundMode: 'always' }))
       resumeToneAudioContext()
       render(() => <App />)
       oscillatorCount = 0
@@ -276,6 +276,23 @@ describe('Issue #43: 緊急の警告音廃止', () => {
       vi.advanceTimersByTime(9000)
       expect(oscillatorCount).toBe(1) // 周期経過で増えない
       expect(activeVibrations()).toBe(3)
+    })
+
+    it('効果音「鳴らさない」なら通常操作(はい)で oscillator が鳴らない', () => {
+      window.localStorage.setItem('libra', JSON.stringify({ hapticSoundMode: 'never' }))
+      resumeToneAudioContext()
+      const { container } = render(() => <App />)
+      oscillatorCount = 0
+      selectByLabel(container, 'はい')
+      expect(oscillatorCount).toBe(0)
+    })
+
+    it('既定(fallback)で振動できる端末なら、通常操作(はい)で oscillator が鳴らない', () => {
+      resumeToneAudioContext()
+      const { container } = render(() => <App />)
+      oscillatorCount = 0
+      selectByLabel(container, 'はい')
+      expect(oscillatorCount).toBe(0)
     })
 
     it('緊急の選択は音声モードが有効なら読み上げられる', () => {
@@ -319,12 +336,14 @@ describe('Issue #43: 緊急の警告音廃止', () => {
       intervalMs: 2000,
     }
 
-    it('警告音廃止前の設定(voiceMode 等)を読み込んでも値が保たれる', () => {
+    it('旧形式の設定(効果音の旧キー等)を読み込んでも、ほかの値が保たれ効果音は既定になる', () => {
       window.localStorage.setItem('libra', JSON.stringify(legacy))
       const s = loadSettings()
       expect(s.voiceMode).toBe('full')
       expect(s.auditoryScan).toBe(true)
-      expect(s.hapticSoundAlso).toBe(true)
+      expect(s.hapticSoundMode).toBe('fallback')
+      expect(s).not.toHaveProperty('hapticSoundAlso')
+      expect(s).not.toHaveProperty('hapticSoundWhenVoiceOff')
       expect(s.intervalMs).toBe(2000)
     })
 
