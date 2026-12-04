@@ -17,6 +17,21 @@ const CUSTOM: PhraseSets = {
     { id: 'custom-6', label: '急ぎの追加', text: '急ぎです。', tone: 'urgent' },
   ],
   feelings: [{ id: 'custom-1', label: '追加の気分', text: '気分です。', tone: 'urgent' }],
+  // 返事3グループにも、編集・取り込みで足したフレーズを入れる(#203 段階 3)。
+  // tone:'urgent' を持つのは replyMore の「急ぎの返事」だけ。それ以外(既定・追加とも)は
+  // 緊急に合流しないことを、経路ごとの照合で固定する(§4.4: tone は編集・取り込みでも保たれ、赤の印になる)
+  reply: [
+    ...DEFAULT_PHRASES.reply,
+    { id: 'custom-reply-1', label: '追加の返事', text: '追加の返事です。' },
+  ],
+  replyMore: [
+    ...DEFAULT_PHRASES.replyMore,
+    { id: 'custom-reply-more-1', label: '急ぎの返事', text: '急ぎの返事です。', tone: 'urgent' },
+  ],
+  replyMore2: [
+    ...DEFAULT_PHRASES.replyMore2,
+    { id: 'custom-reply-more2-1', label: '追加の返事その他', text: '追加の返事その他です。' },
+  ],
   painLocation: [
     ...DEFAULT_PHRASES.painLocation,
     { id: 'custom-7', label: '首', text: '首が痛いです。' },
@@ -32,8 +47,11 @@ const ROUTES: { path: string[]; urgent: string[] }[] = [
   { path: ['不快', '痛い', '頭'], urgent: ['とても'] },
   { path: ['不快', '痛い', '胸'], urgent: ['場所だけ', '少し', 'かなり', 'とても'] },
   { path: ['不快', '痛い', '首'], urgent: ['とても'] },
-  { path: ['快'], urgent: [] },
-  { path: ['快', '気分'], urgent: ['追加の気分'] },
+  { path: ['返事'], urgent: [] },
+  { path: ['返事', 'その他'], urgent: ['急ぎの返事'] },
+  { path: ['返事', 'その他', 'その他'], urgent: [] },
+  // 気分(気持ち)の App レベルの経路の照合は、段階 6 で その他 › 気持ち へ移って画面への入口が
+  // 戻ったときに復活させる。それまで気分は画面への入口が無いため、経路の照合から外す(#203 段階 3)
   { path: ['要望'], urgent: [] },
   { path: ['文字盤'], urgent: [] },
   { path: ['文字盤', 'あ行'], urgent: [] },

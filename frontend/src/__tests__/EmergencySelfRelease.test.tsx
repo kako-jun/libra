@@ -296,14 +296,14 @@ describe('Issue #108: 本人による緊急の解除', () => {
   })
 
   describe('解除にならない本人入力', () => {
-    it('緊急中の はい・いいえ・もう一度・快の伝達では、緊急は残る', () => {
+    it('緊急中の はい・いいえ・もう一度・返事の伝達では、緊急は残る', () => {
       const { container } = startEmergency()
       tap(container, '戻る')
       for (const label of ['はい', 'いいえ', 'もう一度']) {
         tap(container, label)
         expect(isEmergency(container), label).toBe(true)
       }
-      tap(container, '快')
+      tap(container, '返事')
       tap(container, '続けて')
       expect(isEmergency(container)).toBe(true)
       expect(savedEmergency()).not.toBeNull()

@@ -389,7 +389,7 @@ describe('Issue #113 / #115: パンくずの家アイコン・タイルのアイ
 
   it('下位画面では、ホームへ戻るボタン(パンくず)に家アイコンが付く。現在地には付かない', () => {
     const { container } = render(() => <App />)
-    tap(container, '快')
+    tap(container, '返事')
     const items = container.querySelectorAll('.screen-breadcrumb li')
     expect(items[0].querySelector('button.breadcrumb-link svg.breadcrumb-home')).not.toBeNull()
     expect(items[0].textContent).toBe('ホーム')

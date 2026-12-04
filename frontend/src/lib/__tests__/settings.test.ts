@@ -448,11 +448,45 @@ describe('saveSettings', () => {
       it('未知のグループは invalid。アプリが書き出す全グループ名は受け入れる', () => {
         const unknown = JSON.stringify({ app: 'libra', version: 1, phrases: { foo: [1] } })
         expect(parseBackup(unknown)).toEqual({ ok: false, reason: 'invalid' })
+        // 全グループ = PHRASE_GROUPS の 8 件(#203 段階 3 で reply / replyMore / replyMore2 が増えた)
+        const all = {
+          reply: [], replyMore: [], replyMore2: [],
+          feelings: [], discomfort: [], painLocation: [], discomfortOther: [], moodRequest: [],
+        }
+        const text = JSON.stringify({ app: 'libra', version: 1, phrases: all })
+        expect(parseBackup(text).ok).toBe(true)
+      })
+
+      it('TC-11: parseBackup は全 8 グループのバックアップを受け入れる(#203 段階 3)', () => {
+        const one = (id: string) => [{ id, label: 'x', text: 'x。' }]
+        const phrases = {
+          reply: one('r1'), replyMore: one('r2'), replyMore2: one('r3'),
+          feelings: one('f1'), discomfort: one('d1'), painLocation: one('p1'),
+          discomfortOther: one('d2'), moodRequest: one('m1'),
+        }
+        const text = JSON.stringify({ app: 'libra', version: 1, phrases })
+        const result = parseBackup(text)
+        expect(result.ok).toBe(true)
+        if (result.ok) {
+          expect(Object.keys(result.settings.phrases).sort()).toEqual(
+            Object.keys(phrases).sort(),
+          )
+        }
+      })
+
+      it('TC-11: 段階 3 以前のバックアップ(旧 5 グループだけ)も受け入れる', () => {
         const all = {
           feelings: [], discomfort: [], painLocation: [], discomfortOther: [], moodRequest: [],
         }
         const text = JSON.stringify({ app: 'libra', version: 1, phrases: all })
         expect(parseBackup(text).ok).toBe(true)
+      })
+
+      it('TC-11: 旧グループ名 comfort を含むバックアップは invalid', () => {
+        const text = JSON.stringify({
+          app: 'libra', version: 1, phrases: { comfort: [] },
+        })
+        expect(parseBackup(text)).toEqual({ ok: false, reason: 'invalid' })
       })
     })
 

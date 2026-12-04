@@ -79,9 +79,11 @@ async function checkBackNavigationAndEmergencyRetention(chromium, port) {
       ['discomfortOther', ['不快', 'その他']],
       ['painLocation', ['不快', '痛い']],
       ['painIntensity', ['不快', '痛い', '頭']],
-      ['comfort', ['快']],
+      ['reply', ['返事']],
+      ['replyMore', ['返事', 'その他']],
+      ['replyMore2', ['返事', 'その他', 'その他']],
       ['requests', ['要望']],
-      ['feelings', ['快', '気分']],
+      // 気分(気持ち)は段階 6 で その他 › 気持ち へ移るまで画面への入口が無いため、経路の照合から外す(#203 段階 3)
       ['letters', ['文字盤']],
       ['lettersRow', ['文字盤', 'あ行']],
       ['morse', ['モールス']],

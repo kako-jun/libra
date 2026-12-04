@@ -340,7 +340,9 @@ describe('Issue #145: フレーズの編集先', () => {
     expect(editor(container).querySelector('select')).toBeNull()
     expect(target(container).querySelector('button')).toBeNull()
     expect(rows(target(container).querySelector('ul') as Element)).toEqual([
-      [0, '快', false],
+      [0, '返事', true],
+      [1, 'その他', true],
+      [2, 'その他', true],
       [1, '気分', true],
       [0, '不快', true],
       [1, '痛い', true],
@@ -353,7 +355,10 @@ describe('Issue #145: フレーズの編集先', () => {
     const { container } = openTab('フレーズ')
     const radios = Array.from(target(container).querySelectorAll<HTMLInputElement>('input'))
     expect(radios.map((r) => r.getAttribute('aria-label'))).toEqual([
-      '快 › 気分',
+      '返事',
+      '返事 › その他',
+      '返事 › その他 › その他',
+      '返事 › 気分',
       '不快',
       '不快 › 痛い',
       '不快 › その他',
@@ -385,12 +390,39 @@ describe('Issue #145: フレーズの編集先', () => {
     setSettings({ phrases: { feelings: many, painLocation: many } })
     const { container } = openTab('フレーズ')
     const warning = editor(container).querySelector('[role="alert"]')?.textContent ?? ''
-    expect(warning).toContain('快 › 気分（11件）')
+    expect(warning).toContain('返事 › 気分（11件）')
     expect(warning).toContain('不快 › 痛い（11件）')
     const reset = container.querySelector('.caregiver-reset-button') as HTMLElement
     fireEvent.click(reset)
     expect(container.querySelector('.caregiver-reset')?.textContent).toContain(
-      '対象は快 › 気分、不快、不快 › 痛い、不快 › その他、要望 のフレーズです。',
+      '対象は返事、返事 › その他、返事 › その他 › その他、返事 › 気分、不快、不快 › 痛い、不快 › その他、要望 のフレーズです。',
     )
+  })
+})
+
+describe('TC-20 (#203 段階 3): 返事 3 グループの項目数警告の境界', () => {
+  const editor = (c: HTMLElement) => c.querySelector('.phrase-editor') as HTMLElement
+  const phrases = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: `c${i}`, label: `L${i}`, text: `T${i}` }))
+  const alertText = (c: HTMLElement) =>
+    editor(c).querySelector('[role="alert"]')?.textContent ?? null
+
+  // 固定項目数: reply=6(緊急・戻る・続けて・やめて・変えて・その他), replyMore=3, replyMore2=2。
+  // 目安 8 件ちょうどでは警告なし、9 件で警告に道順の名前と件数が出る
+  it.each([
+    ['reply', 2, null],
+    ['reply', 3, '返事（9件）'],
+    ['replyMore', 5, null],
+    ['replyMore', 6, '返事 › その他（9件）'],
+    ['replyMore2', 6, null],
+    ['replyMore2', 7, '返事 › その他 › その他（9件）'],
+  ] as const)('%s に %d 件: 警告は %s', (group, count, expected) => {
+    setSettings({ phrases: { [group]: phrases(count) } })
+    const { container } = openTab('フレーズ')
+    if (expected === null) {
+      expect(alertText(container)).toBeNull()
+    } else {
+      expect(alertText(container)).toContain(expected)
+    }
   })
 })

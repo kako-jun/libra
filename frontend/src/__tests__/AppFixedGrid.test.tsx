@@ -400,21 +400,20 @@ describe('Issue #47: App の固定格子・空きセル', () => {
     })
   })
 
-  describe('快(6項目)の余り2セルは操作の対象外(Issue #78/#93)', () => {
+  describe('要望(7項目)の余り1セルは操作の対象外(Issue #78/#93・#203 段階 3 で返事は8項目になったため対象を要望へ移す)', () => {
     for (const [name, w, h] of [
       ['縦長', 390, 844],
       ['横長', 844, 390],
     ] as const) {
-      it(`${name}: 空きセルは2つで、フォーカス・スキャン・クリックの対象にならない`, () => {
+      it(`${name}: 空きセルは1つで、フォーカス・スキャン・クリックの対象にならない`, () => {
         setViewport(w, h)
         setSettings({ intervalMs: INTERVAL_MS })
         const { container } = render(() => <App />)
-        press(container, '快')
-        // 「もっと」を除いた 続けて・やめて・変えて・気分 + 戻る・緊急 = 6項目、8セル中の余り2
-        expect(labels(container)).toHaveLength(6)
-        expect(labels(container)).not.toContain('もっと')
+        press(container, '要望')
+        // 要望の既定フレーズ5件 + 戻る・緊急 = 7項目、8セル中の余り1
+        expect(labels(container)).toHaveLength(7)
         const empties = emptyCells(container)
-        expect(empties).toHaveLength(2)
+        expect(empties).toHaveLength(1)
         const cell = empties[0] as HTMLElement
         expect(cell.getAttribute('aria-hidden')).toBe('true')
         // キー操作で到達できない(tabindex 無し=非フォーカス、または -1)
@@ -425,7 +424,7 @@ describe('Issue #47: App の固定格子・空きセル', () => {
         const hBefore = container.querySelector('h1')?.textContent
         const labelsBefore = labels(container)
         vi.advanceTimersByTime(HEAD_HOLD_MS)
-        for (let i = 0; i < 6 * 3 + 2; i += 1) {
+        for (let i = 0; i < 7 * 3 + 2; i += 1) {
           expect(container.querySelectorAll('.grid-board .scanning').length, `step ${i}`).toBe(1)
           expect(container.querySelector('.tile-empty.scanning')).toBeNull()
           vi.advanceTimersByTime(INTERVAL_MS)
@@ -436,6 +435,60 @@ describe('Issue #47: App の固定格子・空きセル', () => {
         expect(container.querySelector('h1')?.textContent).toBe(hBefore)
         expect(labels(container)).toEqual(labelsBefore)
         expect(container.querySelector('.emergency-status')).toBeNull()
+      })
+    }
+  })
+
+  describe('返事(8項目)は空きセル無しで、固定格子のスキャン・キーで選べる(#203 段階 3)', () => {
+    for (const [name, w, h, grid] of [
+      ['縦長', 390, 844, PORTRAIT],
+      ['横長', 844, 390, LANDSCAPE],
+    ] as const) {
+      it(`${name}: 8項目・空きセル0で、スキャンは全タイルを巡回し、キーで黄色のタイルを実行する`, () => {
+        setViewport(w, h)
+        setSettings({ intervalMs: INTERVAL_MS })
+        const { container } = render(() => <App />)
+        press(container, '返事')
+        // 返事の既定: 戻る・緊急・続けて・やめて・変えて・待って・わからない・その他 = 8項目で8セルが満ちる
+        expect(labels(container)).toEqual([
+          '戻る',
+          '緊急',
+          '続けて',
+          'やめて',
+          '変えて',
+          '待って',
+          'わからない',
+          'その他',
+        ])
+        expect(gridOf(container)).toEqual(grid)
+        expect(board(container).classList.contains('grid-fill')).toBe(true)
+        expect(emptyCells(container)).toHaveLength(0)
+        expect(tiles(container).length + emptyCells(container).length).toBe(8)
+
+        // スキャンは全タイルを順に巡回し、空きセルには止まらず、最後の項目の次は先頭へ戻る
+        const all = labels(container)
+        const seen: string[] = []
+        vi.advanceTimersByTime(HEAD_HOLD_MS)
+        for (let i = 0; i < all.length * 3 + 2; i += 1) {
+          const scanning = container.querySelectorAll('.grid-board .scanning')
+          expect(scanning.length, `step ${i}`).toBe(1)
+          expect(scanning[0].classList.contains('tile')).toBe(true)
+          expect(container.querySelector('.tile-empty.scanning')).toBeNull()
+          seen.push(container.querySelector('.tile.scanning .tile-label')?.textContent ?? '')
+          vi.advanceTimersByTime(INTERVAL_MS)
+        }
+        const start = all.indexOf(seen[0])
+        expect(start).toBeGreaterThanOrEqual(0)
+        seen.forEach((label, i) => expect(label, `step ${i}`).toBe(all[(start + i) % all.length]))
+
+        // キー(スペース)は、スキャンで黄色になったタイルを実行する
+        let guard = 0
+        while (container.querySelector('.tile.scanning .tile-label')?.textContent !== '待って') {
+          vi.advanceTimersByTime(INTERVAL_MS)
+          expect(++guard).toBeLessThan(all.length * 3)
+        }
+        fireEvent.keyDown(window, { key: ' ' })
+        expect(container.querySelector('h1')?.textContent).toBe('待ってください。')
       })
     }
   })

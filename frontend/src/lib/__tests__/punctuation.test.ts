@@ -358,7 +358,8 @@ describe('Issue #46 文言の規則(静的検査)', () => {
         expect(LABEL_END.test(p.label), `${g}/${p.id}: ${p.label}`).toBe(false)
       }
     }
-    expect(count).toBe(24)
+    // 既定フレーズの総数(#203 段階 3 で返事の 13 件が増え、大丈夫が要望から返事 › その他へ移ったため 24 → 36)
+    expect(count).toBe(36)
   })
 
   it('メニュー項目の label・detail 以外のラベル(画面名・グループ名・パンくず・緊急詳細)に句読点がない', () => {
