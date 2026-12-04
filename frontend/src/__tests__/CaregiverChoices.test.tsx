@@ -347,7 +347,13 @@ describe('Issue #145: フレーズの編集先', () => {
       [0, '不快', true],
       [1, '痛い', true],
       [1, 'その他', true],
+      [2, 'その他', true],
       [0, '要望', true],
+      [1, 'その他', true],
+      [2, 'その他', true],
+      // あいさつは段階 4 では「その他」の下の駐車グループ(選べない親の下に付く)
+      [0, 'その他', false],
+      [1, 'あいさつ', true],
     ])
   })
 
@@ -362,7 +368,11 @@ describe('Issue #145: フレーズの編集先', () => {
       '不快',
       '不快 › 痛い',
       '不快 › その他',
+      '不快 › その他 › その他',
       '要望',
+      '要望 › その他',
+      '要望 › その他 › その他',
+      'その他 › あいさつ',
     ])
     expect(radios.map((r) => r.value)).toEqual(PHRASE_GROUPS)
     for (const r of radios) {
@@ -395,7 +405,7 @@ describe('Issue #145: フレーズの編集先', () => {
     const reset = container.querySelector('.caregiver-reset-button') as HTMLElement
     fireEvent.click(reset)
     expect(container.querySelector('.caregiver-reset')?.textContent).toContain(
-      '対象は返事、返事 › その他、返事 › その他 › その他、返事 › 気分、不快、不快 › 痛い、不快 › その他、要望 のフレーズです。',
+      '対象は返事、返事 › その他、返事 › その他 › その他、返事 › 気分、不快、不快 › 痛い、不快 › その他、不快 › その他 › その他、要望、要望 › その他、要望 › その他 › その他、その他 › あいさつ のフレーズです。',
     )
   })
 })

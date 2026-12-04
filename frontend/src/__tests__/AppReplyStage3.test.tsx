@@ -65,7 +65,8 @@ describe('TC-26/TC-27 (pin): 段階 3 以前に編集した要望は、そのま
     const { container } = render(() => <App />)
     tap(container, '要望')
     expect(breadcrumb(container)).toEqual(['ホーム', '要望'])
-    expect(tileLabels(container)).toEqual(['戻る', '緊急', '大丈夫', 'テレビ'])
+    // 段階 4 で要望の末尾に「その他」への遷移項目が付いた。保存した一覧そのものは変わらない
+    expect(tileLabels(container)).toEqual(['戻る', '緊急', '大丈夫', 'テレビ', 'その他'])
   })
 
   it('同じ端末で 返事 › その他 にも既定の大丈夫が出る(大丈夫が両画面に出ることを固定する)', () => {

@@ -28,12 +28,17 @@ describe('buildMenu の共通規則', () => {
       emergencyRelease: ['ホーム', '緊急', '緊急を解除'],
       discomfort: ['ホーム', '不快'],
       discomfortOther: ['ホーム', '不快', '不快・その他'],
+      discomfortMore: ['ホーム', '不快', '不快・その他', 'その他'],
       painLocation: ['ホーム', '不快', '痛い場所'],
       painIntensity: ['ホーム', '不快', '痛い場所', '痛みの強さ'],
       reply: ['ホーム', '返事'],
       replyMore: ['ホーム', '返事', 'その他'],
       replyMore2: ['ホーム', '返事', 'その他', 'その他'],
       requests: ['ホーム', '要望'],
+      requestsMore: ['ホーム', '要望', 'その他'],
+      requestsMore2: ['ホーム', '要望', 'その他', 'その他'],
+      // あいさつは段階 4 では駐車(親はホーム。段階 6 で その他 の下へ移る)
+      greetings: ['ホーム', 'あいさつ'],
       // 気分は段階 3 ではまだ返事の下(段階 6 で その他 › 気持ち へ移る)
       feelings: ['ホーム', '返事', '気分'],
       letters: ['ホーム', '文字盤'],
@@ -144,12 +149,16 @@ describe('本人画面の階層構造', () => {
     'emergencyRelease',
     'discomfort',
     'discomfortOther',
+    'discomfortMore',
     'painLocation',
     'painIntensity',
     'reply',
     'replyMore',
     'replyMore2',
     'requests',
+    'requestsMore',
+    'requestsMore2',
+    'greetings',
     'feelings',
     'letters',
     'lettersRow',
@@ -161,12 +170,16 @@ describe('本人画面の階層構造', () => {
     emergencyRelease: 'urgentDetail',
     discomfort: 'home',
     discomfortOther: 'discomfort',
+    discomfortMore: 'discomfortOther',
     painLocation: 'discomfort',
     painIntensity: 'painLocation',
     reply: 'home',
     replyMore: 'reply',
     replyMore2: 'replyMore',
     requests: 'home',
+    requestsMore: 'requests',
+    requestsMore2: 'requestsMore',
+    greetings: 'home',
     feelings: 'reply',
     letters: 'home',
     lettersRow: 'letters',
@@ -327,9 +340,9 @@ describe('Issue #3 追加指示: navigate タイルの予告(preview)', () => {
   it('不快タイルの予告は遷移先(discomfort)の戻る・緊急を除いた先頭項目から自動生成される', () => {
     const items = buildHomeMenu()
     const discomfortTile = items.find((item) => item.id === 'discomfort-nav')
-    // 戻る・緊急を除いてちょうど6項目(痛い・苦しい・痰・体の向き・トイレ・その他)なので「…」なし(Issue #74)
+    // 戻る・緊急を除いてちょうど6項目(痛い・苦しい・息ができない・痰・体の向き・その他)なので「…」なし(Issue #74)
     expect(discomfortTile?.preview).toBe(
-      '痛い・苦しい・痰を取ってほしい・体の向きを変えたい・トイレ・その他',
+      '痛い・苦しい・息ができない・痰を取ってほしい・体の向きを変えたい・その他',
     )
   })
 
@@ -343,7 +356,7 @@ describe('Issue #3 追加指示: navigate タイルの予告(preview)', () => {
   it('要望タイルの予告は遷移先(requests)の既定フレーズから自動生成される(Issue #93)', () => {
     const items = buildHomeMenu()
     const tile = items.find((item) => item.id === 'requests-nav')
-    expect(tile?.preview).toBe('ありがとう・眠りたい・静かにしてほしい・家族に会いたい・話したい')
+    expect(tile?.preview).toBe('来てほしい・助けて・トイレ・おむつを替えてほしい・眠りたい・その他')
   })
 
   it('文字盤タイルの予告は遷移先(letters)から自動生成される', () => {
@@ -366,14 +379,16 @@ describe('Issue #3 追加指示: navigate タイルの予告(preview)', () => {
   })
 
   it('ちょうど上限(6項目)は「…」なし、7項目になると先頭6項目＋「…」(Issue #74)', () => {
+    // 予告の対象は「その他」の先に遷移項目を持たない画面にする(段階 4 で要望には末尾の
+    // 「その他」が付いたため、discomfortMore を対象にする)
     const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((x) => ({ id: x, label: x, text: x }))
-    const exact = buildMenu('home', { phrases: { moodRequest: six } }).find(
-      (i) => i.id === 'requests-nav',
+    const exact = buildMenu('discomfortOther', { phrases: { discomfortMore: six } }).find(
+      (i) => i.id === 'discomfort-more-nav',
     )
     expect(exact?.preview).toBe('a・b・c・d・e・f')
     const seven = [...six, { id: 'g', label: 'g', text: 'g' }]
-    const over = buildMenu('home', { phrases: { moodRequest: seven } }).find(
-      (i) => i.id === 'requests-nav',
+    const over = buildMenu('discomfortOther', { phrases: { discomfortMore: seven } }).find(
+      (i) => i.id === 'discomfort-more-nav',
     )
     expect(over?.preview).toBe('a・b・c・d・e・f…')
   })
@@ -608,17 +623,18 @@ describe('痛みの強さ・返事/要望・気分(Issue #12・#203 段階 3)', 
     expect(texts).toEqual(['続けてください。', 'やめてください。', '変えてください。'])
   })
 
-  it('要望(ありがとう…)と気分(不安・さみしい・落ち着かない)は、要望がホーム直下・気分が返事の下位画面(Issue #93。大丈夫は返事 › その他へ移った: #203 段階 3。気分は段階 6 で その他 › 気持ち へ移る)', () => {
+  it('要望(来てほしい…)と気分(不安・さみしい・落ち着かない)は、要望がホーム直下・気分が返事の下位画面(Issue #93。大丈夫は返事 › その他へ移った: #203 段階 3。気分は段階 6 で その他 › 気持ち へ移る)', () => {
     expect(PARENT_SCREEN.requests).toBe('home')
     expect(PARENT_SCREEN.feelings).toBe('reply')
     expect(buildMenu('requests', homeOptions).map((i) => i.label)).toEqual([
       '戻る',
       '緊急',
-      'ありがとう',
+      '来てほしい',
+      '助けて',
+      'トイレ',
+      'おむつを替えてほしい',
       '眠りたい',
-      '静かにしてほしい',
-      '家族に会いたい',
-      '話したい',
+      'その他',
     ])
     expect(buildMenu('feelings', homeOptions).map((i) => i.label)).toEqual([
       '戻る',

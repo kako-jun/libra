@@ -49,10 +49,11 @@ describe('phrases', () => {
       label: `L${i}`,
       text: `T${i}`,
     }))
-    expect(screenItemCount('moodRequest', { moodRequest: many })).toBe(9)
+    // 要望は固定項目が 戻る・緊急・その他→ の 3 つ(段階 4 で「その他」が付いた)
+    expect(screenItemCount('moodRequest', { moodRequest: many })).toBe(10)
     expect(isOverItemLimit('moodRequest', { moodRequest: many })).toBe(true)
     expect(
-      isOverItemLimit('moodRequest', { moodRequest: many.slice(0, SCREEN_ITEM_LIMIT - 2) }),
+      isOverItemLimit('moodRequest', { moodRequest: many.slice(0, SCREEN_ITEM_LIMIT - 3) }),
     ).toBe(false)
     // 不快は遷移項目2つを含むので、フレーズは4つまで
     expect(screenItemCount('discomfort')).toBe(8)
@@ -200,7 +201,8 @@ describe('編集しても戻る・緊急の位置が固定される(安全の優
   it('下位画面へ進むタイルの予告に、編集後のフレーズが反映される', () => {
     const phrases = { moodRequest: [{ id: 'a', label: 'テレビ', text: 'テレビを見たいです' }] }
     const home = buildMenu('home', { phrases })
-    expect(home.find((i) => i.id === 'requests-nav')?.preview).toBe('テレビ')
+    // 要望の画面には末尾に「その他」への遷移項目が付くため、予告にも並ぶ(段階 4)
+    expect(home.find((i) => i.id === 'requests-nav')?.preview).toBe('テレビ・その他')
   })
 })
 
