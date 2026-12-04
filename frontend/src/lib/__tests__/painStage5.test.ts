@@ -17,7 +17,7 @@ import {
   screenItemCount,
   type PhraseGroup,
 } from '../phrases'
-import { buildMenu, transmissionTone, type ScreenId } from '../menus'
+import { buildMenu, transmissionTone, type ScreenId, type Tone } from '../menus'
 
 const SITE_GROUPS = ['painHead', 'painBack', 'painBelly', 'painArm', 'painLeg'] as const
 const GROUP_SCREENS: Record<(typeof SITE_GROUPS)[number], ScreenId> = {
@@ -107,7 +107,7 @@ describe('S5-2: まとまり画面は部位 6 か所(8 項目ちょうど)', () 
 })
 
 describe('S5-3: 赤の規則(胸は強さ全部、部位は「とても」だけ)', () => {
-  const tones = (pain: { label: string; text: string; tone?: 'urgent' }) =>
+  const tones = (pain: { label: string; text: string; tone?: Tone }) =>
     buildMenu('painIntensity', { pain })
       .slice(2)
       .map((i) => [i.label, transmissionTone(i.action)] as const)
