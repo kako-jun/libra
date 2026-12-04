@@ -514,7 +514,7 @@ async function checkFontSizeMonotonicity(chromium, port) {
   const browser = await launchBrowser(chromium)
   const failures = []
 
-  // ホーム(緊急/もう一度/はい/いいえ/快/不快/要望/文字盤/モールス。#123 で「もう一度」が 2 番目に入った)
+  // ホーム(緊急/もう一度/はい/いいえ/返事/不快/要望/文字盤/モールス。#123 で「もう一度」が 2 番目に入った)
   // から数字キーで各画面へ直接ジャンプする。インデックスは menus.ts の並び(先頭は常に緊急)に対応する
   const VPS = [
     [320, 568],
@@ -537,9 +537,12 @@ async function checkFontSizeMonotonicity(chromium, port) {
     ['home+emergency', ['1', '3']],
     ['discomfort', ['6']],
     ['discomfortOther', ['6', '8']],
-    ['comfort', ['5']],
+    ['reply', ['5']],
+    // 返事の「その他」は 8 番目(戻る/緊急/続けて/やめて/変えて/待って/わからない/その他)
+    ['replyMore', ['5', '8']],
+    ['replyMore2', ['5', '8', '8']],
     ['requests', ['7']],
-    ['feelings', ['5', '6']],
+    // 気分(気持ち)は段階 6 で その他 › 気持ち へ移るまで画面への入口が無いため、ここには入れない(#203 段階 3)
     ['pain', ['6', '3']],
     ['painIntensity', ['6', '3', '4']],
     ['urgentDetail', ['1']],
@@ -711,7 +714,7 @@ async function checkFontSizeMonotonicity(chromium, port) {
       }
       await page.waitForTimeout(150)
       await page.evaluate(() => document.fonts.ready)
-      // 数字キーが意図した画面(不快)を開いたことを確かめる(快と取り違えると別の画面を検査してしまう)
+      // 数字キーが意図した画面(不快)を開いたことを確かめる(返事と取り違えると別の画面を検査してしまう)
       const crumb = await page.locator('.screen-breadcrumb').textContent()
       const expectedCrumb = screenName === 'home' ? 'ホーム' : '不快'
       if (!(crumb ?? '').trim().endsWith(expectedCrumb)) {
@@ -2088,12 +2091,17 @@ async function checkCaregiverChoices(chromium, port) {
             ),
           )
           const names = targets.map((t) => t.name).join(',')
-          if (names !== '快,気分,不快,痛い,その他,要望') failures.push(`${name} 編集先 ${names}`)
+          if (names !== '返事,その他,その他,気分,不快,痛い,その他,要望')
+            failures.push(`${name} 編集先 ${names}`)
           for (const t of targets) {
             if (t.height < 44) failures.push(`${name} 編集先 ${t.name} の高さ ${t.height}px`)
           }
           const indent = (index) => targets[index]?.left - targets[0]?.left
-          if (![1, 3, 4].every((i) => indent(i) >= 20) || ![2, 5].every((i) => indent(i) === 0)) {
+          if (
+            ![1, 2, 3, 5, 6].every((i) => indent(i) >= 20) ||
+            ![4, 7].every((i) => indent(i) === 0) ||
+            !(indent(2) > indent(1))
+          ) {
             failures.push(`${name} 編集先の字下げが階層と違う`)
           }
 
@@ -2967,7 +2975,7 @@ async function checkCaregiverKeyRepeat(chromium, port) {
 /**
  * #174: 語の途中で改行しない。2 行の予告は「・」の後だけで改行し、3 行目が無く(下に字の端が残らない)、
  * 字が箱の左右からはみ出さない(「…」が欠けない)。画面下の案内は 1 件ごとに 1 行にまとまる。
- * 5 つの画面サイズ × 文字サイズ 3 段階で、ホーム・快・不快と、再起動で復元した緊急中のホームを確かめる
+ * 5 つの画面サイズ × 文字サイズ 3 段階で、ホーム・返事・不快と、再起動で復元した緊急中のホームを確かめる
  */
 async function checkWrapping(chromium, port) {
   const server = await startServer('plain', port)
@@ -3108,7 +3116,7 @@ async function checkWrapping(chromium, port) {
         try {
           await open()
           await check('ホーム')
-          for (const label of ['快', '不快']) {
+          for (const label of ['返事', '不快']) {
             await open()
             await tap(label)
             await check(label)
