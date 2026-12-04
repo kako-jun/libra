@@ -2107,7 +2107,10 @@ async function checkCaregiverChoices(chromium, port) {
           if (
             ![1, 2, 3, 5, 6, 7, 9, 10, 12].every((i) => indent(i) >= 20) ||
             ![4, 8, 11].every((i) => indent(i) === 0) ||
-            !(indent(2) > indent(1))
+            !(indent(2) > indent(1)) ||
+            !(indent(7) > indent(6)) ||
+            !(indent(10) > indent(9)) ||
+            !(indent(12) > indent(11))
           ) {
             failures.push(`${name} 編集先の字下げが階層と違う`)
           }
