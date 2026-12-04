@@ -2,7 +2,7 @@
 // 正本: docs/menu-tree.md §6.1(方針・赤には付けない)・§6.2(割り当て)・§6.4(ラスター方式)。
 // レジストリの中身・既定フレーズへの割り当て・phraseItems の受け渡し・取り込みの検証を固定する。
 // 描画(TileIcon)と編集規則(PhraseEditor)は AppStage7.test.tsx が見る。
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { ICON_ASSETS } from '../../icons/registry'
 import { TILE_ICON_KEYS, isTileIconKey, type TileIconKey } from '../iconKeys'
 import { buildHomeMenu, buildMenu, buildPainIntensityMenu } from '../menus'
@@ -171,9 +171,27 @@ describe('S7-03: ホーム・遷移項目の割り当てと phraseItems の受�
   })
 
   it('下位の「その他」遷移も more を持つ', () => {
-    for (const screen of ['discomfort', 'discomfortOther', 'reply', 'replyMore', 'requests', 'requestsMore'] as const) {
+    for (const screen of [
+      'discomfort',
+      'discomfortOther',
+      'reply',
+      'replyMore',
+      'requests',
+      'requestsMore',
+      'feelingsMain',
+      'greetingsMain',
+      'surroundingsMain',
+      'questionsMain',
+    ] as const) {
       const nav = buildMenu(screen, {}).find((i) => i.label === 'その他')
       expect(nav?.icon, screen).toBe('more')
+    }
+  })
+
+  it('気持ち・あいさつ・まわり・聞きたいの「その他」の下には、もう「その他」は無い(1 段だけ)', () => {
+    for (const screen of ['feelingsMore', 'greetingsMore', 'surroundingsMore', 'questionsMore'] as const) {
+      const nav = buildMenu(screen, {}).find((i) => i.label === 'その他')
+      expect(nav, screen).toBeUndefined()
     }
   })
 
@@ -229,3 +247,36 @@ describe('S7-04: 取り込み・保存値の検証(normalizePhraseSets)は icon 
     expect(out.feelings?.[0].icon).toBe('toilet')
   })
 })
+describe('S7-05: 下の画面のラベル規則(globals.css の静的ピン)', () => {
+  // フレーズタイルの絵はまだ 1 枚も採用されていないので、e2e のタイト画面検査
+  // (checkTightScreenLabelsAndRing)では絵のあるフレーズタイルを実測できない。
+  // 絵が採用されたときに規則が効く前提として、規則そのものの存在をここで縛る
+  // (menu-tree.md §8 段階 7 の注記。CSS の実体は vitest が空にするため fs で読む)
+  let css = ''
+  beforeAll(async () => {
+    // @ts-expect-error node:fs の型定義は無い(実行時には存在する)
+    const fs = (await import('node:fs')) as { readFileSync: (path: string, enc: string) => string }
+    const cwd = (globalThis as unknown as { process: { cwd: () => string } }).process.cwd()
+    css = fs.readFileSync(`${cwd}/src/styles/globals.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  })
+
+  const ruleBody = (selector: string): string => {
+    const i = css.indexOf(selector)
+    expect(i, selector).toBeGreaterThanOrEqual(0)
+    const open = css.indexOf('{', i)
+    const close = css.indexOf('}', open)
+    return css.slice(open, close)
+  }
+
+  it('5.3 文字ぶんの規則は、ホーム・文字盤以外の格子で絵のあるタイル(:has(.tile-icon))に掛かる', () => {
+    const body = ruleBody('.grid-board:not(.grid-home):not(.grid-letters) .tile:has(.tile-icon)')
+    expect(body).toContain('--label-fit-chars: 5.3')
+  })
+
+  it('高いセルでアイコンを縮める規則も下の画面にあり、確保する高さは 3.55em', () => {
+    const body = ruleBody('.grid-board:not(.grid-home):not(.grid-letters) .tile-icon')
+    expect(body).toContain('width: min(1.9em, calc(100cqb - 3.55em))')
+    expect(body).toContain('height: min(1.9em, calc(100cqb - 3.55em))')
+  })
+})
+

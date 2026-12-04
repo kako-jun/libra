@@ -1575,7 +1575,7 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
           await pressLabel(page, 'いいえ')
           await page.waitForTimeout(700)
 
-          const m = await page.evaluate(() => {
+          const m = await page.evaluate(async () => {
             const rect = (el) => (el ? el.getBoundingClientRect().toJSON() : null)
             const cs = (el) => (el ? getComputedStyle(el) : null)
             // #203 段階 7(§6.4): アイコンは黒単色のラスター画像 + CSS filter になったので、
@@ -1583,6 +1583,10 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
             // 実際に掛かる filter を canvas にも掛けて描き、不透明な画素の色を取り、
             // その状態でのタイルの面色と一緒に返す(コントラスト判定は Node 側)。
             // 絵が出ていないタイル(未採用キー・キー無し)は null
+            // 描く元は、表示中の画像そのもの(picture が選んだ img.currentSrc。Chromium では
+            // WebP)を読み直した probe(下の return 直前で用意する)。img 要素の src は PNG
+            // フォールバックなので、そちらを描くと表示と違う画素を測ることになる
+            const iconProbes = new Map()
             const sampleTileIcon = (tile) => {
               const picture = tile.querySelector('.tile-icon')
               const img = picture?.querySelector('img')
@@ -1599,12 +1603,13 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
                       root.dataset.theme = theme
                       root.dataset.highContrast = hc
                       tile.classList.toggle('scanning', scan)
+                      const source = iconProbes.get(tile) ?? img
                       const canvas = document.createElement('canvas')
-                      canvas.width = img.naturalWidth
-                      canvas.height = img.naturalHeight
+                      canvas.width = source.naturalWidth
+                      canvas.height = source.naturalHeight
                       const ctx = canvas.getContext('2d', { willReadFrequently: true })
                       ctx.filter = getComputedStyle(picture).filter || 'none'
-                      ctx.drawImage(img, 0, 0)
+                      ctx.drawImage(source, 0, 0)
                       const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
                       let color = null
                       for (let i = 0; i < data.length; i += 4) {
@@ -1644,6 +1649,19 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
             const arrows = [...document.querySelectorAll('.message-panel .history-nav')]
             const tiles = [...document.querySelectorAll('.grid-board .tile')]
             const buttonStyle = cs(button)
+            // 表示中の画像(currentSrc)を読み直してサンプリング元を用意する
+            for (const t of tiles) {
+              const img = t.querySelector('.tile-icon img')
+              if (!img || !img.currentSrc) continue
+              const probe = new Image()
+              probe.src = img.currentSrc
+              try {
+                await probe.decode()
+              } catch {
+                // 読み直せなければ probe を登録せず、sampleTileIcon 側で img に戻す
+              }
+              if (probe.naturalWidth > 0) iconProbes.set(t, probe)
+            }
             return {
               guide: rect(guide),
               guidePadVar: parseFloat(cs(guide).getPropertyValue('--guide-pad')),
