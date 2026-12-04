@@ -1531,6 +1531,24 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
   ]
   const EPS = 1
   const guideBorder = 1
+  // WCAG の相対輝度とコントラスト比(theme.e2e.mjs の scan-ring-surface と同じ物差し)
+  const parseRgb = (s) =>
+    (String(s).match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
+  const luminance = ([r, g, b]) => {
+    const f = (v) => {
+      v /= 255
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+    }
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+  }
+  const contrastRatio = (a, b) => {
+    const [l1, l2] = [luminance(a), luminance(b)]
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+  }
+  // 段階 7 で絵が採用済みのホーム項目(レジストリの 9 種のうちホームに出る 6 つ)。
+  // 返事(reply)・その他(more)はキーはあるが絵が未採用なので、まだ出ない(§6.1)
+  const HOME_ICON_LABELS = ['緊急', 'もう一度', 'はい', 'いいえ', '不快', '要望']
+  const HOME_NO_ICON_LABELS = ['返事', 'その他']
   // #192: 画像は背景(レイアウトに参加しない)。画像なしの案内欄の高さ・案内文の位置と大きさを覚え、画像ありと比べる
   const noPhotoBaseline = new Map()
   try {
@@ -1560,6 +1578,60 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
           const m = await page.evaluate(() => {
             const rect = (el) => (el ? el.getBoundingClientRect().toJSON() : null)
             const cs = (el) => (el ? getComputedStyle(el) : null)
+            // #203 段階 7(§6.4): アイコンは黒単色のラスター画像 + CSS filter になったので、
+            // SVG の stroke では色を読めない。テーマ×高コントラスト×スキャンの各組合せで、
+            // 実際に掛かる filter を canvas にも掛けて描き、不透明な画素の色を取り、
+            // その状態でのタイルの面色と一緒に返す(コントラスト判定は Node 側)。
+            // 絵が出ていないタイル(未採用キー・キー無し)は null
+            const sampleTileIcon = (tile) => {
+              const picture = tile.querySelector('.tile-icon')
+              const img = picture?.querySelector('img')
+              if (!picture || !img || !img.complete || img.naturalWidth === 0) return null
+              const root = document.documentElement
+              const savedTheme = root.dataset.theme
+              const savedHc = root.dataset.highContrast
+              const wasScanning = tile.classList.contains('scanning')
+              const samples = []
+              try {
+                for (const theme of ['light', 'dark']) {
+                  for (const hc of ['false', 'true']) {
+                    for (const scan of [false, true]) {
+                      root.dataset.theme = theme
+                      root.dataset.highContrast = hc
+                      tile.classList.toggle('scanning', scan)
+                      const canvas = document.createElement('canvas')
+                      canvas.width = img.naturalWidth
+                      canvas.height = img.naturalHeight
+                      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+                      ctx.filter = getComputedStyle(picture).filter || 'none'
+                      ctx.drawImage(img, 0, 0)
+                      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+                      let color = null
+                      for (let i = 0; i < data.length; i += 4) {
+                        if (data[i + 3] >= 200) {
+                          color = [data[i], data[i + 1], data[i + 2]]
+                          break
+                        }
+                      }
+                      samples.push({
+                        theme,
+                        hc,
+                        scan,
+                        color,
+                        surface: getComputedStyle(tile).backgroundColor,
+                      })
+                    }
+                  }
+                }
+              } finally {
+                if (savedTheme === undefined) delete root.dataset.theme
+                else root.dataset.theme = savedTheme
+                if (savedHc === undefined) delete root.dataset.highContrast
+                else root.dataset.highContrast = savedHc
+                tile.classList.toggle('scanning', wasScanning)
+              }
+              return samples
+            }
             const guide = document.querySelector('.screen-guide')
             const button = document.querySelector('.caregiver-button')
             const panel = document.querySelector('.message-panel')
@@ -1620,7 +1692,7 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
                 labelColor: cs(t.querySelector('.tile-label')).color,
                 icon: rect(t.querySelector('.tile-icon')),
                 iconDisplay: cs(t.querySelector('.tile-icon'))?.display,
-                iconStroke: cs(t.querySelector('.tile-icon'))?.stroke,
+                iconSamples: sampleTileIcon(t),
               })),
               vw: window.innerWidth,
               vh: window.innerHeight,
@@ -1689,16 +1761,40 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
             }
           }
 
-          // #115
+          // #115(段階 7 で §6.4 のラスター方式へ: 絵の不透明画素の色と面色のコントラスト 3:1 以上を、
+          // テーマ×高コントラスト×スキャンの全組合せで確かめる。旧 SVG stroke の色一致は廃止)
           for (const t of m.tiles) {
+            if (HOME_NO_ICON_LABELS.includes(t.label)) {
+              if (t.icon) {
+                failures.push(
+                  `[realdevice ${label}] #115 「${t.label}」は絵が未採用のはずが出ている`,
+                )
+              }
+              continue
+            }
+            if (!HOME_ICON_LABELS.includes(t.label)) continue
             if (!t.icon || t.iconDisplay === 'none' || t.icon.width < 4 || t.icon.height < 4) {
               failures.push(`[realdevice ${label}] #115 「${t.label}」のアイコンが見えない`)
               continue
             }
-            if (t.iconStroke !== t.labelColor) {
-              failures.push(
-                `[realdevice ${label}] #115 「${t.label}」のアイコンの色 ${t.iconStroke} が文字の色 ${t.labelColor} と違う`,
-              )
+            if (!t.iconSamples) {
+              failures.push(`[realdevice ${label}] #115 「${t.label}」のアイコンの絵を読めない`)
+              continue
+            }
+            for (const s of t.iconSamples) {
+              const combo = `${s.theme}${s.hc === 'true' ? '-hc' : ''}${s.scan ? '-scan' : ''}`
+              if (!s.color) {
+                failures.push(
+                  `[realdevice ${label}] #115 「${t.label}」のアイコンに不透明な画素が無い(${combo})`,
+                )
+                continue
+              }
+              const ratio = contrastRatio(s.color, parseRgb(s.surface))
+              if (ratio < 3) {
+                failures.push(
+                  `[realdevice ${label}] #115 「${t.label}」のアイコンと面のコントラスト ${ratio.toFixed(2)} が 3:1 未満(${combo} / 絵 rgb(${s.color}) / 面 ${s.surface})`,
+                )
+              }
             }
             if (!(t.icon.left >= t.rect.left - EPS && t.icon.right <= t.rect.right + EPS)) {
               failures.push(
