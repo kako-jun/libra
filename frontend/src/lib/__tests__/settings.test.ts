@@ -36,8 +36,7 @@ describe('normalizeSettings', () => {
       phrasesVersion: 1,
       hapticsEnabled: false,
       hapticsStrength: 'strong',
-      hapticSoundWhenVoiceOff: true,
-      hapticSoundAlso: true,
+      hapticSoundMode: 'always',
       morseEnabled: true,
       morseDashMs: 600,
       morseLetterGapMs: 1200,
@@ -229,6 +228,18 @@ describe('loadSettings', () => {
     })
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
   })
+
+  it('旧形式の保存値(旧キーだけ)も例外なく読み込め、効果音は既定の fallback になる', () => {
+    window.localStorage.setItem(
+      'libra',
+      JSON.stringify({ hapticSoundAlso: true, hapticSoundWhenVoiceOff: true, intervalMs: 2000 }),
+    )
+    const loaded = loadSettings()
+    expect(loaded.hapticSoundMode).toBe('fallback')
+    expect(loaded.intervalMs).toBe(2000)
+    expect(loaded).not.toHaveProperty('hapticSoundAlso')
+    expect(loaded).not.toHaveProperty('hapticSoundWhenVoiceOff')
+  })
 })
 
 describe('saveSettings', () => {
@@ -288,6 +299,41 @@ describe('saveSettings', () => {
       expect(parseSettingsJson(exportSettingsJson(settings))).toEqual(settings)
     })
 
+    it.each(['always', 'never'] as const)(
+      '効果音 %s の書き出し→取り込みの往復で値が保たれ、旧キーは入らない',
+      (mode) => {
+        const settings = { ...DEFAULT_SETTINGS, hapticSoundMode: mode }
+        const json = exportSettingsJson(settings)
+        const exported = JSON.parse(json) as Record<string, unknown>
+        expect(exported.hapticSoundMode).toBe(mode)
+        expect(exported).not.toHaveProperty('hapticSoundAlso')
+        expect(exported).not.toHaveProperty('hapticSoundWhenVoiceOff')
+        expect(parseSettingsJson(json)).toEqual(settings)
+      },
+    )
+
+    it('効果音 never の保存→再読み込みの往復で値が保たれる', () => {
+      const settings = { ...DEFAULT_SETTINGS, hapticSoundMode: 'never' as const }
+      saveSettings(settings)
+      expect(loadSettings()).toEqual(settings)
+    })
+
+    it('旧形式のファイル(旧キーだけ)は受け入れ、効果音は既定の fallback になる', () => {
+      const text = JSON.stringify({
+        app: 'libra',
+        version: 1,
+        hapticSoundAlso: true,
+        hapticSoundWhenVoiceOff: true,
+        intervalMs: 2000,
+      })
+      const result = parseBackup(text)
+      expect(result.ok).toBe(true)
+      if (result.ok) {
+        expect(result.settings.hapticSoundMode).toBe('fallback')
+        expect(result.settings.intervalMs).toBe(2000)
+      }
+    })
+
     it('壊れた JSON・オブジェクトでない値は null(今の設定を変えない)', () => {
       expect(parseSettingsJson('{not json')).toBeNull()
       expect(parseSettingsJson('[1,2]')).toBeNull()
@@ -324,6 +370,8 @@ describe('saveSettings', () => {
         { intervalMs: 99999 },
         { intervalMs: '2000' },
         { hapticsEnabled: 'yes' },
+        { hapticSoundMode: 'sometimes' },
+        { hapticSoundMode: true },
         { theme: 'neon' },
         { morseDashMs: 10 },
         { phrases: [] },
@@ -393,8 +441,8 @@ describe('saveSettings', () => {
           expect(roundtrip(settings), `${key}=${option}`).toEqual({ ok: true, settings })
         }
       }
-      const flags = { hapticsEnabled: false, hapticSoundWhenVoiceOff: true, hapticSoundAlso: true, morseEnabled: true, auditoryScan: true, highContrast: true }
-      const all = { ...DEFAULT_SETTINGS, ...flags, intervalMs: 2000, headHoldMultiplier: 2, debounceMs: 700, minHoldMs: 300, morseDashMs: 700, morseLetterGapMs: 1800, morseWordGapMs: 5000, activateOn: 'release', pressMode: 'anywhere', hapticsStrength: 'strong', voiceMode: 'full', fontSize: 'large', theme: 'dark' } as Settings
+      const flags = { hapticsEnabled: false, morseEnabled: true, auditoryScan: true, highContrast: true }
+      const all = { ...DEFAULT_SETTINGS, ...flags, intervalMs: 2000, headHoldMultiplier: 2, debounceMs: 700, minHoldMs: 300, morseDashMs: 700, morseLetterGapMs: 1800, morseWordGapMs: 5000, activateOn: 'release', pressMode: 'anywhere', hapticsStrength: 'strong', hapticSoundMode: 'never', voiceMode: 'full', fontSize: 'large', theme: 'dark' } as Settings
       expect(roundtrip(all)).toEqual({ ok: true, settings: all })
     })
 
@@ -521,23 +569,59 @@ describe('saveSettings', () => {
   })
 
   describe('Issue #13: 触覚フィードバック設定', () => {
-    it('既定は ON・標準・音声OFFでは効果音なしで、型違いは既定値に戻す', () => {
+    it('既定は ON・標準・効果音は fallback(振動の代わりにだけ)で、型違いは既定値に戻す', () => {
+      expect(DEFAULT_SETTINGS.hapticSoundMode).toBe('fallback')
+      expect(ENUM_OPTIONS.hapticSoundMode).toEqual(['fallback', 'always', 'never'])
       expect(normalizeSettings({})).toMatchObject({
         hapticsEnabled: true,
         hapticsStrength: 'standard',
-        hapticSoundWhenVoiceOff: false,
+        hapticSoundMode: 'fallback',
       })
       expect(
         normalizeSettings({
           hapticsEnabled: 'x',
           hapticsStrength: 'huge',
-          hapticSoundWhenVoiceOff: 1,
+          hapticSoundMode: 1,
         }),
       ).toMatchObject({
         hapticsEnabled: true,
         hapticsStrength: 'standard',
-        hapticSoundWhenVoiceOff: false,
+        hapticSoundMode: 'fallback',
       })
+    })
+
+    it.each(['fallback', 'always', 'never'] as const)(
+      'hapticSoundMode=%s はそのまま通過する',
+      (mode) => {
+        expect(normalizeSettings({ hapticSoundMode: mode }).hapticSoundMode).toBe(mode)
+      },
+    )
+
+    it.each(['sometimes', '', null, 1, true, {}, []])(
+      'hapticSoundMode の不正値(%s)は既定の fallback になる',
+      (bad) => {
+        expect(normalizeSettings({ hapticSoundMode: bad }).hapticSoundMode).toBe('fallback')
+      },
+    )
+
+    it('hapticSoundMode の不正値は、今の設定(base)の値のままになる', () => {
+      const base = { ...DEFAULT_SETTINGS, hapticSoundMode: 'never' as const }
+      expect(normalizeSettings({ hapticSoundMode: 'sometimes' }, base).hapticSoundMode).toBe(
+        'never',
+      )
+      expect(normalizeSettings({}, base).hapticSoundMode).toBe('never')
+    })
+
+    it('旧キー(hapticSoundAlso / hapticSoundWhenVoiceOff)は変換しない(無視する)', () => {
+      const result = normalizeSettings({ hapticSoundAlso: true, hapticSoundWhenVoiceOff: true })
+      expect(result.hapticSoundMode).toBe('fallback')
+      expect(result).not.toHaveProperty('hapticSoundAlso')
+      expect(result).not.toHaveProperty('hapticSoundWhenVoiceOff')
+      const base = { ...DEFAULT_SETTINGS, hapticSoundMode: 'always' as const }
+      expect(
+        normalizeSettings({ hapticSoundAlso: true, hapticSoundWhenVoiceOff: true }, base)
+          .hapticSoundMode,
+      ).toBe('always')
     })
   })
 
@@ -621,8 +705,7 @@ describe('Issue #117: resetSettingsSection(タブごとに初期値へ戻す)', 
     voiceMode: 'full',
     hapticsEnabled: false,
     hapticsStrength: 'strong',
-    hapticSoundWhenVoiceOff: true,
-    hapticSoundAlso: true,
+    hapticSoundMode: 'never',
     fontSize: 'xlarge',
     theme: 'dark',
     highContrast: true,
@@ -664,13 +747,7 @@ describe('Issue #117: resetSettingsSection(タブごとに初期値へ戻す)', 
       ['morseEnabled', 'morseDashMs', 'morseLetterGapMs', 'morseWordGapMs'].sort(),
     )
     expect([...SETTINGS_SECTION_KEYS.feedback].sort()).toEqual(
-      [
-        'voiceMode',
-        'hapticsEnabled',
-        'hapticsStrength',
-        'hapticSoundWhenVoiceOff',
-        'hapticSoundAlso',
-      ].sort(),
+      ['voiceMode', 'hapticsEnabled', 'hapticsStrength', 'hapticSoundMode'].sort(),
     )
     expect([...SETTINGS_SECTION_KEYS.display].sort()).toEqual(
       ['fontSize', 'theme', 'highContrast'].sort(),

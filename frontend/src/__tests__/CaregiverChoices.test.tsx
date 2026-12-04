@@ -62,6 +62,15 @@ const FIELDS = [
     saved: 'strong',
   },
   {
+    tab: '音と振動',
+    label: '効果音',
+    options: ['振動の代わりにだけ鳴らす', 'いつも鳴らす', '鳴らさない'],
+    initial: '振動の代わりにだけ鳴らす',
+    pick: 'いつも鳴らす',
+    key: 'hapticSoundMode',
+    saved: 'always',
+  },
+  {
     tab: '表示',
     label: '文字サイズ',
     options: ['標準', '大', '特大'],
@@ -104,16 +113,47 @@ beforeEach(() => {
 })
 afterEach(teardownApp)
 
-describe('Issue #181: 積み欄は「画面を押したとき」だけ', () => {
-  it('is-stacked は「画面を押したとき」の欄にだけ付き、ほかの欄には付かない', () => {
-    for (const field of FIELDS) {
-      const { panel, unmount } = openTab(field.tab)
-      const group = radioGroup(panel, field.label)
-      expect(group.classList.contains('is-stacked'), field.label).toBe(
-        field.label === '画面を押したとき',
-      )
+describe('Issue #181: 積み欄は「画面を押したとき」と「効果音」だけ', () => {
+  // タブを 3 つ開いて全欄を確かめるので、遅い環境でも切れないよう制限を長めにする
+  it('is-stacked は「画面を押したとき」「効果音」の欄にだけ付き、ほかの欄には付かない', () => {
+    const stacked = new Set(['画面を押したとき', '効果音'])
+    // タブごとに 1 回だけ開き、そのタブの欄をまとめて確かめる
+    for (const tab of [...new Set(FIELDS.map((f) => f.tab))]) {
+      const { panel, unmount } = openTab(tab)
+      for (const field of FIELDS.filter((f) => f.tab === tab)) {
+        const group = radioGroup(panel, field.label)
+        expect(group.classList.contains('is-stacked'), field.label).toBe(stacked.has(field.label))
+      }
       unmount()
     }
+  }, 30000)
+})
+
+describe('音と振動タブの3グループ(声・振動・効果音)', () => {
+  it('見出しは「声で知らせる」「振動で知らせる」「効果音で知らせる」の順で、各グループに担当の欄が入る', () => {
+    const { panel } = openTab('音と振動')
+    const groups = Array.from(panel.querySelectorAll('.caregiver-group'))
+    expect(
+      groups.map((g) => g.querySelector('.caregiver-group-title')?.textContent),
+    ).toEqual(['声で知らせる', '振動で知らせる', '効果音で知らせる'])
+    // 声のグループには音声モードのラジオ
+    expect(radioGroup(groups[0], '音声モード')).toBeTruthy()
+    // 振動のグループには「本人に振動で知らせる」チェックボックス
+    const checkbox = groups[1].querySelector('input[type="checkbox"]') as HTMLInputElement
+    expect(checkbox).toBeTruthy()
+    expect(checkbox.closest('label')?.textContent).toContain('本人に振動で知らせる')
+    // 効果音のグループには効果音のラジオ(振動の ON/OFF の中には入れ子にしない)
+    expect(radioGroup(groups[2], '効果音')).toBeTruthy()
+  })
+
+  it('保存済みの効果音「鳴らさない」がチェックされる', () => {
+    setSettings({ hapticSoundMode: 'never' })
+    const { panel } = openTab('音と振動')
+    const group = radioGroup(panel, '効果音')
+    const checked = Array.from(group.querySelectorAll<HTMLInputElement>('input[type="radio"]'))
+      .filter((r) => r.checked)
+      .map((r) => r.closest('label')?.textContent)
+    expect(checked).toEqual(['鳴らさない'])
   })
 })
 
@@ -135,9 +175,29 @@ describe('Issue #148: 値を選ぶ欄はラジオボタン', () => {
 
   it('同じタブの別の組は、別の name を持つ(片方を選んでももう片方は外れない)', () => {
     const { panel } = openTab('音と振動')
+    expect(panel.querySelectorAll('[role="radiogroup"]')).toHaveLength(3)
+    const checkedIn = (label: string) =>
+      Array.from(
+        radioGroup(panel, label).querySelectorAll<HTMLInputElement>('input[type="radio"]'),
+      ).find((r) => r.checked)?.closest('label')?.textContent
     chooseRadio(radioGroup(panel, '音声モード'), '全部読む')
     chooseRadio(radioGroup(panel, '振動の強さ'), '弱')
-    expect(panel.querySelectorAll('input[type="radio"]:checked')).toHaveLength(2)
+    // 効果音の組は、ほかを選んでも既定のまま外れない
+    expect(checkedIn('音声モード')).toBe('全部読む')
+    expect(checkedIn('振動の強さ')).toBe('弱')
+    expect(checkedIn('効果音')).toBe('振動の代わりにだけ鳴らす')
+    chooseRadio(radioGroup(panel, '効果音'), 'いつも鳴らす')
+    expect(checkedIn('効果音')).toBe('いつも鳴らす')
+    expect(checkedIn('音声モード')).toBe('全部読む')
+    expect(panel.querySelectorAll('input[type="radio"]:checked')).toHaveLength(3)
+    const names = ['音声モード', '振動の強さ', '効果音'].map((label) => {
+      const radios = Array.from(
+        radioGroup(panel, label).querySelectorAll<HTMLInputElement>('input[type="radio"]'),
+      )
+      expect(new Set(radios.map((r) => r.name)).size, label).toBe(1)
+      return radios[0].name
+    })
+    expect(new Set(names).size).toBe(3)
   })
 
   it('初期値に戻すと、ラジオの選択も戻る', () => {
