@@ -21,7 +21,7 @@ import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import App from '../App'
 import { CLEAR_CONFIRM_MAX_MS, CLEAR_CONFIRM_MIN_MS } from '../App'
 import { HAPTIC_PATTERNS } from '../lib/feedback'
-import { buildMenu, type ScreenId } from '../lib/menus'
+import { PATIENT_SCREEN_IDS, buildMenu, type ScreenId } from '../lib/menus'
 import { DEFAULT_PHRASES } from '../lib/phrases'
 import {
   EMERGENCY_MESSAGE,
@@ -549,7 +549,14 @@ describe('#203 段階 2: 基本の時間の検査', () => {
 
   it('下の画面の 0・1 は 戻る・緊急。1 画面は 8 項目以下', () => {
     const { container } = render(() => <App />)
-    const screens: ScreenId[] = ['discomfort', 'discomfortOther', 'painLocation', 'reply', 'replyMore', 'replyMore2', 'requests', 'feelings']
+    // TC-15: 対象画面は PATIENT_SCREEN_IDS から導出する(手書きの一覧だと画面追加時に漏れる)。
+    // 除外: home(先頭は緊急)、urgentDetail / emergencyRelease(成立済みの緊急タイルを置かない)、
+    // letters(14 項目の専用格子で 8 項目以下ではない)
+    const screens = PATIENT_SCREEN_IDS.filter(
+      (s): s is ScreenId =>
+        s !== 'home' && s !== 'urgentDetail' && s !== 'emergencyRelease' && s !== 'letters',
+    )
+    expect(screens.length).toBeGreaterThan(0)
     for (const screen of screens) {
       const items = buildMenu(screen, {})
       expect(items.slice(0, 2).map((i) => i.label), screen).toEqual(['戻る', '緊急'])
