@@ -572,6 +572,11 @@ async function checkFontSizeMonotonicity(chromium, port) {
   // 「特大 ≥ 標準×1.15」の判定は意味を持たない(除外する)
   const LABEL_FLOOR_PX = 1.05 * 16
 
+  // 描画されるタイルラベルが設計上存在しない画面。モールスだけが格子ボードを
+  // is-hidden で隠してモールスパネルに替える(App.tsx で screen()==='morse' のときだけ付く)。
+  // それ以外の画面でラベルが1つも測れないのは異常なので、下のガードで失敗にする
+  const NO_VISIBLE_LABEL_SCREENS = ['morse']
+
   try {
     // 画面サイズごとの検査は互いに独立(context が別)なので、画面サイズ単位で並列に回す(Issue #186)。
     // 検査の内容・基準・失敗メッセージは直列のときと同じ。失敗は画面サイズの並び順にまとめて出す。
@@ -622,6 +627,14 @@ async function checkFontSizeMonotonicity(chromium, port) {
             ),
           )
           if (font === 'standard') standardSize = size
+          // ラベルが全て不可視(0×0)だと size が null になり、単調性・倍率の判定がどちらも
+          // 素通りしてしまう。CSS の不具合で格子全体が潰れた場合に空転合格しないよう、
+          // ラベルが見えるはずの画面では標準サイズで1つも測れなければ失敗にする
+          if (font === 'standard' && size == null && !NO_VISIBLE_LABEL_SCREENS.includes(screenName)) {
+            vpFailures.push(
+              `[monotonic ${vw}x${vh} ${screenName}] 標準サイズで描画されるタイルラベルが1つも無い(単調性・倍率を判定できない)`,
+            )
+          }
           if (size != null && prevSize != null && size < prevSize - 0.1) {
             vpFailures.push(
               `[monotonic ${vw}x${vh} ${screenName}] ${prevFont}=${prevSize.toFixed(1)}px > ${font}=${size.toFixed(1)}px(文字サイズを上げたのにラベルが縮んだ)`,
