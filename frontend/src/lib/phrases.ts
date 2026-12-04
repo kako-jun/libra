@@ -455,7 +455,9 @@ export function phrasesFor(group: PhraseGroup, sets?: PhraseSets): Phrase[] {
 export function missingDefaultPhrases(group: PhraseGroup, sets?: PhraseSets): Phrase[] {
   const saved = sets?.[group]
   if (!saved) return []
-  const savedIds = new Set(saved.map((p) => p.id))
+  // id があっても表示に使えない項目(空欄など)は本人の画面に出ないので、出ているとは数えない
+  // (phrasesFor が isUsablePhrase で除くのと同じ基準)
+  const savedIds = new Set(saved.filter(isUsablePhrase).map((p) => p.id))
   return DEFAULT_PHRASES[group].filter((p) => !savedIds.has(p.id))
 }
 

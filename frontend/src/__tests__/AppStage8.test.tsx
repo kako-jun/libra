@@ -55,6 +55,8 @@ describe('S8-01: フレーズ編集の注意は、欠けている既定のある
     expect(el).toBeTruthy()
     for (const label of MISSING_LABELS) expect(el?.textContent).toContain(label)
     expect(el?.textContent).toContain('このタブの下にある「初期値に戻す」')
+    // 「初期値に戻す」はフレーズタブ全体を戻すので、ほかの画面の編集も戻る旨まで書く
+    expect(el?.textContent).toContain('ほかの画面で編集した言葉も、すべて最初の並びに戻ります。')
   })
 
   it('未編集のまとまり(不快)を選ぶと注意は出ない', () => {

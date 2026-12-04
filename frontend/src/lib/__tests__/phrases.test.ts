@@ -330,6 +330,22 @@ describe('missingDefaultPhrases(#203 段階 8: 編集済みのまとまりで出
     })
   })
 
+  it('既定の id があっても表示に使えない保存値(ラベルが空)は、出ているとは数えず欠けに返す', () => {
+    const saved = DEFAULT_PHRASES.discomfortOther.map((p) =>
+      p.id === 'feverish' ? { ...p, label: '' } : p,
+    )
+    expect(missingDefaultPhrases('discomfortOther', { discomfortOther: saved }).map((p) => p.id)).toEqual([
+      'feverish',
+    ])
+  })
+
+  it('既定の id で表示に使える保存値があれば、その既定は欠けに数えない', () => {
+    const saved = DEFAULT_PHRASES.discomfortOther.map((p) =>
+      p.id === 'feverish' ? { ...p, label: '熱がある', text: '熱があります。' } : p,
+    )
+    expect(missingDefaultPhrases('discomfortOther', { discomfortOther: saved })).toEqual([])
+  })
+
   it('空の一覧で保存したまとまりは、既定が全部欠けていることになる', () => {
     expect(missingDefaultPhrases('reply', { reply: [] })).toEqual(DEFAULT_PHRASES.reply)
   })
