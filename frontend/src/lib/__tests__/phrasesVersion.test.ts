@@ -30,6 +30,14 @@ const NEW_HEAD_TEXT = DEFAULT_PHRASES.painHead.find((p) => p.id === 'head')?.tex
 const headText = (s: { phrases: { painHead?: { id: string; text: string }[] } }) =>
   s.phrases.painHead?.find((p) => p.id === 'head')?.text
 
+// 胸は #203 段階 5 でも painLocation に残り、画面に出る唯一の旧 painLocation 項目。
+// 頭が painHead へ移ったあとも、胸の昇格を painLocation 経由で直接確かめる
+const LEGACY_CHEST = { id: 'chest', label: '胸', text: '胸が痛いです' }
+const NEW_CHEST_TEXT = DEFAULT_PHRASES.painLocation.find((p) => p.id === 'chest')?.text
+
+const chestText = (s: { phrases: { painLocation?: { id: string; text: string }[] } }) =>
+  s.phrases.painLocation?.find((p) => p.id === 'chest')?.text
+
 describe('Issue #46 phrasesVersion: 一度きりの昇格', () => {
   beforeEach(() => window.localStorage.clear())
 
@@ -42,6 +50,12 @@ describe('Issue #46 phrasesVersion: 一度きりの昇格', () => {
   it('印が無い保存値の旧既定は昇格し、印が付く', () => {
     const s = normalizeSettings({ phrases: { painHead: [LEGACY_HEAD] } })
     expect(headText(s)).toBe(NEW_HEAD_TEXT)
+    expect(s.phrasesVersion).toBe(PHRASES_VERSION)
+  })
+
+  it('painLocation に残る胸の旧既定も、印が無い保存値では昇格し、印が付く', () => {
+    const s = normalizeSettings({ phrases: { painLocation: [LEGACY_CHEST] } })
+    expect(chestText(s)).toBe(NEW_CHEST_TEXT)
     expect(s.phrasesVersion).toBe(PHRASES_VERSION)
   })
 
