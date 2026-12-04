@@ -29,7 +29,7 @@ It does not replace a nurse call or hospital system. It sits beside them: a last
 | Safety-ordered screens (home: Emergency; sub-screens: Back, Emergency) | Working                                                              |
 | Emergency (silent)                                                     | Working                                                              |
 | Yes / No                                                               | Working                                                              |
-| Discomfort / mood / pain location                                      | Working                                                              |
+| Reply / discomfort / mood / pain location                              | Working                                                              |
 | Letter board (2-stage: row, then character; 46 kana + long-vowel mark) | Working (verified in a Chromium production build; real-device check pending)                              |
 | Speech mode                                                            | Working                                                              |
 | Morse input (optional; SOS = emergency)                                | Working (real-device check pending)                                  |
