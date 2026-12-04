@@ -2095,9 +2095,11 @@ async function checkCaregiverChoices(chromium, port) {
             ),
           )
           const names = targets.map((t) => t.name).join(',')
+          // 編集先は段階 5 で 痛い の下に 5 つのまとまり(頭・首/肩・背中・腰/おなか・お尻/
+          // 腕・手/脚・足)が増えた 18 件(menu-tree.md §8 段階 5。PhraseEditor の PHRASE_TARGET_TREE)
           if (
             names !==
-            '返事,その他,その他,気分,不快,痛い,その他,その他,要望,その他,その他,その他,あいさつ'
+            '返事,その他,その他,気分,不快,痛い,頭・首,肩・背中・腰,おなか・お尻,腕・手,脚・足,その他,その他,要望,その他,その他,その他,あいさつ'
           )
             failures.push(`${name} 編集先 ${names}`)
           for (const t of targets) {
@@ -2105,12 +2107,13 @@ async function checkCaregiverChoices(chromium, port) {
           }
           const indent = (index) => targets[index]?.left - targets[0]?.left
           if (
-            ![1, 2, 3, 5, 6, 7, 9, 10, 12].every((i) => indent(i) >= 20) ||
-            ![4, 8, 11].every((i) => indent(i) === 0) ||
+            ![1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 17].every((i) => indent(i) >= 20) ||
+            ![4, 13, 16].every((i) => indent(i) === 0) ||
             !(indent(2) > indent(1)) ||
-            !(indent(7) > indent(6)) ||
-            !(indent(10) > indent(9)) ||
-            !(indent(12) > indent(11))
+            ![6, 7, 8, 9, 10].every((i) => indent(i) > indent(5)) ||
+            !(indent(12) > indent(11)) ||
+            !(indent(15) > indent(14)) ||
+            !(indent(17) > indent(16))
           ) {
             failures.push(`${name} 編集先の字下げが階層と違う`)
           }
