@@ -19,12 +19,16 @@ export type ScreenId =
   | 'emergencyRelease'
   | 'discomfort'
   | 'discomfortOther'
+  | 'discomfortMore'
   | 'painLocation'
   | 'painIntensity'
   | 'reply'
   | 'replyMore'
   | 'replyMore2'
   | 'requests'
+  | 'requestsMore'
+  | 'requestsMore2'
+  | 'greetings'
   | 'feelings'
   | 'letters'
   | 'lettersRow'
@@ -37,12 +41,16 @@ export const PATIENT_SCREEN_IDS: readonly ScreenId[] = [
   'emergencyRelease',
   'discomfort',
   'discomfortOther',
+  'discomfortMore',
   'painLocation',
   'painIntensity',
   'reply',
   'replyMore',
   'replyMore2',
   'requests',
+  'requestsMore',
+  'requestsMore2',
+  'greetings',
   'feelings',
   'letters',
   'lettersRow',
@@ -106,15 +114,21 @@ export const PARENT_SCREEN: Record<Exclude<ScreenId, 'home'>, ScreenId> = {
   emergencyRelease: 'urgentDetail',
   discomfort: 'home',
   discomfortOther: 'discomfort',
+  discomfortMore: 'discomfortOther',
   painLocation: 'discomfort',
   painIntensity: 'painLocation',
   reply: 'home',
   replyMore: 'reply',
   replyMore2: 'replyMore',
   // 要望はホームから直接開く(Issue #93)。
+  requests: 'home',
+  requestsMore: 'requests',
+  requestsMore2: 'requestsMore',
+  // あいさつは段階 4 では駐車(入口なし)。最終的な親は段階 6 で作る「その他」の画面で、
+  // それまではホームを親として置く(phrases.ts の greetings の注記を見る)
+  greetings: 'home',
   // 気分は段階 3 ではまだ返事の下に置く(画面への入口は返事に置かない。§8 の段階 3 の表に気分の
   // パネルは無く、返事は 8 マスで満ちるため)。段階 6 で その他 › 気持ち へ移る(menu-tree.md §8)
-  requests: 'home',
   feelings: 'reply',
   letters: 'home',
   lettersRow: 'letters',
@@ -127,6 +141,7 @@ export const SCREEN_TITLES: Record<ScreenId, string> = {
   emergencyRelease: '緊急を解除',
   discomfort: '不快',
   discomfortOther: '不快・その他',
+  discomfortMore: 'その他',
   painLocation: '痛い場所',
   painIntensity: '痛みの強さ',
   reply: '返事',
@@ -134,6 +149,9 @@ export const SCREEN_TITLES: Record<ScreenId, string> = {
   replyMore: 'その他',
   replyMore2: 'その他',
   requests: '要望',
+  requestsMore: 'その他',
+  requestsMore2: 'その他',
+  greetings: 'あいさつ',
   feelings: '気分',
   letters: '文字盤',
   lettersRow: '文字盤・文字',
@@ -180,12 +198,16 @@ export const SCREEN_GUIDANCE: Record<ScreenId, string> = {
   emergencyRelease: '緊急を解除するときは「解除する」を選んでください。',
   discomfort: 'つらいことを選んでください。',
   discomfortOther: 'つらいことを選んでください。',
+  discomfortMore: 'つらいことを選んでください。',
   painLocation: '痛い場所を選んでください。',
   painIntensity: '痛みの強さを選んでください。',
   reply: '聞かれたことへの返事を選んでください。',
   replyMore: '聞かれたことへの返事を選んでください。',
   replyMore2: '聞かれたことへの返事を選んでください。',
   requests: 'してほしいことを選んでください。',
+  requestsMore: 'してほしいことを選んでください。',
+  requestsMore2: 'してほしいことを選んでください。',
+  greetings: 'あいさつを選んでください。',
   feelings: 'いまの気持ちを選んでください。',
   letters: '文字の行を選んでください。',
   lettersRow: '入力する文字を選んでください。',
@@ -372,7 +394,8 @@ export function buildEmergencyReleaseMenu(): MenuItem[] {
 
 // 1画面の項目数は緊急・戻るを含めて8以内(requirements.md §4.1)。既定はこれを満たし、
 // 介助者が編集して超える場合は介助者メニューで警告する(phrases.ts)。
-// 「その他」は暑い/寒い/喉が渇いた/かゆい/眠れないを discomfortOther へ退避する。
+// 不快(#203 段階 4): 痛い→ の次に 苦しい(赤)・息ができない(赤)・痰を取ってほしい・
+// 体の向きを変えたい が並び、「その他」は最後。トイレは要望へ移した。
 export function buildDiscomfortMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen([
     navigate('pain-nav', '痛い', 'painLocation', { phrases }),
@@ -381,8 +404,19 @@ export function buildDiscomfortMenu(phrases?: PhraseSets): MenuItem[] {
   ])
 }
 
+/** 不快 › その他(#203 段階 4): 赤い 4 つ(気分が悪い・吐きそう・管が抜けた・落ちそう)を先にまとめ、
+ *  熱っぽい(赤でない)が続き、「その他」は最後 */
 export function buildDiscomfortOtherMenu(phrases?: PhraseSets): MenuItem[] {
-  return subScreen(phraseItems('discomfortOther', phrases))
+  return subScreen([
+    ...phraseItems('discomfortOther', phrases),
+    navigate('discomfort-more-nav', 'その他', 'discomfortMore', { phrases }),
+  ])
+}
+
+/** 不快 › その他 › その他(#203 段階 4): 暑い・寒い・喉が渇いた・かゆい・眠れない・しびれる。
+ *  すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
+export function buildDiscomfortMoreMenu(phrases?: PhraseSets): MenuItem[] {
+  return subScreen(phraseItems('discomfortMore', phrases))
 }
 
 export function buildPainLocationMenu(phrases?: PhraseSets): MenuItem[] {
@@ -450,12 +484,42 @@ export function buildReplyMore2Menu(phrases?: PhraseSets): MenuItem[] {
 }
 
 /**
- * 要望(大丈夫・ありがとう・眠りたい…)。ホーム直下(Issue #93)。介助者が編集できる。
+ * 要望(#203 段階 4 で作り直し)。ホーム直下(Issue #93)。介助者が編集できる。
  * 保存キー名 `moodRequest` は、この「要望」のフレーズグループ(画面ID `requests`)。画面ID `reply`(返事)ではない。
+ * 来てほしい・助けて(赤)、トイレ(不快から移動)、おむつを替えてほしい、眠りたい が並び、「その他」は最後。
  * 大丈夫は #203 段階 3 で 返事 › その他(replyMore の既定)へ移した。
+ * ありがとうは段階 4 で あいさつ(greetings)へ駐車した(phrases.ts の greetings の注記を見る)。
  */
 export function buildRequestsMenu(phrases?: PhraseSets): MenuItem[] {
-  return subScreen(phraseItems('moodRequest', phrases))
+  return subScreen([
+    ...phraseItems('moodRequest', phrases),
+    navigate('requests-more-nav', 'その他', 'requestsMore', { phrases }),
+  ])
+}
+
+/** 要望 › その他(#203 段階 4): 静かにしてほしい・話したい・家族に会いたい・先生と話したい・
+ *  薬がほしい。すべて編集でき、赤い言葉は無い。「その他」は最後 */
+export function buildRequestsMoreMenu(phrases?: PhraseSets): MenuItem[] {
+  return subScreen([
+    ...phraseItems('requestsMore', phrases),
+    navigate('requests-more2-nav', 'その他', 'requestsMore2', { phrases }),
+  ])
+}
+
+/** 要望 › その他 › その他(#203 段階 4): 口を湿らせてほしい・体を拭いてほしい・そばにいてほしい・
+ *  一人にしてほしい・手を握ってほしい・ベッドを起こしてほしい。すべて編集でき、赤い言葉は無い。
+ *  これ以上「その他」は置かない */
+export function buildRequestsMore2Menu(phrases?: PhraseSets): MenuItem[] {
+  return subScreen(phraseItems('requestsMore2', phrases))
+}
+
+/**
+ * あいさつ(#203 段階 4 では駐車)。画面とフレーズグループ(greetings)はあるが、どの本人画面からも
+ * 入口は置かない。段階 6 でホームの「その他」から入口を作り、親も「その他」へ付け替える。
+ * 段階 3 の気分(feelings。返事の下に画面だけ残した)と同じ駐車の扱い(phrases.ts の greetings の注記を見る)
+ */
+export function buildGreetingsMenu(phrases?: PhraseSets): MenuItem[] {
+  return subScreen(phraseItems('greetings', phrases))
 }
 
 /** 気分(不安・さみしい・落ち着かない)。介助者が編集できる。
@@ -525,6 +589,8 @@ export function buildMenu(screen: ScreenId, homeOptions: HomeMenuOptions = {}): 
       return buildDiscomfortMenu(homeOptions.phrases)
     case 'discomfortOther':
       return buildDiscomfortOtherMenu(homeOptions.phrases)
+    case 'discomfortMore':
+      return buildDiscomfortMoreMenu(homeOptions.phrases)
     case 'painLocation':
       return buildPainLocationMenu(homeOptions.phrases)
     case 'painIntensity':
@@ -537,6 +603,12 @@ export function buildMenu(screen: ScreenId, homeOptions: HomeMenuOptions = {}): 
       return buildReplyMore2Menu(homeOptions.phrases)
     case 'requests':
       return buildRequestsMenu(homeOptions.phrases)
+    case 'requestsMore':
+      return buildRequestsMoreMenu(homeOptions.phrases)
+    case 'requestsMore2':
+      return buildRequestsMore2Menu(homeOptions.phrases)
+    case 'greetings':
+      return buildGreetingsMenu(homeOptions.phrases)
     case 'feelings':
       return buildFeelingsMenu(homeOptions.phrases)
     case 'letters':
