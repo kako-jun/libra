@@ -1913,7 +1913,7 @@ async function checkCaregiverChoices(chromium, port) {
   const server = await startServer('plain', port)
   const browser = await launchBrowser(chromium)
   const failures = []
-  const groupsByTab = { 選び方: 2, 音と振動: 2, 表示: 2 }
+  const groupsByTab = { 選び方: 2, 音と振動: 3, 表示: 2 }
   try {
     for (const viewport of [
       { width: 240, height: 653 },
@@ -1979,12 +1979,15 @@ async function checkCaregiverChoices(chromium, port) {
               const id = `${name} ${tab} ${group.options.map((o) => o.name).join('/')}`
               if (group.overflow > 0) failures.push(`${id}: 横にはみ出す(${group.overflow}px)`)
               const [first] = group.options
-              // 「画面を押したとき」の欄だけが積み欄。layout="stack" が外れたら、240・280px でも落ちる
-              if (group.stacked !== (first.name === '押した場所のパネルを選ぶ')) {
+              // 積み欄は「画面を押したとき」と「効果音」だけ。layout="stack" が外れたら、240・280px でも落ちる
+              if (
+                group.stacked !==
+                ['押した場所のパネルを選ぶ', '振動の代わりにだけ鳴らす'].includes(first.name)
+              ) {
                 failures.push(`${id}: 積み欄の指定が違う(stacked=${group.stacked})`)
               }
               if (group.stacked) {
-                // Issue #181: 縦に積む欄(画面を押したとき)。名前が長いので 1 つずつ縦に並べ、全幅で 1 行・44px 以上。
+                // Issue #181: 縦に積む欄(画面を押したとき・効果音)。名前が長いので 1 つずつ縦に並べ、全幅で 1 行・44px 以上。
                 // 文字は幅 320px 以上では 16px、それより狭い幅では 12px 以上 16px 以下(縮めるのは入らない幅だけ)
                 group.options.forEach((o, i) => {
                   const prev = group.options[i - 1]
