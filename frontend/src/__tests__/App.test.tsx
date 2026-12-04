@@ -897,7 +897,8 @@ describe('App', () => {
     expect(JSON.parse(window.localStorage.getItem('libra') ?? '{}').phrases).toEqual({})
     for (const g of groups) {
       chooseRadio(editor(), g)
-      expect(labels().length, g).toBeGreaterThan(1)
+      // 不快 › 痛い(painLocation)の既定は、段階 5 から胸の 1 件だけ(部位はまとまりごとのグループへ)
+      expect(labels().length, g).toBeGreaterThanOrEqual(g === '不快 › 痛い' ? 1 : 2)
       expect(labels(), g).not.toContain('テレビ')
     }
   })
