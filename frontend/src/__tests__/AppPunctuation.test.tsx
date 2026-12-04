@@ -143,6 +143,7 @@ describe('Issue #46 句読点(App 結合)', () => {
     expect(container.querySelector('.message-panel h1')?.textContent).toBe(
       '選んだ内容がここに大きく出ます。',
     )
+    selectByLabel(container, 'その他')
     selectByLabel(container, '文字盤')
     expect(container.querySelector('.letter-strip output')?.textContent).toBe(
       '文字を選んでください。',
@@ -152,7 +153,14 @@ describe('Issue #46 句読点(App 結合)', () => {
   it('モールス凡例は全行が「。」で終わる(下限ありの行も)', () => {
     window.localStorage.setItem('libra', JSON.stringify({ morseEnabled: true, minHoldMs: 800 }))
     const { container } = render(() => <App />)
-    // 先頭待機が間隔の整数倍でないので、100ms ずつ進めて目的の項目で押す
+    // 先頭待機が間隔の整数倍でないので、100ms ずつ進めて目的の項目で押す。
+    // モールスは段階 6 で「その他」の中へ移ったので、まず「その他」を選ぶ
+    vi.advanceTimersByTime(600)
+    for (let i = 0; i < 400 && scanningLabel(container) !== 'その他'; i += 1)
+      vi.advanceTimersByTime(100)
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' })
+    vi.advanceTimersByTime(900)
+    fireEvent.keyUp(window, { key: ' ', code: 'Space' })
     vi.advanceTimersByTime(600)
     for (let i = 0; i < 400 && scanningLabel(container) !== 'モールス'; i += 1)
       vi.advanceTimersByTime(100)

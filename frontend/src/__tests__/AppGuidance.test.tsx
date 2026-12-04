@@ -156,6 +156,7 @@ describe('Issue #58: 常時案内(App 結合)', () => {
       fireEvent.keyDown(window, { key: ' ' }) // はい → home
       expect(container.querySelector('.message-panel h1')?.textContent).toBe('はい。')
       expect(container.querySelector('.screen-notes')).toBeNull()
+      selectByLabel(container, 'その他')
       selectByLabel(container, '文字盤')
       expect(container.querySelector('.screen-notes')).toBeNull()
     })
@@ -419,6 +420,7 @@ describe('Issue #58: 常時案内(App 結合)', () => {
     it('モールス画面(通常)には .screen-notes が無く、モールス凡例は従来どおり出る', () => {
       withSettings({ morseEnabled: true })
       const { container } = render(() => <App />)
+      selectByLabel(container, 'その他')
       selectByLabel(container, 'モールス')
       expect(container.querySelector('.morse-panel')).not.toBeNull()
       expect(container.querySelector('.screen-notes')).toBeNull()
@@ -434,6 +436,7 @@ describe('Issue #58: 常時案内(App 結合)', () => {
         JSON.stringify({ active: true, details: [], sub: null }),
       )
       const { container } = render(() => <App />)
+      selectByLabel(container, 'その他')
       selectByLabel(container, 'モールス')
       vi.advanceTimersByTime(1)
       expect(container.querySelector('.morse-panel')).not.toBeNull()
@@ -469,8 +472,10 @@ describe('Issue #58: 常時案内(App 結合)', () => {
         label: '操作と自動で起きること',
       }
       expect(placement()).toEqual(expected) // home
+      selectByLabel(container, 'その他')
       selectByLabel(container, '文字盤') // letters
       expect(placement()).toEqual(expected)
+      selectByLabel(container, '戻る') // その他 へ
       selectByLabel(container, '戻る') // home へ
       expect(placement()).toEqual(expected)
     })

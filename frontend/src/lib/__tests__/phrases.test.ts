@@ -179,7 +179,8 @@ describe('編集しても戻る・緊急の位置が固定される(安全の優
     'replyMore',
     'replyMore2',
     'requests',
-    'feelings',
+    // 気持ちの画面 ID は保存キー feelings と衝突させないため feelingsMain(#203 段階 6)
+    'feelingsMain',
   ] as const)('%s: 空・予約ラベル・上限いっぱいでも items[0]=戻る, items[1]=緊急', (screen) => {
     for (const phrases of [undefined, {}, hostile]) {
       const items = buildMenu(screen, { phrases })

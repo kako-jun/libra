@@ -42,13 +42,20 @@ describe('buildMenu の共通規則', () => {
       requests: ['ホーム', '要望'],
       requestsMore: ['ホーム', '要望', 'その他'],
       requestsMore2: ['ホーム', '要望', 'その他', 'その他'],
-      // あいさつは段階 4 では駐車(親はホーム。段階 6 で その他 の下へ移る)
-      greetings: ['ホーム', 'あいさつ'],
-      // 気分は段階 3 ではまだ返事の下(段階 6 で その他 › 気持ち へ移る)
-      feelings: ['ホーム', '返事', '気分'],
-      letters: ['ホーム', '文字盤'],
-      lettersRow: ['ホーム', '文字盤', '文字盤・文字'],
-      morse: ['ホーム', 'モールス入力'],
+      // ホームの「その他」と、その下の気持ち・あいさつ・まわり・聞きたい(#203 段階 6)
+      homeOther: ['ホーム', 'その他'],
+      feelingsMain: ['ホーム', 'その他', '気持ち'],
+      feelingsMore: ['ホーム', 'その他', '気持ち', 'その他'],
+      greetingsMain: ['ホーム', 'その他', 'あいさつ'],
+      greetingsMore: ['ホーム', 'その他', 'あいさつ', 'その他'],
+      surroundingsMain: ['ホーム', 'その他', 'まわり'],
+      surroundingsMore: ['ホーム', 'その他', 'まわり', 'その他'],
+      questionsMain: ['ホーム', 'その他', '聞きたい'],
+      questionsMore: ['ホーム', 'その他', '聞きたい', 'その他'],
+      // 文字盤・モールスは段階 6 でホームから「その他」の中へ移った
+      letters: ['ホーム', 'その他', '文字盤'],
+      lettersRow: ['ホーム', 'その他', '文字盤', '文字盤・文字'],
+      morse: ['ホーム', 'その他', 'モールス入力'],
     }
 
     for (const screen of PATIENT_SCREEN_IDS) {
@@ -87,6 +94,7 @@ describe('buildMenu の共通規則', () => {
     ])
     expect(buildScreenBreadcrumb('lettersRow', { letterRowLabel: 'あ行' })).toEqual([
       { title: 'ホーム', screen: 'home' },
+      { title: 'その他', screen: 'homeOther' },
       { title: '文字盤', screen: 'letters' },
       { title: 'あ行' },
       { title: '文字盤・文字' },
@@ -135,20 +143,20 @@ describe('buildMenu の共通規則', () => {
     }
   })
 
-  // 文字盤の行段階(letters)は14項目の専用格子(15セル)。ホームは 8 項目、モールス使用時は 9 項目。
-  // それ以外の画面は標準の8セルに収まる(§4.6 / Issue #121 / Issue #127)。
+  // 文字盤の行段階(letters)は14項目の専用格子(15セル)。ホームはモールスの有無にかかわらず常に 8 項目。
+  // それ以外の画面は標準の8セルに収まる(§4.6 / Issue #121 / Issue #127 / #203 段階 6)。
   it.each(ALL_SCREENS.filter((s) => s !== 'letters' && s !== 'home'))(
     '%s: 項目数は8以内である',
     (screen) => {
-      const items = buildMenu(screen)
+      const items = buildMenu(screen, { morseEnabled: true })
       expect(items.length).toBeLessThanOrEqual(8)
     },
   )
 
-  it('home: 通常は 8 項目、モールス使用時は 9 項目(Issue #127)', () => {
+  it('home: モールスの有無にかかわらず常に 8 項目(#203 段階 6。旧: モールス使用時は 9 項目)', () => {
     expect(buildMenu('home')).toHaveLength(8)
     expect(buildMenu('home', { morseEnabled: false })).toHaveLength(8)
-    expect(buildMenu('home', { morseEnabled: true })).toHaveLength(9)
+    expect(buildMenu('home', { morseEnabled: true })).toHaveLength(8)
   })
 
   it('letters: 項目数は15以内である(Issue #121)', () => {
@@ -177,8 +185,15 @@ describe('本人画面の階層構造', () => {
     'requests',
     'requestsMore',
     'requestsMore2',
-    'greetings',
-    'feelings',
+    'homeOther',
+    'feelingsMain',
+    'feelingsMore',
+    'greetingsMain',
+    'greetingsMore',
+    'surroundingsMain',
+    'surroundingsMore',
+    'questionsMain',
+    'questionsMore',
     'letters',
     'lettersRow',
     'morse',
@@ -203,11 +218,18 @@ describe('本人画面の階層構造', () => {
     requests: 'home',
     requestsMore: 'requests',
     requestsMore2: 'requestsMore',
-    greetings: 'home',
-    feelings: 'reply',
-    letters: 'home',
+    homeOther: 'home',
+    feelingsMain: 'homeOther',
+    feelingsMore: 'feelingsMain',
+    greetingsMain: 'homeOther',
+    greetingsMore: 'greetingsMain',
+    surroundingsMain: 'homeOther',
+    surroundingsMore: 'surroundingsMain',
+    questionsMain: 'homeOther',
+    questionsMore: 'questionsMain',
+    letters: 'homeOther',
     lettersRow: 'letters',
-    morse: 'home',
+    morse: 'homeOther',
   }
 
   it('仕様書の全 ScreenId と親マップを過不足なく列挙する', () => {
@@ -302,10 +324,17 @@ describe('戻る先(PARENT_SCREEN)', () => {
     expect(PARENT_SCREEN.discomfortOther).toBe('discomfort')
   })
 
-  it.each(['urgentDetail', 'reply', 'requests', 'letters'] as const)(
+  it.each(['urgentDetail', 'reply', 'requests', 'homeOther'] as const)(
     '%s の戻る先は home',
     (screen) => {
       expect(PARENT_SCREEN[screen]).toBe('home')
+    },
+  )
+
+  it.each(['feelingsMain', 'greetingsMain', 'surroundingsMain', 'questionsMain', 'letters', 'morse'] as const)(
+    '%s の戻る先は homeOther(ホームの「その他」。#203 段階 6)',
+    (screen) => {
+      expect(PARENT_SCREEN[screen]).toBe('homeOther')
     },
   )
 
@@ -315,18 +344,21 @@ describe('戻る先(PARENT_SCREEN)', () => {
 })
 
 describe('ホームの並び順(安全の優先順位 §2 の回帰テスト)', () => {
-  it('緊急→もう一度→はい→いいえ→返事→不快→要望→文字盤の順になる(Issue #93/#123・#203 段階 3)', () => {
-    const items = buildHomeMenu()
-    expect(items.map((item) => item.label)).toEqual([
-      '緊急',
-      'もう一度',
-      'はい',
-      'いいえ',
-      '返事',
-      '不快',
-      '要望',
-      '文字盤',
-    ])
+  it('緊急→もう一度→はい→いいえ→返事→不快→要望→その他の順になる(Issue #93/#123・#203 段階 6)', () => {
+    // 文字盤・モールスは段階 6 で「その他」の中へ移り、ホームは常にこの 8 項目
+    for (const morseEnabled of [true, false]) {
+      const items = buildHomeMenu({ morseEnabled })
+      expect(items.map((item) => item.label)).toEqual([
+        '緊急',
+        'もう一度',
+        'はい',
+        'いいえ',
+        '返事',
+        '不快',
+        '要望',
+        'その他',
+      ])
+    }
   })
 
   it('もう一度は緊急の次に常設され、repeat アクションを持つ(Issue #123)', () => {
@@ -383,8 +415,17 @@ describe('Issue #3 追加指示: navigate タイルの予告(preview)', () => {
     expect(tile?.preview).toBe('来てほしい・助けて・トイレ・おむつを替えてほしい・眠りたい・その他')
   })
 
+  it('ホームの「その他」タイルの予告は遷移先(homeOther)から自動生成される(#203 段階 6)', () => {
+    // モールス ON: 中身 6 項目がちょうど上限なので「…」なし。OFF: モールスが抜けた 5 項目
+    const on = buildHomeMenu({ morseEnabled: true }).find((item) => item.id === 'home-other-nav')
+    expect(on?.preview).toBe('気持ち・あいさつ・まわり・聞きたい・文字盤・モールス')
+    const off = buildHomeMenu({ morseEnabled: false }).find((item) => item.id === 'home-other-nav')
+    expect(off?.preview).toBe('気持ち・あいさつ・まわり・聞きたい・文字盤')
+  })
+
   it('文字盤タイルの予告は遷移先(letters)から自動生成される', () => {
-    const items = buildHomeMenu()
+    // 段階 6 で文字盤タイルは「その他」の画面(homeOther)の中へ移った
+    const items = buildMenu('homeOther', { morseEnabled: true })
     const lettersTile = items.find((item) => item.id === 'letters-nav')
     // 行段階の先頭が「1字消す」になったため、予告にも先頭で出る(Issue #121)
     expect(lettersTile?.preview).toBe('1字消す・あ行・か行・さ行・た行・な行…')
@@ -494,36 +535,42 @@ describe('文字盤(§4.6)', () => {
   })
 })
 
-describe('モールス入力(Issue #14)', () => {
-  it('既定ではホームに入口を出さない', () => {
-    const items = buildMenu('home')
-    expect(items.some((i) => i.id === 'morse-nav')).toBe(false)
+describe('モールス入力(Issue #14・#203 段階 6)', () => {
+  it('ホームにはモールスの入口を出さない(「その他」の中へ移った)', () => {
+    for (const morseEnabled of [true, false]) {
+      const items = buildMenu('home', { morseEnabled })
+      expect(items.some((i) => i.id === 'morse-nav')).toBe(false)
+      expect(items).toHaveLength(8)
+    }
   })
 
-  it('有効にすると、文字盤の後ろ(ホームの最後)に入口が出て、緊急・もう一度・はい・いいえの位置は変わらない', () => {
-    const items = buildMenu('home', { morseEnabled: true })
+  it('有効にすると、「その他」の画面の最後(文字盤の後ろ)に入口が出て、気持ち〜文字盤の位置は変わらない', () => {
+    const items = buildMenu('homeOther', { morseEnabled: true })
     expect(items.map((i) => i.label)).toEqual([
+      '戻る',
       '緊急',
-      'もう一度',
-      'はい',
-      'いいえ',
-      '返事',
-      '不快',
-      '要望',
+      '気持ち',
+      'あいさつ',
+      'まわり',
+      '聞きたい',
       '文字盤',
       'モールス',
     ])
   })
 
-  it('無効にすると入口は出ない', () => {
-    const items = buildMenu('home', { morseEnabled: false })
-    expect(items.some((i) => i.id === 'morse-nav')).toBe(false)
+  it('無効にすると入口は出ず、末尾が空きマスになるだけで、気持ち〜文字盤の位置は動かない', () => {
+    const on = buildMenu('homeOther', { morseEnabled: true })
+    const off = buildMenu('homeOther', { morseEnabled: false })
+    expect(off.some((i) => i.id === 'morse-nav')).toBe(false)
+    expect(off).toHaveLength(7)
+    // 先頭から文字盤までの並び・添字は ON のときと完全に同じ
+    expect(off.map((i) => i.label)).toEqual(on.slice(0, -1).map((i) => i.label))
   })
 
-  it('モールス画面は戻る・緊急だけを構造として持ち、戻る先はホーム', () => {
+  it('モールス画面は戻る・緊急だけを構造として持ち、戻る先は「その他」の画面', () => {
     const items = buildMenu('morse', homeOptions)
     expect(items.map((i) => i.action.type)).toEqual(['back', 'emergency'])
-    expect(PARENT_SCREEN.morse).toBe('home')
+    expect(PARENT_SCREEN.morse).toBe('homeOther')
   })
 })
 
@@ -659,9 +706,9 @@ describe('痛みの強さ・返事/要望・気分(Issue #12・#203 段階 3)', 
     expect(texts).toEqual(['続けてください。', 'やめてください。', '変えてください。'])
   })
 
-  it('要望(来てほしい…)と気分(不安・さみしい・落ち着かない)は、要望がホーム直下・気分が返事の下位画面(Issue #93。大丈夫は返事 › その他へ移った: #203 段階 3。気分は段階 6 で その他 › 気持ち へ移る)', () => {
+  it('要望はホーム直下、気持ちは その他 › 気持ち(段階 6 で移った。助けて(赤)が先頭)', () => {
     expect(PARENT_SCREEN.requests).toBe('home')
-    expect(PARENT_SCREEN.feelings).toBe('reply')
+    expect(PARENT_SCREEN.feelingsMain).toBe('homeOther')
     expect(buildMenu('requests', homeOptions).map((i) => i.label)).toEqual([
       '戻る',
       '緊急',
@@ -672,12 +719,15 @@ describe('痛みの強さ・返事/要望・気分(Issue #12・#203 段階 3)', 
       '眠りたい',
       'その他',
     ])
-    expect(buildMenu('feelings', homeOptions).map((i) => i.label)).toEqual([
+    expect(buildMenu('feelingsMain', homeOptions).map((i) => i.label)).toEqual([
       '戻る',
       '緊急',
+      '助けて',
       '不安',
       'さみしい',
-      '落ち着かない',
+      'こわい',
+      'つらい',
+      'その他',
     ])
   })
 })
@@ -714,9 +764,13 @@ describe('アイコンは項目の id でなく icon(種類)で決まる(Issue #
       ['reply-nav', 'comfort'],
       ['discomfort-nav', 'discomfort'],
       ['requests-nav', 'requests'],
-      ['letters-nav', 'letters'],
-      ['morse-nav', 'morse'],
+      // 「その他」は段階 7 でアイコン(more)を付けるまで持たない(menu-tree.md §6・§8)
+      ['home-other-nav', undefined],
     ])
+    // 文字盤・モールスのアイコンは、「その他」の画面の中でも従来どおり付く
+    const other = buildMenu('homeOther', { morseEnabled: true })
+    expect(other.find((i) => i.id === 'letters-nav')?.icon).toBe('letters')
+    expect(other.find((i) => i.id === 'morse-nav')?.icon).toBe('morse')
     for (const screen of ALL_SCREENS.filter((s) => s !== 'home')) {
       expect(buildMenu(screen, {}).find((i) => i.action.type === 'back')?.icon, screen).toBe('back')
     }

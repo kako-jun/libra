@@ -61,8 +61,8 @@ const ROUTES: { path: string[]; urgent: string[] }[] = [
   { path: ['要望'], urgent: ['来てほしい', '助けて'] },
   { path: ['要望', 'その他'], urgent: [] },
   { path: ['要望', 'その他', 'その他'], urgent: [] },
-  { path: ['文字盤'], urgent: [] },
-  { path: ['文字盤', 'あ行'], urgent: [] },
+  { path: ['その他', '文字盤'], urgent: [] },
+  { path: ['その他', '文字盤', 'あ行'], urgent: [] },
   { path: ['緊急'], urgent: [] },
   { path: ['緊急', '緊急を解除'], urgent: [] },
 ]

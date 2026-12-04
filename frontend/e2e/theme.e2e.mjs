@@ -263,6 +263,10 @@ async function checkUrgentPanel(chromium, port) {
     { path: ['不快', '痛い'], urgent: [] },
     { path: ['不快', '痛い', '頭・首', '頭'], urgent: ['とても'] },
     { path: ['不快', '痛い', '胸'], urgent: ['場所だけ', '少し', 'かなり', 'とても'] },
+    // その他 › 気持ち の「助けて」も赤い言葉(#203 段階 6)
+    { path: ['その他'], urgent: [] },
+    { path: ['その他', '気持ち'], urgent: ['助けて'] },
+    { path: ['その他', '気持ち', 'その他'], urgent: [] },
     { path: ['緊急'], urgent: [] },
   ]
   try {

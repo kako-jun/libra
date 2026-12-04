@@ -34,8 +34,15 @@ export type ScreenId =
   | 'requests'
   | 'requestsMore'
   | 'requestsMore2'
-  | 'greetings'
-  | 'feelings'
+  | 'homeOther'
+  | 'feelingsMain'
+  | 'feelingsMore'
+  | 'greetingsMain'
+  | 'greetingsMore'
+  | 'surroundingsMain'
+  | 'surroundingsMore'
+  | 'questionsMain'
+  | 'questionsMore'
   | 'letters'
   | 'lettersRow'
   | 'morse'
@@ -61,8 +68,15 @@ export const PATIENT_SCREEN_IDS: readonly ScreenId[] = [
   'requests',
   'requestsMore',
   'requestsMore2',
-  'greetings',
-  'feelings',
+  'homeOther',
+  'feelingsMain',
+  'feelingsMore',
+  'greetingsMain',
+  'greetingsMore',
+  'surroundingsMain',
+  'surroundingsMore',
+  'questionsMain',
+  'questionsMore',
   'letters',
   'lettersRow',
   'morse',
@@ -143,15 +157,22 @@ export const PARENT_SCREEN: Record<Exclude<ScreenId, 'home'>, ScreenId> = {
   requests: 'home',
   requestsMore: 'requests',
   requestsMore2: 'requestsMore',
-  // あいさつは段階 4 では駐車(入口なし)。最終的な親は段階 6 で作る「その他」の画面で、
-  // それまではホームを親として置く(phrases.ts の greetings の注記を見る)
-  greetings: 'home',
-  // 気分は段階 3 ではまだ返事の下に置く(画面への入口は返事に置かない。§8 の段階 3 の表に気分の
-  // パネルは無く、返事は 8 マスで満ちるため)。段階 6 で その他 › 気持ち へ移る(menu-tree.md §8)
-  feelings: 'reply',
-  letters: 'home',
+  // ホームの「その他」(#203 段階 6)。気持ち・あいさつ・まわり・聞きたい・文字盤・モールスの親
+  homeOther: 'home',
+  // 画面 ID は保存キー(feelings・greetings・surroundings・questions)と衝突させないため、
+  // 本体画面には Main を付け、その他の画面はフレーズグループと同じ名前にする(menu-tree.md §8 段階 6)
+  feelingsMain: 'homeOther',
+  feelingsMore: 'feelingsMain',
+  greetingsMain: 'homeOther',
+  greetingsMore: 'greetingsMain',
+  surroundingsMain: 'homeOther',
+  surroundingsMore: 'surroundingsMain',
+  questionsMain: 'homeOther',
+  questionsMore: 'questionsMain',
+  // 文字盤・モールスは段階 6 でホームから「その他」の中へ移った
+  letters: 'homeOther',
   lettersRow: 'letters',
-  morse: 'home',
+  morse: 'homeOther',
 }
 
 export const SCREEN_TITLES: Record<ScreenId, string> = {
@@ -175,8 +196,16 @@ export const SCREEN_TITLES: Record<ScreenId, string> = {
   requests: '要望',
   requestsMore: 'その他',
   requestsMore2: 'その他',
-  greetings: 'あいさつ',
-  feelings: '気分',
+  // 「その他」の画面の題は、どれも「その他」にそろえる(上の replyMore 等と同じ)
+  homeOther: 'その他',
+  feelingsMain: '気持ち',
+  feelingsMore: 'その他',
+  greetingsMain: 'あいさつ',
+  greetingsMore: 'その他',
+  surroundingsMain: 'まわり',
+  surroundingsMore: 'その他',
+  questionsMain: '聞きたい',
+  questionsMore: 'その他',
   letters: '文字盤',
   lettersRow: '文字盤・文字',
   morse: 'モールス入力',
@@ -240,8 +269,15 @@ export const SCREEN_GUIDANCE: Record<ScreenId, string> = {
   requests: 'してほしいことを選んでください。',
   requestsMore: 'してほしいことを選んでください。',
   requestsMore2: 'してほしいことを選んでください。',
-  greetings: 'あいさつを選んでください。',
-  feelings: 'いまの気持ちを選んでください。',
+  homeOther: '伝えたいことを選んでください。',
+  feelingsMain: 'いまの気持ちを選んでください。',
+  feelingsMore: 'いまの気持ちを選んでください。',
+  greetingsMain: 'あいさつを選んでください。',
+  greetingsMore: 'あいさつを選んでください。',
+  surroundingsMain: 'まわりのことを選んでください。',
+  surroundingsMore: 'まわりのことを選んでください。',
+  questionsMain: '聞きたいことを選んでください。',
+  questionsMore: '聞きたいことを選んでください。',
   letters: '文字の行を選んでください。',
   lettersRow: '入力する文字を選んでください。',
   morse: '短押し・長押しで文字を入力します。',
@@ -297,8 +333,8 @@ const PREVIEW_ITEM_COUNT = 6
  *  超えるときだけ先頭 PREVIEW_ITEM_COUNT 項目＋末尾に「…」(本当に省略したときだけ付ける。Issue #74)。
  *  遷移項目(要望・気分など)も名前で並べる(矢印は付けない)。ハードコードしない
  *  ことで menus.ts の項目定義を変更しても自動で追従する。 */
-function buildPreview(screen: ScreenId, phrases?: PhraseSets): string {
-  const items = buildMenu(screen, { phrases })
+function buildPreview(screen: ScreenId, phrases?: PhraseSets, morseEnabled?: boolean): string {
+  const items = buildMenu(screen, { phrases, morseEnabled })
   const contentLabels = items
     .filter((item) => item.action.type !== 'emergency' && item.action.type !== 'back')
     .map((item) => item.label)
@@ -311,15 +347,16 @@ function navigate(
   id: string,
   label: string,
   screen: ScreenId,
-  options: { phrases?: PhraseSets; icon?: TileIconKey } = {},
+  options: { phrases?: PhraseSets; icon?: TileIconKey; morseEnabled?: boolean } = {},
 ): MenuItem {
-  const { phrases, icon } = options
+  const { phrases, icon, morseEnabled } = options
   return {
     id,
     label,
     ...(icon ? { icon } : {}),
     action: { type: 'navigate', screen },
-    preview: buildPreview(screen, phrases),
+    // morseEnabled は、遷移先(ホームの「その他」)の中身の予告にモールスを含めるかどうかだけに使う
+    preview: buildPreview(screen, phrases, morseEnabled),
   }
 }
 
@@ -358,7 +395,8 @@ export interface PainChoice {
 export interface HomeMenuOptions {
   /** 痛みの強さの画面で、直前に選んだ痛い場所(Issue #12) */
   pain?: PainChoice
-  /** モールス入力を使うか(Issue #14)。介助者が ON にしたときだけホームに入口を出す */
+  /** モールス入力を使うか(Issue #14)。介助者が ON にしたときだけ「その他」の画面に入口を出す
+   *  (OFF の間は空きマス。#203 段階 6) */
   morseEnabled?: boolean
   /** 介助者が編集したフレーズ(Issue #8)。省略時は既定のプリセット */
   phrases?: PhraseSets
@@ -385,11 +423,30 @@ export function buildHomeMenu(options: HomeMenuOptions = {}): MenuItem[] {
       icon: 'discomfort',
     }),
     navigate('requests-nav', '要望', 'requests', { phrases: options.phrases, icon: 'requests' }),
-    navigate('letters-nav', '文字盤', 'letters', { icon: 'letters' }),
-    // 上級者向けの逃げ道。文字盤より後ろ(優先度は最下位)
-    ...(options.morseEnabled
-      ? [navigate('morse-nav', 'モールス', 'morse', { icon: 'morse' })]
-      : []),
+    // その他は常に最後(#203 段階 6)。文字盤・モールスは、この中へ移った。
+    // ホームはモールスの有無にかかわらず常に 8 項目(旧: モールス ON で 9 項目・10 マス)
+    navigate('home-other-nav', 'その他', 'homeOther', {
+      phrases: options.phrases,
+      morseEnabled: options.morseEnabled,
+    }),
+  ])
+}
+
+/**
+ * ホームの「その他」(#203 段階 6): 気持ち・あいさつ・まわり・聞きたい・文字盤・モールス。
+ * 自由作文(文字盤・モールス)は定型文より後ろ(requirements.md §2)。
+ * 介助者がモールスを OFF にしている間は、モールスのマスを空きマスにし、位置を動かさない
+ * (モールスは最後の項目なので、出さなければ末尾が空きマスになる)
+ */
+export function buildHomeOtherMenu(options: HomeMenuOptions = {}): MenuItem[] {
+  const { phrases, morseEnabled } = options
+  return subScreen([
+    navigate('feelings-nav', '気持ち', 'feelingsMain', { phrases }),
+    navigate('greetings-nav', 'あいさつ', 'greetingsMain', { phrases }),
+    navigate('surroundings-nav', 'まわり', 'surroundingsMain', { phrases }),
+    navigate('questions-nav', '聞きたい', 'questionsMain', { phrases }),
+    navigate('letters-nav', '文字盤', 'letters', { phrases, icon: 'letters' }),
+    ...(morseEnabled ? [navigate('morse-nav', 'モールス', 'morse', { icon: 'morse' })] : []),
   ])
 }
 
@@ -543,7 +600,7 @@ export function buildPainIntensityMenu(pain?: PainChoice): MenuItem[] {
  * (buildRequestsMenu)で、ここには入口を置かない。
  * 続けて/やめて/変えて は、はい・いいえと同じく編集できない固定項目。
  * 気分(旧 快 › 気分)は段階 3 の表に無いため、ここには入口を置かない(8 マスで満ちる)。
- * 画面・フレーズグループ・保存データは残し、段階 6 で その他 › 気持ち へ移す(menu-tree.md §8)。
+ * 段階 6 で その他 › 気持ち へ移した(buildFeelingsMenu。menu-tree.md §8)。
  */
 export function buildReplyMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen([
@@ -599,18 +656,70 @@ export function buildRequestsMore2Menu(phrases?: PhraseSets): MenuItem[] {
 }
 
 /**
- * あいさつ(#203 段階 4 では駐車)。画面とフレーズグループ(greetings)はあるが、どの本人画面からも
- * 入口は置かない。段階 6 でホームの「その他」から入口を作り、親も「その他」へ付け替える。
- * 段階 3 の気分(feelings。返事の下に画面だけ残した)と同じ駐車の扱い(phrases.ts の greetings の注記を見る)
+ * 気持ち(#203 段階 6 で その他 › 気持ち として入口を作った)。フレーズグループは段階 3 からある
+ * `feelings`(保存キーは変えない)。助けて(赤)・不安・さみしい・こわい・つらい が並び、「その他」は最後。
+ * 画面 ID は保存キーと衝突させないため feelingsMain(phrases.ts の PHRASE_GROUP_SCREEN の注記を見る)
  */
-export function buildGreetingsMenu(phrases?: PhraseSets): MenuItem[] {
-  return subScreen(phraseItems('greetings', phrases))
+export function buildFeelingsMenu(phrases?: PhraseSets): MenuItem[] {
+  return subScreen([
+    ...phraseItems('feelings', phrases),
+    navigate('feelings-more-nav', 'その他', 'feelingsMore', { phrases }),
+  ])
 }
 
-/** 気分(不安・さみしい・落ち着かない)。介助者が編集できる。
- * 段階 3 では返事の下に画面だけ残す(入口は置かない)。段階 6 で その他 › 気持ち へ移る */
-export function buildFeelingsMenu(phrases?: PhraseSets): MenuItem[] {
-  return subScreen(phraseItems('feelings', phrases))
+/** 気持ち › その他(#203 段階 6): うれしい・落ち着かない・悲しい・腹が立つ・疲れた・安心した。
+ *  すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
+export function buildFeelingsMoreMenu(phrases?: PhraseSets): MenuItem[] {
+  return subScreen(phraseItems('feelingsMore', phrases))
+}
+
+/**
+ * あいさつ(#203 段階 4 では駐車グループとして先に作り、段階 6 で その他 › あいさつ に入口を作った)。
+ * ありがとう・おはよう・おやすみ・ごめんね・またね が並び、「その他」は最後。
+ * 画面 ID は保存キー(greetings)と衝突させないため greetingsMain
+ */
+export function buildGreetingsMenu(phrases?: PhraseSets): MenuItem[] {
+  return subScreen([
+    ...phraseItems('greetings', phrases),
+    navigate('greetings-more-nav', 'その他', 'greetingsMore', { phrases }),
+  ])
+}
+
+/** あいさつ › その他(#203 段階 6): こんにちは・おかえり・いってらっしゃい・よろしく・お疲れさま・
+ *  大好き。すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
+export function buildGreetingsMoreMenu(phrases?: PhraseSets): MenuItem[] {
+  return subScreen(phraseItems('greetingsMore', phrases))
+}
+
+/** まわり(#203 段階 6): まぶしい・暗い・カーテン・テレビ・音楽 が並び、「その他」は最後。
+ *  画面 ID は保存キー(surroundings)と衝突させないため surroundingsMain */
+export function buildSurroundingsMenu(phrases?: PhraseSets): MenuItem[] {
+  return subScreen([
+    ...phraseItems('surroundings', phrases),
+    navigate('surroundings-more-nav', 'その他', 'surroundingsMore', { phrases }),
+  ])
+}
+
+/** まわり › その他(#203 段階 6): 窓・エアコン・布団・眼鏡・携帯電話・写真。
+ *  すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
+export function buildSurroundingsMoreMenu(phrases?: PhraseSets): MenuItem[] {
+  return subScreen(phraseItems('surroundingsMore', phrases))
+}
+
+/** 聞きたい(#203 段階 6): いま何時・今日は何日・家族はいつ来る・これから何をする・
+ *  体はどうなっている が並び、「その他」は最後。
+ *  画面 ID は保存キー(questions)と衝突させないため questionsMain */
+export function buildQuestionsMenu(phrases?: PhraseSets): MenuItem[] {
+  return subScreen([
+    ...phraseItems('questions', phrases),
+    navigate('questions-more-nav', 'その他', 'questionsMore', { phrases }),
+  ])
+}
+
+/** 聞きたい › その他(#203 段階 6): いつ帰れる・ここはどこ・外の天気・家は大丈夫・何の薬・
+ *  検査の結果。すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
+export function buildQuestionsMoreMenu(phrases?: PhraseSets): MenuItem[] {
+  return subScreen(phraseItems('questionsMore', phrases))
 }
 
 /** 文字盤の行。清音 46 字 + 長音「ー」(requirements.md §4.6)。濁点・半濁点・小書きは置かない */
@@ -702,10 +811,24 @@ export function buildMenu(screen: ScreenId, homeOptions: HomeMenuOptions = {}): 
       return buildRequestsMoreMenu(homeOptions.phrases)
     case 'requestsMore2':
       return buildRequestsMore2Menu(homeOptions.phrases)
-    case 'greetings':
-      return buildGreetingsMenu(homeOptions.phrases)
-    case 'feelings':
+    case 'homeOther':
+      return buildHomeOtherMenu(homeOptions)
+    case 'feelingsMain':
       return buildFeelingsMenu(homeOptions.phrases)
+    case 'feelingsMore':
+      return buildFeelingsMoreMenu(homeOptions.phrases)
+    case 'greetingsMain':
+      return buildGreetingsMenu(homeOptions.phrases)
+    case 'greetingsMore':
+      return buildGreetingsMoreMenu(homeOptions.phrases)
+    case 'surroundingsMain':
+      return buildSurroundingsMenu(homeOptions.phrases)
+    case 'surroundingsMore':
+      return buildSurroundingsMoreMenu(homeOptions.phrases)
+    case 'questionsMain':
+      return buildQuestionsMenu(homeOptions.phrases)
+    case 'questionsMore':
+      return buildQuestionsMoreMenu(homeOptions.phrases)
     case 'letters':
       return buildLettersMenu()
     case 'lettersRow':

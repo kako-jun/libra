@@ -164,17 +164,18 @@ describe('App: パンくずの祖先クリック', () => {
 
   it('文字盤: 行ラベルはボタンにならず、文字盤はボタンで letters へ移る', () => {
     const { container } = render(() => <App />)
+    selectByLabel(container, 'その他')
     selectByLabel(container, '文字盤')
     const firstRow = tileLabels(container).find((l) => /行$/.test(l)) as string
     expect(firstRow).toBeDefined()
     selectByLabel(container, firstRow)
     expect(crumb(container).textContent).toContain(firstRow)
-    expect(crumbButtons(container).map((b) => b.textContent)).toEqual(['ホーム', '文字盤'])
+    expect(crumbButtons(container).map((b) => b.textContent)).toEqual(['ホーム', 'その他', '文字盤'])
 
     fireEvent.click(crumbButton(container, '文字盤'))
     expect(crumb(container).textContent).not.toContain(firstRow)
     expect(tileLabels(container).some((l) => /行$/.test(l))).toBe(true)
-    expect(crumbButtons(container).map((b) => b.textContent)).toEqual(['ホーム'])
+    expect(crumbButtons(container).map((b) => b.textContent)).toEqual(['ホーム', 'その他'])
   })
 
   // スコープ: 合成 KeyboardEvent は jsdom でボタンの既定アクティベーション(Enter/Space で click)を起こさないため、

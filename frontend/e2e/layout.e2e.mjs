@@ -10,10 +10,10 @@
 // - repeat-pulse-reduced-motion: 「もう一度」の点滅が動きを減らす設定で止まり、続けて押すと枠の太さが変わる
 // - message-panel-fixed: 伝達欄の高さと下のタイル位置が内容で変わらず、長文が収まり、内容の色が保たれ白枠が無い(#130・#131・#135)
 // - breadcrumb-center: パンくずの家アイコン・項目名・区切りが上下中央に揃い、階層を移っても動かない(#128)
-// - home-grid: ホームは 8 項目で空きマス無し・モールス使用の 9 項目は空き 1 マス。はい と いいえ は同じ段で隣り合う(#126/#127)
+// - home-grid: ホームは 8 項目で空きマス無し(モールス使用でも同じ)。はい と いいえ は同じ段で隣り合う(#126/#127)
 
 import { pathToFileURL } from 'node:url'
-import { launchBrowser, mapLimit, runChecks, startServer } from './lib.mjs'
+import { launchBrowser, mapLimit, pressLabel, pressLabels, runChecks, startServer } from './lib.mjs'
 
 /**
  * 文字盤の行段階(14 項目)は、スクロールさせず 15 セルの固定格子(縦長 3x5 / 横長 5x3)に全項目を
@@ -57,7 +57,11 @@ async function checkLettersScrollLayout(chromium, port) {
           { timeout: 15000 },
         )
       try {
-        // ホームは位置でなくカーソルのラベルで待つ(ホームの項目数が変わってもタイミングに依存しない)
+        // ホームは位置でなくカーソルのラベルで待つ(ホームの項目数が変わってもタイミングに依存しない)。
+        // 文字盤は #203 段階 6 でホームの「その他」の下へ移った
+        await waitForCursor('その他')
+        await page.keyboard.press('Space')
+        await page.waitForTimeout(200)
         await waitForCursor('文字盤')
         await page.keyboard.press('Space')
         await page.waitForTimeout(200)
@@ -221,8 +225,8 @@ async function checkNoOverlapWithFixedControls(chromium, port) {
       await page.waitForTimeout(700)
       await checkScreen(page, name, 'home')
 
-      // 文字盤へは数字キーで直接入る(?dev。ホームの 8 番目 = 文字盤。#123 で「もう一度」が 2 番目に入った)
-      await page.keyboard.press('8')
+      // 文字盤へはラベルの道順で入る(#203 段階 6。ホーム › その他 › 文字盤)
+      await pressLabels(page, ['その他', '文字盤'])
       await page.waitForTimeout(300)
       await checkScreen(page, name, 'letters')
 
@@ -293,7 +297,7 @@ async function checkHeadingFit(chromium, port) {
       const page = await context.newPage()
       await page.goto(`${base}?dev`)
       await page.waitForTimeout(300)
-      await page.keyboard.press('3') // 「はい」を伝達し、結果パネルを表示する(#123 で 2 番目が「もう一度」になり、はいは 3 番目)
+      await pressLabel(page, 'はい') // 「はい」を伝達し、結果パネルを表示する
       await settle(page)
 
       const checkNoOverflow = (label, info) => {
@@ -506,7 +510,8 @@ async function checkLabelsFitAtXlarge(chromium, port) {
  * 逆に縮むことがないか(単調性: 標準 ≤ 大 ≤ 特大)を、6画面サイズ × 6画面で確認する。
  * 「見出しの拡大→メッセージ欄が伸びる→格子が縮む→列数反転→タイルの文字が逆に縮む」
  * という連鎖(3巡目で発覚した新規must)の再発を防ぐための回帰チェック。
- * ?dev の数字キー直接ジャンプ(App.tsx: showDevNumbers時のみ有効)で画面へ移動する。
+ * 画面へは、ラベルの道順(lib.mjs の pressLabels。画面に出ているラベルを探して ?dev の
+ * 数字キーを押す)で移動する(#203 段階 6)。
  */
 async function checkFontSizeMonotonicity(chromium, port) {
   const base = `http://localhost:${port}/?dev`
@@ -514,8 +519,7 @@ async function checkFontSizeMonotonicity(chromium, port) {
   const browser = await launchBrowser(chromium)
   const failures = []
 
-  // ホーム(緊急/もう一度/はい/いいえ/返事/不快/要望/文字盤/モールス。#123 で「もう一度」が 2 番目に入った)
-  // から数字キーで各画面へ直接ジャンプする。インデックスは menus.ts の並び(先頭は常に緊急)に対応する
+  // ホーム(緊急/もう一度/はい/いいえ/返事/不快/要望/その他)から、ラベルの道順で各画面へ移動する
   const VPS = [
     [320, 568],
     [390, 844],
@@ -525,46 +529,60 @@ async function checkFontSizeMonotonicity(chromium, port) {
     [1280, 720],
   ]
   const FONTS = ['standard', 'large', 'xlarge']
-  // PR#16 4巡目 should-b: 伝達直後のホーム(伝達欄が出て格子が低くなる)・モールス使用の 9 項目のホーム・
+  // PR#16 4巡目 should-b: 伝達直後のホーム(伝達欄が出て格子が低くなる)・モールス使用のホーム(段階 6 でも 8 項目)・
   // 痛い(不快→痛い、部位選択画面)・緊急中ホーム(緊急詳細を5件積んでホームへ戻った
   // 状態、emergencyActive のまま)を追加
   const SCREENS = [
     ['home', []],
-    ['home+sent', ['3']],
+    ['home+sent', ['はい']],
+    // モールス使用でもホームは 8 項目のまま(#203 段階 6。モールスは「その他」の中)
     ['home+morse', [], { morseEnabled: true }],
-    ['home+morse+sent', ['3'], { morseEnabled: true }],
+    ['home+morse+sent', ['はい'], { morseEnabled: true }],
     // 緊急中のホーム(緊急 → 詳細を1つ選んで戻った状態)
-    ['home+emergency', ['1', '3']],
-    ['discomfort', ['6']],
-    ['discomfortOther', ['6', '8']],
-    // 不快・要望の「その他」は、どちらの画面でも 8 番目(最後)
-    ['discomfortMore', ['6', '8', '8']],
-    ['reply', ['5']],
-    // 返事の「その他」は 8 番目(戻る/緊急/続けて/やめて/変えて/待って/わからない/その他)
-    ['replyMore', ['5', '8']],
-    ['replyMore2', ['5', '8', '8']],
-    ['requests', ['7']],
-    ['requestsMore', ['7', '8']],
-    ['requestsMore2', ['7', '8', '8']],
-    // 気分(気持ち)とあいさつは段階 6 で その他 の下へ移るまで画面への入口が無いため、ここには入れない(#203 段階 3・4)
-    ['pain', ['6', '3']],
-    ['painIntensity', ['6', '3', '4']],
-    ['urgentDetail', ['1']],
-    ['emerg5(緊急中ホーム)', ['1', '3', '1', '4', '1', '5', '1', '6', '1', '7']],
-    ['letters', ['8']],
-    ['letters-a', ['8', '4']],
+    ['home+emergency', ['緊急', '胸が痛い']],
+    ['discomfort', ['不快']],
+    ['discomfortOther', ['不快', 'その他']],
+    ['discomfortMore', ['不快', 'その他', 'その他']],
+    ['reply', ['返事']],
+    ['replyMore', ['返事', 'その他']],
+    ['replyMore2', ['返事', 'その他', 'その他']],
+    ['requests', ['要望']],
+    ['requestsMore', ['要望', 'その他']],
+    ['requestsMore2', ['要望', 'その他', 'その他']],
+    ['pain', ['不快', '痛い']],
+    ['painIntensity', ['不快', '痛い', '胸']],
+    ['urgentDetail', ['緊急']],
+    [
+      'emerg5(緊急中ホーム)',
+      ['緊急', '胸が痛い', '緊急', '苦しい', '緊急', '吐きそう', '緊急', '痛い', '緊急', '管が抜けた'],
+    ],
+    // ホームの「その他」と、その下の画面(#203 段階 6)
+    ['homeOther', ['その他']],
+    ['feelings', ['その他', '気持ち']],
+    ['feelingsMore', ['その他', '気持ち', 'その他']],
+    ['greetings', ['その他', 'あいさつ']],
+    ['surroundings', ['その他', 'まわり']],
+    ['questions', ['その他', '聞きたい']],
+    ['letters', ['その他', '文字盤']],
+    ['letters-a', ['その他', '文字盤', 'あ行']],
+    ['morse', ['その他', 'モールス'], { morseEnabled: true }],
   ]
   // PR#16 4巡目 must-F: --tile-label-font の絶対下限(clamp() の最小値、1.05rem)。
   // セルが小さすぎて label-ratio を上げても既にこの下限に張り付いている場合、
   // 「特大 ≥ 標準×1.15」の判定は意味を持たない(除外する)
   const LABEL_FLOOR_PX = 1.05 * 16
 
+  // 描画されるタイルラベルが設計上存在しない画面。モールスだけが格子ボードを
+  // is-hidden で隠してモールスパネルに替える(App.tsx で screen()==='morse' のときだけ付く)。
+  // それ以外の画面でラベルが1つも測れないのは異常なので、下のガードで失敗にする
+  const NO_VISIBLE_LABEL_SCREENS = ['morse']
+
   try {
     // 画面サイズごとの検査は互いに独立(context が別)なので、画面サイズ単位で並列に回す(Issue #186)。
     // 検査の内容・基準・失敗メッセージは直列のときと同じ。失敗は画面サイズの並び順にまとめて出す。
     const checkViewport = async ([vw, vh]) => {
       const vpFailures = []
-      for (const [screenName, keys, extraSettings = {}] of SCREENS) {
+      for (const [screenName, path, extraSettings = {}] of SCREENS) {
         let prevSize = null
         let prevFont = ''
         let standardSize = null
@@ -577,10 +595,7 @@ async function checkFontSizeMonotonicity(chromium, port) {
           )
           await page.goto(base)
           await page.waitForTimeout(200)
-          for (const key of keys) {
-            await page.keyboard.press(key)
-            await page.waitForTimeout(80)
-          }
+          await pressLabels(page, path)
           await page.waitForTimeout(150)
           // BIZ UDGothic(1ウェイト約2.2MB)の読み込み前はフォールバックフォントで
           // 描画され、行送り・折返しが変わってラベル/見出しの高さが一時的にずれることが
@@ -589,11 +604,17 @@ async function checkFontSizeMonotonicity(chromium, port) {
           // バグではない)
           await page.evaluate(() => document.fonts.ready)
           // PR#16 4巡目 should-b: 1つのラベルだけでなく、画面上の全 .tile-label の
-          // 最小値で比較する(should-cのラベルサイズ統一が崩れた場合も検知できるように)
+          // 最小値で比較する(should-cのラベルサイズ統一が崩れた場合も検知できるように)。
+          // モールス画面は格子ボードを隠し(is-hidden、0×0)モールスパネルに替えるため、DOM に
+          // 残る不可視のラベルは「画面上の」ラベルではない。除く(段階 6 でモールス画面を
+          // この検査の対象に加えたときに、隠れたボードの computed style を測ってしまっていた)
           const size = await page.evaluate(() => {
-            const labels = [...document.querySelectorAll('.tile-label')].map((el) =>
-              parseFloat(getComputedStyle(el).fontSize),
-            )
+            const labels = [...document.querySelectorAll('.tile-label')]
+              .filter((el) => {
+                const r = el.getBoundingClientRect()
+                return r.width > 0 && r.height > 0
+              })
+              .map((el) => parseFloat(getComputedStyle(el).fontSize))
             return labels.length > 0 ? Math.min(...labels) : null
           })
           // Issue #193: ホームの低いセル(中身の高さ 100px 未満。320x568・360x640 など)は、アイコンを
@@ -606,6 +627,14 @@ async function checkFontSizeMonotonicity(chromium, port) {
             ),
           )
           if (font === 'standard') standardSize = size
+          // ラベルが全て不可視(0×0)だと size が null になり、単調性・倍率の判定がどちらも
+          // 素通りしてしまう。CSS の不具合で格子全体が潰れた場合に空転合格しないよう、
+          // ラベルが見えるはずの画面では標準サイズで1つも測れなければ失敗にする
+          if (font === 'standard' && size == null && !NO_VISIBLE_LABEL_SCREENS.includes(screenName)) {
+            vpFailures.push(
+              `[monotonic ${vw}x${vh} ${screenName}] 標準サイズで描画されるタイルラベルが1つも無い(単調性・倍率を判定できない)`,
+            )
+          }
           if (size != null && prevSize != null && size < prevSize - 0.1) {
             vpFailures.push(
               `[monotonic ${vw}x${vh} ${screenName}] ${prevFont}=${prevSize.toFixed(1)}px > ${font}=${size.toFixed(1)}px(文字サイズを上げたのにラベルが縮んだ)`,
@@ -616,10 +645,17 @@ async function checkFontSizeMonotonicity(chromium, port) {
           // 1.25倍差になる設計。1.15はその下に余裕を持たせた下限値)
           if (font === 'xlarge' && size != null && standardSize != null) {
             // 320x568 のホーム(伝達後・モールス使用・緊急中を含む)は、下限に張り付いていても免除しない
-            // (以前は下限に固定され、特大にしても文字が変わらなかった)
-            const mustGrow = vw === 320 && vh === 568 && screenName.startsWith('home')
+            // (以前は下限に固定され、特大にしても文字が変わらなかった)。
+            // homeOther(ホームの「その他」の下の画面)は名前が home で始まるが下位画面なので含めない。
+            // 他の下位画面と同じく、セルが小さく下限に張り付く場合は免除する(段階 6 で追加した画面)
+            const mustGrow =
+              vw === 320 &&
+              vh === 568 &&
+              ['home', 'home+sent', 'home+morse', 'home+morse+sent', 'home+emergency'].includes(
+                screenName,
+              )
             const atFloor = !mustGrow && standardSize <= LABEL_FLOOR_PX + 0.5
-            // ホーム(8 セル / モールス使用は 10 セル #127)・文字盤(15 セル格子 #121)も他の画面と同じ 1.15 倍を求める
+            // ホーム(8 セル。モールス使用でも同じ #203 段階 6)・文字盤(15 セル格子 #121)も他の画面と同じ 1.15 倍を求める
             // (PR #124 レビュー S1。一時 1.05 倍に緩めていたのを、ラベルの式を直して戻した)
             const minRatio = 1.15
             if (!atFloor && !inlineHomeIcon && size < standardSize * minRatio - 0.1) {
@@ -690,20 +726,20 @@ async function checkFontSizeMonotonicity(chromium, port) {
       // 実測21.80px。Issue #47 で縦長が 2列×4行の固定格子になり(従来は項目数に応じて3行)、
       // Issue #34 でスキャン枠の厚みぶん余白を取るためセルが低くなった結果。
       // 4巡目の回帰値(22.0px)より下だが、固定格子の仕様上の値なので新しい実測を基準にする
-      // ホーム(390x844)。10 セル(縦 2×5)のときの実測 28.39px を基準にした下限 27 を、8 セル(2×4、#127)でも保つ
-      { vw: 390, vh: 844, screenName: 'home', keys: [], minPx: 27 },
-      // モールス使用の 9 項目は 10 セル。伝達欄が起動時から出ても(#131)、10 セルの下限 27 を保つ
-      { vw: 390, vh: 844, screenName: 'home', keys: [], minPx: 27, extra: { morseEnabled: true } },
-      { vw: 390, vh: 844, screenName: 'discomfort', keys: ['6'], minPx: 21 },
+      // ホーム(390x844)。8 セル(2×4、#127)の下限 27 を保つ
+      { vw: 390, vh: 844, screenName: 'home', path: [], minPx: 27 },
+      // モールス使用でもホームは 8 項目・8 セル(#203 段階 6)。伝達欄が起動時から出ても(#131)、下限 27 を保つ
+      { vw: 390, vh: 844, screenName: 'home', path: [], minPx: 27, extra: { morseEnabled: true } },
+      { vw: 390, vh: 844, screenName: 'discomfort', path: ['不快'], minPx: 21 },
       // タブレット縦のホームは 2×4(#126 で 3×3 をやめた)。下限は、3×3 だったときの実測
       // (768x1024 37.47 / 820x1180 40.27 / 1024x1366 51.25px)を下回らないこと(旧下限: 768x1024 は 34)
-      { vw: 768, vh: 1024, screenName: 'home', keys: [], minPx: 37.4 },
-      { vw: 820, vh: 1180, screenName: 'home', keys: [], minPx: 40.2 },
-      { vw: 1024, vh: 1366, screenName: 'home', keys: [], minPx: 51.2 },
+      { vw: 768, vh: 1024, screenName: 'home', path: [], minPx: 37.4 },
+      { vw: 820, vh: 1180, screenName: 'home', path: [], minPx: 40.2 },
+      { vw: 1024, vh: 1366, screenName: 'home', path: [], minPx: 51.2 },
       // 実測28.79px
-      { vw: 1024, vh: 768, screenName: 'discomfort', keys: ['6'], minPx: 27 },
+      { vw: 1024, vh: 768, screenName: 'discomfort', path: ['不快'], minPx: 27 },
     ]
-    for (const { vw, vh, screenName, keys, minPx, extra = {} } of standardLabelMinimums) {
+    for (const { vw, vh, screenName, path, minPx, extra = {} } of standardLabelMinimums) {
       const context = await browser.newContext({ viewport: { width: vw, height: vh } })
       const page = await context.newPage()
       await page.addInitScript(
@@ -712,10 +748,7 @@ async function checkFontSizeMonotonicity(chromium, port) {
       )
       await page.goto(base)
       await page.waitForTimeout(200)
-      for (const key of keys) {
-        await page.keyboard.press(key)
-        await page.waitForTimeout(80)
-      }
+      await pressLabels(page, path)
       await page.waitForTimeout(150)
       await page.evaluate(() => document.fonts.ready)
       // 数字キーが意図した画面(不快)を開いたことを確かめる(返事と取り違えると別の画面を検査してしまう)
@@ -829,10 +862,14 @@ async function checkIssue37SmallViewport(chromium, port) {
     await select('戻る')
     await select('戻る')
     await select('戻る')
+    await select('その他')
     await select('文字盤')
     await select('あ行')
     const rowPath = await page.locator('.screen-breadcrumb li').allTextContents()
-    if (JSON.stringify(rowPath) !== JSON.stringify(['ホーム', '文字盤', 'あ行', '文字盤・文字'])) {
+    if (
+      JSON.stringify(rowPath) !==
+      JSON.stringify(['ホーム', 'その他', '文字盤', 'あ行', '文字盤・文字'])
+    ) {
       failures.push(`[lettersRow] incorrect breadcrumb: ${JSON.stringify(rowPath)}`)
     }
     await checkLayout('lettersRow')
@@ -986,7 +1023,7 @@ async function checkTightScreenLabelsAndRing(chromium, port) {
       await context.close()
     }
     // ③ 最小セル(PR #124 レビュー S2): 320x568・特大・高コントラスト・緊急詳細5件+伝達(はい)のホーム。
-    // ホームは 10 セル(モールス使用の 9 項目で縦 2×5)でアイコン付き。ラベルは 13px 以上・1 行・枠の帯へ食い込まない
+    // ホームは 8 セル(モールス使用でも同じ。#203 段階 6)でアイコン付き。ラベルは 13px 以上・1 行・枠の帯へ食い込まない
     {
       const { context, page } = await open(
         { width: 320, height: 568 },
@@ -1114,7 +1151,7 @@ async function checkTilePreviewTwoLineOverlap(chromium, port) {
   // 2 行モードの高さに届かず 1 行になる(「狭いときは1行」の仕様どおり)。その寸法も重なりの検査は続け
   // (1 行でも検査する)、2 行モードの検査は同じ幅で少し高い寸法で行う(空振りは失敗のまま)
   const emergencySettings = { fontSize: 'xlarge', highContrast: true, ...maxNotes }
-  // ホームは #123 で 10 セル格子(縦 2×5)。特大で 2 行モードになりやすい 8 セルの不快画面でも検査する
+  // ホームは 8 セル格子(縦 2×4)。特大で 2 行モードになりやすい 8 セルの不快画面でも検査する
   const discomfort = { fontSize: 'xlarge' }
   const standard = { fontSize: 'standard' }
   const size = (width, height) => ({ width, height })
@@ -1137,7 +1174,7 @@ async function checkTilePreviewTwoLineOverlap(chromium, port) {
       fivePath,
       true,
     ],
-    // モールス使用のホームは 10 セル格子(縦 2×5)で、320x480 の特大ではセルが低く 2 行モードにならない
+    // 狭い画面のホームは、320x480 の特大ではセルが低く 2 行モードにならない
     // (実測: 遷移タイル 4 つ・2 行モード 0)。同じ狭さ・特大で 2 行モードになる 8 セルの不快画面で検査する
     // #134 の押し方の案内は 320px 幅で 2 行になり、格子が約 37px 低くなる。320x480 の特大(不快)と 320x568 の
     // ホームは 2 行モードの高さに届かず 1 行になる(「狭いときは1行」の仕様どおり)。元の寸法は重なりの検査を
@@ -1322,6 +1359,8 @@ async function checkMorseLegendFit(chromium, port) {
               await hold('緊急')
               await hold('苦しい')
             }
+            // モールスは #203 段階 6 でホームの「その他」の下へ移った
+            await hold('その他')
             await hold('モールス')
             await page.waitForSelector('.morse-legend', { timeout: 3000 })
             // 確定した文字が長く、符号を入力中の状態(確定文字の欄が一番高くなる)で測る
@@ -1464,9 +1503,9 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
           await page.waitForTimeout(700)
 
           // ---- 伝達 2 件(はい → いいえ)で、直前の伝達の枠と履歴の矢印を出す ----
-          await page.keyboard.press('3') // はい(#123 で 3 番目)
+          await pressLabel(page, 'はい')
           await page.waitForTimeout(700)
-          await page.keyboard.press('4') // いいえ(4 番目)
+          await pressLabel(page, 'いいえ')
           await page.waitForTimeout(700)
 
           const m = await page.evaluate(() => {
@@ -1603,6 +1642,10 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
 
           // #115
           for (const t of m.tiles) {
+            // ホームの「その他」は段階 7 でアイコンが付く(#203)。段階 6 ではアイコン自体が
+            // 無いのが仕様なので「見えない」の対象から外す。アイコンのある項目は従来どおり
+            // 出ていることを確かめる
+            if (!t.icon && t.label === 'その他') continue
             if (!t.icon || t.iconDisplay === 'none' || t.icon.width < 4 || t.icon.height < 4) {
               failures.push(`[realdevice ${label}] #115 「${t.label}」のアイコンが見えない`)
               continue
@@ -2098,11 +2141,12 @@ async function checkCaregiverChoices(chromium, port) {
             ),
           )
           const names = targets.map((t) => t.name).join(',')
-          // 編集先は段階 5 で 痛い の下に 5 つのまとまり(頭・首/肩・背中・腰/おなか・お尻/
-          // 腕・手/脚・足)が増えた 18 件(menu-tree.md §8 段階 5。PhraseEditor の PHRASE_TARGET_TREE)
+          // 編集先は段階 5 で 痛い の下に 5 つのまとまりが増え、段階 6 で「その他」の下に
+          // 気持ち・あいさつ・まわり・聞きたい(と、その下の その他)が付いた 24 件
+          // (menu-tree.md §8 段階 5・6。PhraseEditor の PHRASE_TARGET_TREE)
           if (
             names !==
-            '返事,その他,その他,気分,不快,痛い,頭・首,肩・背中・腰,おなか・お尻,腕・手,脚・足,その他,その他,要望,その他,その他,その他,あいさつ'
+            '返事,その他,その他,不快,痛い,頭・首,肩・背中・腰,おなか・お尻,腕・手,脚・足,その他,その他,要望,その他,その他,その他,気持ち,その他,あいさつ,その他,まわり,その他,聞きたい,その他'
           )
             failures.push(`${name} 編集先 ${names}`)
           for (const t of targets) {
@@ -2110,13 +2154,19 @@ async function checkCaregiverChoices(chromium, port) {
           }
           const indent = (index) => targets[index]?.left - targets[0]?.left
           if (
-            ![1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 17].every((i) => indent(i) >= 20) ||
-            ![4, 13, 16].every((i) => indent(i) === 0) ||
+            ![1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23].every(
+              (i) => indent(i) >= 20,
+            ) ||
+            ![3, 12, 15].every((i) => indent(i) === 0) ||
             !(indent(2) > indent(1)) ||
-            ![6, 7, 8, 9, 10].every((i) => indent(i) > indent(5)) ||
-            !(indent(12) > indent(11)) ||
-            !(indent(15) > indent(14)) ||
-            !(indent(17) > indent(16))
+            ![5, 6, 7, 8, 9].every((i) => indent(i) > indent(4)) ||
+            !(indent(11) > indent(10)) ||
+            !(indent(14) > indent(13)) ||
+            ![16, 18, 20, 22].every((i) => indent(i) > indent(15)) ||
+            !(indent(17) > indent(16)) ||
+            !(indent(19) > indent(18)) ||
+            !(indent(21) > indent(20)) ||
+            !(indent(23) > indent(22))
           ) {
             failures.push(`${name} 編集先の字下げが階層と違う`)
           }
@@ -2704,7 +2754,8 @@ async function checkBreadcrumbCentered(chromium, port) {
 
 /**
  * Issue #126/#127: ホームの格子を実描画で測る。
- * - 通常の 8 項目は縦長 2列×4行 / 横長 4列×2行で空きマス無し。モールス使用の 9 項目は 2列×5行 / 5列×2行で空き 1 マス
+ * - 8 項目は縦長 2列×4行 / 横長 4列×2行で空きマス無し。モールス使用でもホームは 8 項目のまま
+ *   (#203 段階 6 でモールスは「その他」の中へ移った)
  * - 丸ごと空く行が無い
  * - はい と いいえ は同じ段(上端・下端が一致)で、いいえ が はい のすぐ右に接する
  * - 全タイルが画面内で、ラベルはタイルからはみ出さない
@@ -2739,8 +2790,8 @@ async function checkHomeGrid(chromium, port) {
   ])
   const states = [
     ['起動直後', []],
-    ['伝達後', ['3']],
-    ['緊急中', ['1', '2', '3']], // 緊急 → 苦しい(詳細の 2 番目)でホームへ戻り、はい を伝える
+    ['伝達後', ['はい']],
+    ['緊急中', ['緊急', '苦しい', 'はい']], // 緊急 → 苦しい(詳細)でホームへ戻り、はい を伝える
   ]
   try {
     // 画面サイズごとの検査は互いに独立(context が別)なので、画面サイズ単位で並列に回す(Issue #186)。
@@ -2749,7 +2800,7 @@ async function checkHomeGrid(chromium, port) {
       const failures = []
       for (const morseEnabled of [false, true]) {
         for (const [fontSize, highContrast] of looks) {
-          for (const [stateName, keys] of states) {
+          for (const [stateName, path] of states) {
             const name = `[home-grid ${width}x${height} ${morseEnabled ? 'モールス' : '通常'} ${fontSize}${highContrast ? ' 高コントラスト' : ''} ${stateName}]`
             const context = await browser.newContext({ viewport: { width, height } })
             const page = await context.newPage()
@@ -2759,10 +2810,7 @@ async function checkHomeGrid(chromium, port) {
             )
             await page.goto(`http://localhost:${port}/?dev`)
             await page.waitForTimeout(150)
-            for (const key of keys) {
-              await page.keyboard.press(key)
-              await page.waitForTimeout(100)
-            }
+            await pressLabels(page, path, 100)
             await page.evaluate(() => document.fonts.ready)
             await page.waitForTimeout(100)
             const m = await page.evaluate(() => {
@@ -2838,10 +2886,9 @@ async function checkHomeGrid(chromium, port) {
             })
             await context.close()
             const landscape = width > height
-            const count = morseEnabled ? 9 : 8
-            const expected = landscape
-              ? { cols: morseEnabled ? 5 : 4, rows: 2 }
-              : { cols: 2, rows: morseEnabled ? 5 : 4 }
+            // ホームはモールスの有無にかかわらず常に 8 項目(#203 段階 6)
+            const count = 8
+            const expected = landscape ? { cols: 4, rows: 2 } : { cols: 2, rows: 4 }
             if (m.crumb !== 'ホーム' || m.emergency !== (stateName === '緊急中')) {
               failures.push(`${name} 想定の状態でない(${m.crumb} emergency=${m.emergency})`)
               continue
@@ -2852,9 +2899,10 @@ async function checkHomeGrid(chromium, port) {
                 `${name} 格子 ${m.cols}列×${m.rows}行(期待 ${expected.cols}列×${expected.rows}行)`,
               )
             }
-            const emptyExpected = morseEnabled ? 1 : 0
-            if (m.empties.length !== emptyExpected) {
-              failures.push(`${name} 空きマス ${m.empties.length}(期待 ${emptyExpected})`)
+            // ホームはモールス使用でも空きマス無し(段階 6 でモールスは「その他」の中へ移り、
+            // 旧仕様の「9 項目・空き 1 マス」は無くなった)
+            if (m.empties.length !== 0) {
+              failures.push(`${name} 空きマス ${m.empties.length}(期待 0)`)
             }
             const rowTops = new Set(m.tiles.map((t) => Math.round(t.top)))
             if (rowTops.size !== expected.rows) {

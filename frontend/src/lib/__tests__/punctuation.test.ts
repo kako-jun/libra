@@ -358,14 +358,24 @@ describe('Issue #46 文言の規則(静的検査)', () => {
     for (const g of PHRASE_GROUPS) {
       for (const p of DEFAULT_PHRASES[g]) {
         count += 1
-        expect(endsWithKuten(p.text), `${g}/${p.id}: ${p.text}`).toBe(true)
+        // 聞きたい(questions・questionsMore)だけは疑問形「〜ですか？」で終える
+        // (requirements.md §4.1.3: 疑問形は「？」で終え、句点を重ねない。#203 段階 6)。
+        // それ以外のグループは従来どおり「。」で終わることを厳密に見る
+        if (g === 'questions' || g === 'questionsMore') {
+          expect(p.text.endsWith('？'), `${g}/${p.id}: ${p.text}`).toBe(true)
+          expect(p.text.includes('？。'), `${g}/${p.id}: ${p.text}`).toBe(false)
+        } else {
+          expect(endsWithKuten(p.text), `${g}/${p.id}: ${p.text}`).toBe(true)
+        }
         expect(LABEL_END.test(p.label), `${g}/${p.id}: ${p.label}`).toBe(false)
       }
     }
     // 既定フレーズの総数(#203 段階 3 で 24 → 36。段階 4 で不快・要望の作り直しと
     // discomfortMore・requestsMore・requestsMore2・greetings の新設で 36 → 54。
-    // 段階 5 で痛い場所の旧 6 か所が胸 1 + 細かい部位 30 か所になり 54 → 79)
-    expect(count).toBe(79)
+    // 段階 5 で痛い場所の旧 6 か所が胸 1 + 細かい部位 30 か所になり 54 → 79。
+    // 段階 6 で気持ちの既定差し替え(3 → 5)と feelingsMore・greetingsMore・surroundings・
+    // surroundingsMore・questions・questionsMore の新設、あいさつの既定追加(1 → 5)で 79 → 119)
+    expect(count).toBe(119)
   })
 
   it('メニュー項目の label・detail 以外のラベル(画面名・グループ名・パンくず・緊急詳細)に句読点がない', () => {
@@ -398,7 +408,14 @@ describe('Issue #46 文言の規則(静的検査)', () => {
       }
     }
     expect(texts).toEqual(expect.arrayContaining(['はい。', 'いいえ。', '続けてください。']))
-    for (const t of texts) expect(endsWithKuten(t), t).toBe(true)
+    // 聞きたいの疑問形だけは「？」で終わる(requirements.md §4.1.3)。それ以外は「。」。
+    // 「？」で終わる文が聞きたいの 11 語と一致することも合わせて固定する
+    const questionTexts = texts.filter((t) => t.endsWith('？'))
+    for (const t of texts) expect(endsWithKuten(t) || t.endsWith('？'), t).toBe(true)
+    for (const t of texts) expect(t.includes('？。'), t).toBe(false)
+    expect(questionTexts.sort()).toEqual(
+      [...DEFAULT_PHRASES.questions, ...DEFAULT_PHRASES.questionsMore].map((p) => p.text).sort(),
+    )
   })
 
   it('ソース全体に半角「...」と「？。」「。。」の重複がない', () => {

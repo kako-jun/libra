@@ -148,14 +148,22 @@ async function walkScreens(context, page, prefix) {
     ['要望'],
     ['要望', 'その他'],
     ['要望', 'その他', 'その他'],
-    ['文字盤'],
-    ['文字盤', 'か行'],
+    // ホームの「その他」と、その下の画面(#203 段階 6)。文字盤も その他 の下へ移った
+    ['その他'],
+    ['その他', '気持ち'],
+    ['その他', '気持ち', 'その他'],
+    ['その他', 'あいさつ'],
+    ['その他', 'まわり'],
+    ['その他', '聞きたい'],
+    ['その他', '文字盤'],
+    ['その他', '文字盤', 'か行'],
   ]) {
     for (const label of path) await tap(page, label)
     await check(path.join('→'))
     for (let i = 0; i < path.length; i += 1) await tap(page, '戻る')
   }
   // モールス画面はタイルを出さない(戻るは符号で打つ)ので、確かめたら読み込み直してホームへ戻る
+  await tap(page, 'その他')
   await tap(page, 'モールス')
   await check('モールス')
   await page.reload()

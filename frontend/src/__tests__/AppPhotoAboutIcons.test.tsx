@@ -2,7 +2,7 @@
 //   Issue #122 好きな画像   | 表示・未設定・壊れた保存値 / 選ぶ(成功・読めない・保存できない) / 消す / 表示タブの初期値に戻す / 触れても何も伝えない / 書き出しに入らない
 //   Issue #118 このアプリ   | リンク(別画面・noopener) / 利用回数(失敗=取得できません・成功=桁区切り) / 取得は起動時 1 回だけ・本番以外は get / バージョン(日付だけ #146) / 使い方の本文は無い(#149)
 //   Issue #112 開いた直後   | 開いたタップの click が「閉じる」に届いても閉じない。別のポインター・次のタップ・キーボードの click は閉じる
-//   Issue #113 / #115 アイコン | パンくず先頭「ホーム」の家アイコン / ホームの全項目・戻るのアイコン / フレーズ項目には無い / 読み上げ名・文字は変えない
+//   Issue #113 / #115 アイコン | パンくず先頭「ホーム」の家アイコン / ホームの項目（「その他」を除く）・戻るのアイコン / フレーズ項目には無い / 読み上げ名・文字は変えない
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, waitFor } from '@solidjs/testing-library'
 import App from '../App'
@@ -396,22 +396,33 @@ describe('Issue #113 / #115: パンくずの家アイコン・タイルのアイ
     expect(items[1].querySelector('svg.breadcrumb-home')).toBeNull()
   })
 
-  it('ホームの全項目にアイコンが付く(モールスを含む)。aria-label と文字は変わらない', () => {
+  it('ホームの項目にアイコンが付く(「その他」とモールスは段階 6 で場所が変わった)。aria-label と文字は変わらない', () => {
     window.localStorage.setItem('libra', JSON.stringify({ morseEnabled: true }))
     const { container } = render(() => <App />)
     const check = () => {
       for (const label of tileLabels(container)) {
         const t = tile(container, label)
         const icon = t.querySelector('svg.tile-icon')
-        expect(icon, label).not.toBeNull()
-        expect(icon?.getAttribute('aria-hidden'), label).toBe('true')
+        // 「その他」のアイコン(more)は段階 7 で足す(menu-tree.md §6)。それ以外は従来どおり付く
+        if (label === 'その他') expect(icon, label).toBeNull()
+        else expect(icon, label).not.toBeNull()
+        if (icon) expect(icon.getAttribute('aria-hidden'), label).toBe('true')
         expect(t.getAttribute('aria-label'), label).toBe(label)
       }
     }
-    expect(tileLabels(container)).toContain('モールス')
+    // モールスは段階 6 でホームから「その他」の中へ移った
+    expect(tileLabels(container)).not.toContain('モールス')
     check()
     tap(container, 'はい')
     check()
+    // 「その他」の中では、文字盤・モールスにアイコンが付く(気持ち等のアイコンは段階 7)
+    tap(container, 'その他')
+    expect(tileLabels(container)).toContain('モールス')
+    for (const label of ['文字盤', 'モールス']) {
+      const icon = tile(container, label).querySelector('svg.tile-icon')
+      expect(icon, label).not.toBeNull()
+      expect(icon?.getAttribute('aria-hidden'), label).toBe('true')
+    }
   })
 
   it('下位画面では「戻る」にアイコンが付き、介助者が編集できるフレーズ項目には付かない', () => {

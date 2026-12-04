@@ -1,4 +1,4 @@
-// 定型フレーズ(不快・返事・要望・痛い場所)の既定値と、介助者による編集内容の検証。
+// 定型フレーズ(不快・返事・要望・痛い場所・その他(気持ち・あいさつ・まわり・聞きたい))の既定値と、介助者による編集内容の検証。
 // 正本: docs/requirements.md §4.4, §4.5, §6 / Issue #8
 //
 // ここで編集できるのは「伝達メッセージ」の項目だけ。緊急・戻る・はい・いいえ・下位画面への
@@ -21,7 +21,13 @@ export type PhraseGroup =
   | 'requestsMore'
   | 'requestsMore2'
   | 'greetings'
+  | 'greetingsMore'
   | 'feelings'
+  | 'feelingsMore'
+  | 'surroundings'
+  | 'surroundingsMore'
+  | 'questions'
+  | 'questionsMore'
   | 'reply'
   | 'replyMore'
   | 'replyMore2'
@@ -38,12 +44,12 @@ export interface Phrase {
 /** 介助者が編集した項目。キーが無いグループは既定値を使う */
 export type PhraseSets = Partial<Record<PhraseGroup, Phrase[]>>
 
-/** パネルの並びの順(Issue #145): 返事(とその下の その他・気分)、不快、不快の下の 痛い と その他、要望 */
+/** パネルの並びの順(Issue #145): 返事(とその下の その他)、不快、不快の下の 痛い と その他、要望、
+ *  その他(気持ち・あいさつ・まわり・聞きたい。#203 段階 6) */
 export const PHRASE_GROUPS: PhraseGroup[] = [
   'reply',
   'replyMore',
   'replyMore2',
-  'feelings',
   'discomfort',
   'painLocation',
   'painHead',
@@ -56,8 +62,16 @@ export const PHRASE_GROUPS: PhraseGroup[] = [
   'moodRequest',
   'requestsMore',
   'requestsMore2',
-  // あいさつは段階 4 では画面への入口を持たない駐車グループ(下の DEFAULT_PHRASES の注記を見る)
+  // ホームの「その他」の下(#203 段階 6)。気持ち・あいさつは段階 3・4 で先に作った
+  // グループ(feelings・greetings)をそのまま使う(保存キーは変えない)
+  'feelings',
+  'feelingsMore',
   'greetings',
+  'greetingsMore',
+  'surroundings',
+  'surroundingsMore',
+  'questions',
+  'questionsMore',
 ]
 
 /** フレーズの編集先の名前(Issue #145): ホームからの道順を、実際のパネル名で示す。警告などもこの名前を使う */
@@ -65,8 +79,10 @@ export const PHRASE_GROUP_LABELS: Record<PhraseGroup, string> = {
   reply: '返事',
   replyMore: '返事 › その他',
   replyMore2: '返事 › その他 › その他',
-  // 気分は段階 3 ではまだ返事の下に置く。段階 6 で その他 › 気持ち へ移る(menu-tree.md §8)
-  feelings: '返事 › 気分',
+  // 気持ちは段階 3・4 では返事の下に画面だけ残した駐車グループだった。段階 6 で その他 › 気持ち へ
+  // 移した(保存キー `feelings` は変えない。画面 ID は保存キーと衝突させないため feelingsMain)
+  feelings: 'その他 › 気持ち',
+  feelingsMore: 'その他 › 気持ち › その他',
   discomfort: '不快',
   painLocation: '不快 › 痛い',
   // 痛い場所の細かい部位(#203 段階 5)。まとまりごとのグループで、介助者が編集できる
@@ -79,8 +95,13 @@ export const PHRASE_GROUP_LABELS: Record<PhraseGroup, string> = {
   discomfortMore: '不快 › その他 › その他',
   requestsMore: '要望 › その他',
   requestsMore2: '要望 › その他 › その他',
-  // あいさつの最終的な置き場は その他 › あいさつ(段階 6)。段階 4 では入口の無い駐車グループとして先に作る
+  // あいさつは段階 4 では入口の無い駐車グループとして先に作り、段階 6 で その他 › あいさつ に入口を作った
   greetings: 'その他 › あいさつ',
+  greetingsMore: 'その他 › あいさつ › その他',
+  surroundings: 'その他 › まわり',
+  surroundingsMore: 'その他 › まわり › その他',
+  questions: 'その他 › 聞きたい',
+  questionsMore: 'その他 › 聞きたい › その他',
   // 保存キー名 `moodRequest` は「要望」のフレーズグループ(画面ID `requests`)。保存済み設定を壊さないため
   // キー名は変えない(Issue #93 で画面ID `moodRequest` は `comfort`(旧・快)へ改名し、#203 段階 3 で `reply`(返事)へ改名した)。
   // 返事の続けて/やめて/変えては編集できない固定項目
@@ -104,8 +125,16 @@ export const PHRASE_GROUP_SCREEN: Record<PhraseGroup, ScreenId> = {
   moodRequest: 'requests',
   requestsMore: 'requestsMore',
   requestsMore2: 'requestsMore2',
-  greetings: 'greetings',
-  feelings: 'feelings',
+  // 画面 ID は保存キー(feelings・greetings・surroundings・questions)と衝突させないため、
+  // 本体画面には Main を付け、その他の画面はグループと同じ名前にする(#203 段階 6。menu-tree.md §8)
+  greetings: 'greetingsMain',
+  greetingsMore: 'greetingsMore',
+  feelings: 'feelingsMain',
+  feelingsMore: 'feelingsMore',
+  surroundings: 'surroundingsMain',
+  surroundingsMore: 'surroundingsMore',
+  questions: 'questionsMain',
+  questionsMore: 'questionsMore',
 }
 
 /** 1画面の項目数の目安(緊急・戻る・遷移項目を含む)。超えたら警告する(requirements.md §4.1) */
@@ -135,8 +164,14 @@ export const FIXED_ITEM_COUNT: Record<PhraseGroup, number> = {
   moodRequest: 3, // 緊急・戻る・その他→
   requestsMore: 3, // 緊急・戻る・その他→
   requestsMore2: 2, // 緊急・戻る
-  greetings: 2, // 緊急・戻る
-  feelings: 2,
+  greetings: 3, // 緊急・戻る・その他→
+  greetingsMore: 2, // 緊急・戻る
+  feelings: 3, // 緊急・戻る・その他→
+  feelingsMore: 2, // 緊急・戻る
+  surroundings: 3, // 緊急・戻る・その他→
+  surroundingsMore: 2, // 緊急・戻る
+  questions: 3, // 緊急・戻る・その他→
+  questionsMore: 2, // 緊急・戻る
 }
 
 /** 編集で作らせない表示ラベル(応答や操作と取り違える・位置を奪うのを防ぐ) */
@@ -276,13 +311,65 @@ export const DEFAULT_PHRASES: Record<PhraseGroup, Phrase[]> = {
     { id: 'hold-hand', label: '手を握ってほしい', text: '手を握ってほしいです。' },
     { id: 'raise-bed', label: 'ベッドを起こしてほしい', text: 'ベッドを起こしてほしいです。' },
   ],
-  // あいさつ(#203 段階 4 で駐車として新設)。ありがとうは要望(moodRequest)の旧既定からここへ移した
-  // (id は元の 'thanks' のまま)。段階 4 の 要望・要望 › その他 の表にありがとうは無く、本来の置き場は
-  // その他 › あいさつ(段階 6)である。要望の画面は 8 マスで満ちるため要望には残さず、言葉とデータを
-  // 消さないために、このグループだけを先に作る。段階 3 の気分(feelings。返事の下に画面だけ残した)の
-  // 駐車と同じ扱いで、画面(buildGreetingsMenu)はあるが、どの本人画面からも入口は置かない。
-  // フレーズ編集では「その他 › あいさつ」として編集できる。段階 6 でホームの「その他」から入口を作る
-  greetings: [{ id: 'thanks', label: 'ありがとう', text: 'ありがとう。' }],
+  // あいさつ(#203 段階 4 で駐車として新設し、段階 6 で その他 › あいさつ に入口を作った)。
+  // ありがとうは要望(moodRequest)の旧既定からここへ移した(id は元の 'thanks' のまま)。
+  // 伝える文は、どれもラベルに句点を付けた形(menu-tree.md §2)
+  greetings: [
+    { id: 'thanks', label: 'ありがとう', text: 'ありがとう。' },
+    { id: 'good-morning', label: 'おはよう', text: 'おはよう。' },
+    { id: 'good-night', label: 'おやすみ', text: 'おやすみ。' },
+    { id: 'sorry', label: 'ごめんね', text: 'ごめんね。' },
+    { id: 'see-you', label: 'またね', text: 'またね。' },
+  ],
+  // あいさつ › その他(#203 段階 6 で新設)。すべて編集でき、赤い言葉は置かない。
+  // 伝える文は、どれもラベルに句点を付けた形
+  greetingsMore: [
+    { id: 'hello', label: 'こんにちは', text: 'こんにちは。' },
+    { id: 'welcome-back', label: 'おかえり', text: 'おかえり。' },
+    { id: 'go-safely', label: 'いってらっしゃい', text: 'いってらっしゃい。' },
+    { id: 'regards', label: 'よろしく', text: 'よろしく。' },
+    { id: 'good-work', label: 'お疲れさま', text: 'お疲れさま。' },
+    { id: 'love', label: '大好き', text: '大好き。' },
+  ],
+  // まわり(#203 段階 6 で新設)。すべて編集でき、赤い言葉は置かない。
+  // 物の名前の伝える文は「○○のことでお願いがあります。」。例外はカーテン(動かしてほしい)と
+  // まぶしい・暗い(「〜です。」)の 3 つ(menu-tree.md §2。言い回しは要確認)
+  surroundings: [
+    { id: 'dazzling', label: 'まぶしい', text: 'まぶしいです。' },
+    { id: 'dark', label: '暗い', text: '暗いです。' },
+    { id: 'curtain', label: 'カーテン', text: 'カーテンを動かしてほしいです。' },
+    { id: 'tv', label: 'テレビ', text: 'テレビのことでお願いがあります。' },
+    { id: 'music', label: '音楽', text: '音楽のことでお願いがあります。' },
+  ],
+  // まわり › その他(#203 段階 6 で新設)。すべて編集でき、赤い言葉は置かない。
+  // どれも物の名前なので、伝える文は「○○のことでお願いがあります。」
+  surroundingsMore: [
+    { id: 'window', label: '窓', text: '窓のことでお願いがあります。' },
+    { id: 'aircon', label: 'エアコン', text: 'エアコンのことでお願いがあります。' },
+    { id: 'futon', label: '布団', text: '布団のことでお願いがあります。' },
+    { id: 'glasses', label: '眼鏡', text: '眼鏡のことでお願いがあります。' },
+    { id: 'phone', label: '携帯電話', text: '携帯電話のことでお願いがあります。' },
+    { id: 'photo', label: '写真', text: '写真のことでお願いがあります。' },
+  ],
+  // 聞きたい(#203 段階 6 で新設)。すべて編集でき、赤い言葉は置かない。
+  // 伝える文は「〜ですか？」の形(requirements.md §4.1.3。疑問形は「？」で終え、句点を重ねない)
+  questions: [
+    { id: 'what-time', label: 'いま何時', text: 'いま何時ですか？' },
+    { id: 'what-day', label: '今日は何日', text: '今日は何日ですか？' },
+    { id: 'family-visit', label: '家族はいつ来る', text: '家族はいつ来ますか？' },
+    { id: 'what-next', label: 'これから何をする', text: 'これから何をしますか？' },
+    { id: 'body-state', label: '体はどうなっている', text: '体はどうなっていますか？' },
+  ],
+  // 聞きたい › その他(#203 段階 6 で新設)。すべて編集でき、赤い言葉は置かない。
+  // 伝える文は「〜ですか？」の形
+  questionsMore: [
+    { id: 'when-home', label: 'いつ帰れる', text: 'いつ帰れますか？' },
+    { id: 'where-here', label: 'ここはどこ', text: 'ここはどこですか？' },
+    { id: 'weather', label: '外の天気', text: '外の天気はどうですか？' },
+    { id: 'home-safe', label: '家は大丈夫', text: '家は大丈夫ですか？' },
+    { id: 'what-medicine', label: '何の薬', text: '何の薬ですか？' },
+    { id: 'test-result', label: '検査の結果', text: '検査の結果はどうですか？' },
+  ],
   // 返事の編集できる言葉だけ(続けて・やめて・変えては menus.ts の固定項目。#203 段階 3)
   reply: [
     { id: 'wait', label: '待って', text: '待ってください。' },
@@ -304,10 +391,27 @@ export const DEFAULT_PHRASES: Record<PhraseGroup, Phrase[]> = {
     { id: 'a-little', label: '少し', text: '少しです。' },
     { id: 'a-lot', label: 'たくさん', text: 'たくさんです。' },
   ],
+  // 気持ち(#203 段階 6 で その他 › 気持ち へ移し、既定を表の 5 つに差し替えた)。
+  // 保存キー `feelings` は変えない。助けては赤い言葉(要望の助けてと同じ言葉で、同じ扱い。§4.3)。
+  // 落ち着かないは 気持ち › その他(feelingsMore)へ移した(id は元のまま)。
+  // 段階 6 より前にこのグループを編集して保存した端末では、保存した値がそのまま使われ、
+  // この新しい既定(助けて・こわい・つらい)は出ない(§4.4 と同じ扱い。自動で書き換えない)
   feelings: [
+    { id: 'help', label: '助けて', text: '助けてください。', tone: 'urgent' },
     { id: 'anxious', label: '不安', text: '不安です。' },
     { id: 'lonely', label: 'さみしい', text: 'さみしいです。' },
+    { id: 'scared', label: 'こわい', text: 'こわいです。' },
+    { id: 'hard', label: 'つらい', text: 'つらいです。' },
+  ],
+  // 気持ち › その他(#203 段階 6 で新設)。すべて編集でき、赤い言葉は置かない。
+  // 落ち着かないは feelings の旧既定からここへ移した(id は元のまま)
+  feelingsMore: [
+    { id: 'happy', label: 'うれしい', text: 'うれしいです。' },
     { id: 'restless', label: '落ち着かない', text: '落ち着かないです。' },
+    { id: 'sad', label: '悲しい', text: '悲しいです。' },
+    { id: 'angry', label: '腹が立つ', text: '腹が立ちます。' },
+    { id: 'tired', label: '疲れた', text: '疲れました。' },
+    { id: 'relieved', label: '安心した', text: '安心しました。' },
   ],
 }
 

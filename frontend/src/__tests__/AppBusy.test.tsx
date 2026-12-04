@@ -49,6 +49,7 @@ describe('App と appBusy の配線', () => {
   it('文字盤など階層の途中は busy', () => {
     const { container } = render(() => <App />)
     vi.advanceTimersByTime(RECENT_INPUT_MS + 1000)
+    tap(container, 'その他')
     tap(container, '文字盤')
     vi.advanceTimersByTime(RECENT_INPUT_MS + 1000)
     expect(isAppBusy()).toBe('soft')
