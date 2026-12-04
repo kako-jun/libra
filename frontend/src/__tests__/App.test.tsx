@@ -752,6 +752,41 @@ describe('App', () => {
     expect(h1Text(second.container)).toBe('テレビを見たいです')
   })
 
+  it('TC-33 (#203 段階 3): 返事 3 グループへ介助者が足したフレーズは、本人画面の道順で選んで伝えられる', () => {
+    const additions: { group: string; label: string; text: string; path: string[] }[] = [
+      { group: '返事', label: 'テスト返事', text: 'テスト返事です。', path: ['返事'] },
+      { group: '返事 › その他', label: 'テストその他', text: 'テストその他です。', path: ['返事', 'その他'] },
+      {
+        group: '返事 › その他 › その他',
+        label: 'テスト奥',
+        text: 'テスト奥です。',
+        path: ['返事', 'その他', 'その他'],
+      },
+    ]
+    const first = render(() => <App />)
+    openCaregiverMenu(first.container)
+    selectCaregiverTab(first.container, 'フレーズ')
+    const editor = first.container.querySelector('.phrase-editor') as HTMLElement
+    for (const { group, label, text } of additions) {
+      chooseRadio(editor, group)
+      clickButton(editor, 'フレーズを追加')
+      const rows = editor.querySelectorAll('.phrase-row')
+      const inputs = rows[rows.length - 1].querySelectorAll('input')
+      fireEvent.input(inputs[0], { target: { value: label } })
+      fireEvent.input(inputs[1], { target: { value: text } })
+    }
+    clickButton(first.container.querySelector('.caregiver-panel') as HTMLElement, '閉じる')
+    first.unmount()
+    cleanup()
+
+    const second = render(() => <App />)
+    for (const { label, text, path } of additions) {
+      for (const step of path) selectByLabel(second.container, step)
+      selectByLabel(second.container, label)
+      expect(h1Text(second.container), label).toBe(text)
+    }
+  })
+
   // 入力欄にフォーカスが残ったまま本人がスイッチを押しても、介助者メニューに取り残さない
   function openEditorWithFocusedInput() {
     const view = render(() => <App />)
@@ -826,6 +861,9 @@ describe('App', () => {
           painLocation: custom('c3'),
           moodRequest: custom('c4'),
           feelings: custom('c5'),
+          reply: custom('c6'),
+          replyMore: custom('c7'),
+          replyMore2: custom('c8'),
         },
       }),
     )
@@ -837,7 +875,16 @@ describe('App', () => {
       Array.from(editor().querySelectorAll('.phrase-row label:first-child input')).map(
         (i) => (i as HTMLInputElement).value,
       )
-    const groups = ['返事 › 気分', '不快', '不快 › 痛い', '不快 › その他', '要望']
+    const groups = [
+      '返事',
+      '返事 › その他',
+      '返事 › その他 › その他',
+      '返事 › 気分',
+      '不快',
+      '不快 › 痛い',
+      '不快 › その他',
+      '要望',
+    ]
     for (const g of groups) {
       chooseRadio(editor(), g)
       expect(labels(), g).toEqual(['テレビ'])
