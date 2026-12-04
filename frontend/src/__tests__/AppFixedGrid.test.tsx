@@ -400,17 +400,27 @@ describe('Issue #47: App の固定格子・空きセル', () => {
     })
   })
 
-  describe('要望(7項目)の余り1セルは操作の対象外(Issue #78/#93・#203 段階 3 で返事は8項目になったため対象を要望へ移す)', () => {
+  describe('要望(7項目)の余り1セルは操作の対象外(Issue #78/#93・#203 段階 4 で要望の既定は8項目になったため、フレーズを4件に編集した要望で確かめる)', () => {
     for (const [name, w, h] of [
       ['縦長', 390, 844],
       ['横長', 844, 390],
     ] as const) {
       it(`${name}: 空きセルは1つで、フォーカス・スキャン・クリックの対象にならない`, () => {
         setViewport(w, h)
-        setSettings({ intervalMs: INTERVAL_MS })
+        setSettings({
+          intervalMs: INTERVAL_MS,
+          phrases: {
+            moodRequest: [
+              { id: 'a', label: '要望A', text: '要望Aです。' },
+              { id: 'b', label: '要望B', text: '要望Bです。' },
+              { id: 'c', label: '要望C', text: '要望Cです。' },
+              { id: 'd', label: '要望D', text: '要望Dです。' },
+            ],
+          },
+        })
         const { container } = render(() => <App />)
         press(container, '要望')
-        // 要望の既定フレーズ5件 + 戻る・緊急 = 7項目、8セル中の余り1
+        // 編集したフレーズ4件 + 戻る・緊急・その他 = 7項目、8セル中の余り1
         expect(labels(container)).toHaveLength(7)
         const empties = emptyCells(container)
         expect(empties).toHaveLength(1)

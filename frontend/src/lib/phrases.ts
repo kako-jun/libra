@@ -10,8 +10,12 @@ import type { ScreenId, Tone } from './menus'
 export type PhraseGroup =
   | 'discomfort'
   | 'discomfortOther'
+  | 'discomfortMore'
   | 'painLocation'
   | 'moodRequest'
+  | 'requestsMore'
+  | 'requestsMore2'
+  | 'greetings'
   | 'feelings'
   | 'reply'
   | 'replyMore'
@@ -38,7 +42,12 @@ export const PHRASE_GROUPS: PhraseGroup[] = [
   'discomfort',
   'painLocation',
   'discomfortOther',
+  'discomfortMore',
   'moodRequest',
+  'requestsMore',
+  'requestsMore2',
+  // あいさつは段階 4 では画面への入口を持たない駐車グループ(下の DEFAULT_PHRASES の注記を見る)
+  'greetings',
 ]
 
 /** フレーズの編集先の名前(Issue #145): ホームからの道順を、実際のパネル名で示す。警告などもこの名前を使う */
@@ -51,6 +60,11 @@ export const PHRASE_GROUP_LABELS: Record<PhraseGroup, string> = {
   discomfort: '不快',
   painLocation: '不快 › 痛い',
   discomfortOther: '不快 › その他',
+  discomfortMore: '不快 › その他 › その他',
+  requestsMore: '要望 › その他',
+  requestsMore2: '要望 › その他 › その他',
+  // あいさつの最終的な置き場は その他 › あいさつ(段階 6)。段階 4 では入口の無い駐車グループとして先に作る
+  greetings: 'その他 › あいさつ',
   // 保存キー名 `moodRequest` は「要望」のフレーズグループ(画面ID `requests`)。保存済み設定を壊さないため
   // キー名は変えない(Issue #93 で画面ID `moodRequest` は `comfort`(旧・快)へ改名し、#203 段階 3 で `reply`(返事)へ改名した)。
   // 返事の続けて/やめて/変えては編集できない固定項目
@@ -64,8 +78,12 @@ export const PHRASE_GROUP_SCREEN: Record<PhraseGroup, ScreenId> = {
   replyMore2: 'replyMore2',
   discomfort: 'discomfort',
   discomfortOther: 'discomfortOther',
+  discomfortMore: 'discomfortMore',
   painLocation: 'painLocation',
   moodRequest: 'requests',
+  requestsMore: 'requestsMore',
+  requestsMore2: 'requestsMore2',
+  greetings: 'greetings',
   feelings: 'feelings',
 }
 
@@ -83,9 +101,13 @@ export const FIXED_ITEM_COUNT: Record<PhraseGroup, number> = {
   replyMore: 3, // 緊急・戻る・その他→
   replyMore2: 2, // 緊急・戻る
   discomfort: 4, // 緊急・戻る・痛い→・その他→
-  discomfortOther: 2,
+  discomfortOther: 3, // 緊急・戻る・その他→
+  discomfortMore: 2, // 緊急・戻る
   painLocation: 2,
-  moodRequest: 2,
+  moodRequest: 3, // 緊急・戻る・その他→
+  requestsMore: 3, // 緊急・戻る・その他→
+  requestsMore2: 2, // 緊急・戻る
+  greetings: 2, // 緊急・戻る
   feelings: 2,
 }
 
@@ -108,18 +130,33 @@ function compact(value: string): string {
 }
 
 export const DEFAULT_PHRASES: Record<PhraseGroup, Phrase[]> = {
+  // 不快(#203 段階 4)。トイレは要望(moodRequest)へ移した。息ができないは新しく足す赤い言葉
   discomfort: [
     { id: 'suffering', label: '苦しい', text: '苦しいです。', tone: 'urgent' },
+    { id: 'cant-breathe', label: '息ができない', text: '息ができません。', tone: 'urgent' },
     { id: 'phlegm', label: '痰を取ってほしい', text: '痰を取ってほしいです。' },
     { id: 'reposition', label: '体の向きを変えたい', text: '体の向きを変えたいです。' },
-    { id: 'toilet', label: 'トイレ', text: 'トイレに行きたいです。' },
   ],
+  // 不快 › その他(#203 段階 4 で既定を差し替え)。赤い 4 つを先にまとめ、熱っぽいは赤にしない。
+  // 保存キー `discomfortOther` は変えない。編集済みの端末では保存した値がそのまま使われ、
+  // この新しい既定は出ない(§4.4。自動で書き換えない)
   discomfortOther: [
+    { id: 'feel-unwell', label: '気分が悪い', text: '気分が悪いです。', tone: 'urgent' },
+    { id: 'nausea', label: '吐きそう', text: '吐きそうです。', tone: 'urgent' },
+    // 管が抜けたは現場の言い回しが要確認(#203)
+    { id: 'tube-out', label: '管が抜けた', text: '管が抜けました。', tone: 'urgent' },
+    { id: 'about-to-fall', label: '落ちそう', text: 'ベッドから落ちそうです。', tone: 'urgent' },
+    { id: 'feverish', label: '熱っぽい', text: '熱っぽいです。' },
+  ],
+  // 不快 › その他 › その他(#203 段階 4 で新設)。すべて編集でき、赤い言葉は置かない。
+  // 暑い〜眠れないの 5 つは discomfortOther の旧既定からここへ移した(id は元のまま)
+  discomfortMore: [
     { id: 'hot', label: '暑い', text: '暑いです。' },
     { id: 'cold', label: '寒い', text: '寒いです。' },
     { id: 'thirsty', label: '喉が渇いた', text: '喉が渇きました。' },
     { id: 'itchy', label: 'かゆい', text: 'かゆいです。' },
     { id: 'cant-sleep', label: '眠れない', text: '眠れません。' },
+    { id: 'numb', label: 'しびれる', text: 'しびれます。' },
   ],
   painLocation: [
     { id: 'head', label: '頭', text: '頭が痛いです。' },
@@ -129,13 +166,43 @@ export const DEFAULT_PHRASES: Record<PhraseGroup, Phrase[]> = {
     { id: 'limbs', label: '手足', text: '手足が痛いです。' },
     { id: 'other', label: 'その他', text: 'その他の場所が痛いです。' },
   ],
+  // 要望(#203 段階 4)。来てほしい・助けては新しく足す赤い言葉。トイレは不快から移した(id は元の 'toilet' のまま)。
+  // 静かにしてほしい・話したい・家族に会いたいは 要望 › その他(requestsMore)へ移した。
+  // ありがとうは あいさつ(段階 6)の言葉なので、要望には置かず greetings へ駐車した(下の注記を見る)
   moodRequest: [
-    { id: 'thanks', label: 'ありがとう', text: 'ありがとう。' },
+    { id: 'come-here', label: '来てほしい', text: '来てほしいです。', tone: 'urgent' },
+    { id: 'help', label: '助けて', text: '助けてください。', tone: 'urgent' },
+    { id: 'toilet', label: 'トイレ', text: 'トイレに行きたいです。' },
+    { id: 'diaper', label: 'おむつを替えてほしい', text: 'おむつを替えてほしいです。' },
     { id: 'sleep', label: '眠りたい', text: '眠りたいです。' },
-    { id: 'quiet', label: '静かにしてほしい', text: '静かにしてほしいです。' },
-    { id: 'family', label: '家族に会いたい', text: '家族に会いたいです。' },
-    { id: 'talk', label: '話したい', text: '話したいです。' },
   ],
+  // 要望 › その他(#203 段階 4 で新設)。すべて編集でき、赤い言葉は置かない。
+  // 静かにしてほしい・話したい・家族に会いたいは moodRequest の旧既定からここへ移した(id は元のまま)。
+  // 薬がほしいは現場の言い回しが要確認(#203)
+  requestsMore: [
+    { id: 'quiet', label: '静かにしてほしい', text: '静かにしてほしいです。' },
+    { id: 'talk', label: '話したい', text: '話したいです。' },
+    { id: 'family', label: '家族に会いたい', text: '家族に会いたいです。' },
+    { id: 'doctor', label: '先生と話したい', text: '先生と話したいです。' },
+    { id: 'medicine', label: '薬がほしい', text: '薬がほしいです。' },
+  ],
+  // 要望 › その他 › その他(#203 段階 4 で新設)。すべて編集でき、赤い言葉は置かない。
+  // 伝える文は、どれもラベルに「ほしいです。」を付けた形
+  requestsMore2: [
+    { id: 'wet-mouth', label: '口を湿らせてほしい', text: '口を湿らせてほしいです。' },
+    { id: 'wipe-body', label: '体を拭いてほしい', text: '体を拭いてほしいです。' },
+    { id: 'stay-with', label: 'そばにいてほしい', text: 'そばにいてほしいです。' },
+    { id: 'leave-alone', label: '一人にしてほしい', text: '一人にしてほしいです。' },
+    { id: 'hold-hand', label: '手を握ってほしい', text: '手を握ってほしいです。' },
+    { id: 'raise-bed', label: 'ベッドを起こしてほしい', text: 'ベッドを起こしてほしいです。' },
+  ],
+  // あいさつ(#203 段階 4 で駐車として新設)。ありがとうは要望(moodRequest)の旧既定からここへ移した
+  // (id は元の 'thanks' のまま)。段階 4 の 要望・要望 › その他 の表にありがとうは無く、本来の置き場は
+  // その他 › あいさつ(段階 6)である。要望の画面は 8 マスで満ちるため要望には残さず、言葉とデータを
+  // 消さないために、このグループだけを先に作る。段階 3 の気分(feelings。返事の下に画面だけ残した)の
+  // 駐車と同じ扱いで、画面(buildGreetingsMenu)はあるが、どの本人画面からも入口は置かない。
+  // フレーズ編集では「その他 › あいさつ」として編集できる。段階 6 でホームの「その他」から入口を作る
+  greetings: [{ id: 'thanks', label: 'ありがとう', text: 'ありがとう。' }],
   // 返事の編集できる言葉だけ(続けて・やめて・変えては menus.ts の固定項目。#203 段階 3)
   reply: [
     { id: 'wait', label: '待って', text: '待ってください。' },

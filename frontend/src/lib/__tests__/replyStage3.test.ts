@@ -164,7 +164,7 @@ describe('TC-08: 新グループの既定 id と、要望(moodRequest)から大�
 })
 
 describe('TC-10: normalizePhraseSets のグループキーと画面対応', () => {
-  it('8 グループすべてを受け入れ、未知のグループ(comfort / replyMore3)は捨てる', () => {
+  it('12 グループすべてを受け入れ、未知のグループ(comfort / replyMore3)は捨てる', () => {
     const one = (id: string) => [{ id, label: 'x', text: 'x。' }]
     const input: Record<string, unknown> = {}
     for (const group of PHRASE_GROUPS) input[group] = one(`id-${group}`)
@@ -172,7 +172,7 @@ describe('TC-10: normalizePhraseSets のグループキーと画面対応', () =
     input.replyMore3 = one('id-replyMore3')
     const result = normalizePhraseSets(input)
     expect(Object.keys(result).sort()).toEqual([...PHRASE_GROUPS].sort())
-    expect(PHRASE_GROUPS).toHaveLength(8)
+    expect(PHRASE_GROUPS).toHaveLength(12)
     for (const group of PHRASE_GROUPS) expect(result[group]).toHaveLength(1)
   })
 

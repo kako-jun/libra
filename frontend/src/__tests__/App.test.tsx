@@ -913,7 +913,7 @@ describe('App', () => {
     selectCaregiverTab(container, 'フレーズ')
     const editor = container.querySelector('.phrase-editor') as HTMLElement
     chooseRadio(editor, '要望')
-    expect(editor.querySelector('[role="alert"]')?.textContent).toContain('9件')
+    expect(editor.querySelector('[role="alert"]')?.textContent).toContain('10件')
   })
 
   it('Issue #6: 下限0.5秒で、0.2秒のキー押下は無視され0.6秒の押下は下限到達時点で決定される', () => {

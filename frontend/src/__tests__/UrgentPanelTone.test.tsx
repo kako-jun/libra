@@ -41,8 +41,12 @@ const CUSTOM: PhraseSets = {
 /** ホームからその画面へ行くまでに押すラベル(痛みの強さは場所ごと) */
 const ROUTES: { path: string[]; urgent: string[] }[] = [
   { path: [], urgent: [] },
-  { path: ['不快'], urgent: ['苦しい', '急ぎの追加'] },
-  { path: ['不快', 'その他'], urgent: [] },
+  { path: ['不快'], urgent: ['苦しい', '息ができない', '急ぎの追加'] },
+  {
+    path: ['不快', 'その他'],
+    urgent: ['気分が悪い', '吐きそう', '管が抜けた', '落ちそう'],
+  },
+  { path: ['不快', 'その他', 'その他'], urgent: [] },
   { path: ['不快', '痛い'], urgent: [] },
   { path: ['不快', '痛い', '頭'], urgent: ['とても'] },
   { path: ['不快', '痛い', '胸'], urgent: ['場所だけ', '少し', 'かなり', 'とても'] },
@@ -52,7 +56,9 @@ const ROUTES: { path: string[]; urgent: string[] }[] = [
   { path: ['返事', 'その他', 'その他'], urgent: [] },
   // 気分(気持ち)の App レベルの経路の照合は、段階 6 で その他 › 気持ち へ移って画面への入口が
   // 戻ったときに復活させる。それまで気分は画面への入口が無いため、経路の照合から外す(#203 段階 3)
-  { path: ['要望'], urgent: [] },
+  { path: ['要望'], urgent: ['来てほしい', '助けて'] },
+  { path: ['要望', 'その他'], urgent: [] },
+  { path: ['要望', 'その他', 'その他'], urgent: [] },
   { path: ['文字盤'], urgent: [] },
   { path: ['文字盤', 'あ行'], urgent: [] },
   { path: ['緊急'], urgent: [] },
@@ -107,7 +113,7 @@ describe('Issue #136: 色の付くパネルと伝達欄の色は同じ tone の�
 
   it('緊急中でも、色の付くパネルを押すと詳細に足され、伝達欄は赤くならない', () => {
     const view = open(['緊急', '戻る', '不快'])
-    expect(labels(view.container, '.tile-urgent')).toEqual(['苦しい', '急ぎの追加'])
+    expect(labels(view.container, '.tile-urgent')).toEqual(['苦しい', '息ができない', '急ぎの追加'])
     tap(view.container, '苦しい')
     expect(view.container.querySelector('.emergency-details')?.textContent).toBe('苦しい')
     expect(document.documentElement.dataset.messageTone).not.toBe('urgent')

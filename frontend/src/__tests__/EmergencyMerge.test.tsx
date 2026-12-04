@@ -264,8 +264,9 @@ describe('#203 段階 2: 赤いパネルは緊急に合流する', () => {
 
     it('全画面から集めた赤い定型文は、どれを押しても帯が立ち、詳細に入り、ホームへ戻る', () => {
       const routes = collectRedRoutes()
-      // 既定の赤: 不快の苦しい / 胸の 場所だけ・少し・かなり・とても / 胸以外の各部位の とても
-      expect(routes.length).toBe(1 + 4 + (DEFAULT_PHRASES.painLocation.length - 1))
+      // 既定の赤: 不快の 苦しい・息ができない / 不快 › その他の 気分が悪い・吐きそう・管が抜けた・落ちそう /
+      // 要望の 来てほしい・助けて(#203 段階 4)/ 胸の 場所だけ・少し・かなり・とても / 胸以外の各部位の とても
+      expect(routes.length).toBe(8 + 4 + (DEFAULT_PHRASES.painLocation.length - 1))
       for (const route of routes) {
         window.localStorage.clear()
         const view = render(() => <App />)

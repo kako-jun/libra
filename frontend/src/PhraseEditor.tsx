@@ -1,5 +1,5 @@
 // 介助者メニューのフレーズ編集(Issue #8)。
-// 編集できるのは 返事・返事 › その他・返事 › その他 › その他・返事 › 気分・不快・不快 › 痛い・不快 › その他・要望の「伝達メッセージ」項目だけ。
+// 編集できるのは 返事・返事 › その他・返事 › その他 › その他・返事 › 気分・不快・不快 › 痛い・不快 › その他・不快 › その他 › その他・要望・要望 › その他・要望 › その他 › その他・その他 › あいさつ(段階 6 で入口ができる駐車グループ)の「伝達メッセージ」項目だけ。
 // 緊急・戻る・はい・いいえ・続けて/やめて/変えて・下位画面への遷移項目・痛みの強さは
 // menus.ts が構造で固定するため、
 // ここからは触れない(ホームの緊急先頭、通常下位画面の戻る→緊急など §4.1 の固定項目規則を保つ)。
@@ -24,7 +24,8 @@ import type { Settings } from './lib/settings'
 
 /**
  * 編集先の一覧(Issue #145)。ホームからのパネルの階層を字下げで示す。name は実際のパネル名。
- * 上から読む順は PHRASE_GROUPS と同じ。気分は段階 3 ではまだ返事の下に置く(段階 6 で その他 › 気持ち へ移る)
+ * 上から読む順は PHRASE_GROUPS と同じ。気分は段階 3 ではまだ返事の下に置く(段階 6 で その他 › 気持ち へ移る)。
+ * あいさつは段階 4 では「その他」の下に駐車する(段階 6 で入口ができる)
  */
 interface PhraseTargetNode {
   name: string
@@ -50,10 +51,29 @@ export const PHRASE_TARGET_TREE: PhraseTargetNode[] = [
     group: 'discomfort',
     children: [
       { name: '痛い', group: 'painLocation' },
-      { name: 'その他', group: 'discomfortOther' },
+      {
+        name: 'その他',
+        group: 'discomfortOther',
+        children: [{ name: 'その他', group: 'discomfortMore' }],
+      },
     ],
   },
-  { name: '要望', group: 'moodRequest' },
+  {
+    name: '要望',
+    group: 'moodRequest',
+    children: [
+      {
+        name: 'その他',
+        group: 'requestsMore',
+        children: [{ name: 'その他', group: 'requestsMore2' }],
+      },
+    ],
+  },
+  // あいさつは段階 4 では入口の無い駐車グループ。段階 6 でホームの「その他」の下に付く
+  {
+    name: 'その他',
+    children: [{ name: 'あいさつ', group: 'greetings' }],
+  },
 ]
 
 function PhraseTargetList(props: {
@@ -203,6 +223,13 @@ export default function PhraseEditor(props: PhraseEditorProps) {
               >
                 <p class="phrase-note" role="note">
                   この文には「痛いです」が無いので、強さは「、とても」の形で付きます。句点で終わる文は句点の前に、句点がない文は末尾に付きます。
+                </p>
+              </Show>
+              {/* 赤い言葉(tone: 'urgent')は、項目の横に常に出す(menu-tree.md §4.4)。
+                  ラベルや文を変えても tone は残るので、赤い既定の言葉は書き換えても赤いまま */}
+              <Show when={phrase().tone === 'urgent'}>
+                <p class="phrase-note" role="note">
+                  押すと緊急になります。
                 </p>
               </Show>
               <Show when={phraseProblem(phrase())}>

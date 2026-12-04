@@ -537,12 +537,16 @@ async function checkFontSizeMonotonicity(chromium, port) {
     ['home+emergency', ['1', '3']],
     ['discomfort', ['6']],
     ['discomfortOther', ['6', '8']],
+    // 不快・要望の「その他」は、どちらの画面でも 8 番目(最後)
+    ['discomfortMore', ['6', '8', '8']],
     ['reply', ['5']],
     // 返事の「その他」は 8 番目(戻る/緊急/続けて/やめて/変えて/待って/わからない/その他)
     ['replyMore', ['5', '8']],
     ['replyMore2', ['5', '8', '8']],
     ['requests', ['7']],
-    // 気分(気持ち)は段階 6 で その他 › 気持ち へ移るまで画面への入口が無いため、ここには入れない(#203 段階 3)
+    ['requestsMore', ['7', '8']],
+    ['requestsMore2', ['7', '8', '8']],
+    // 気分(気持ち)とあいさつは段階 6 で その他 の下へ移るまで画面への入口が無いため、ここには入れない(#203 段階 3・4)
     ['pain', ['6', '3']],
     ['painIntensity', ['6', '3', '4']],
     ['urgentDetail', ['1']],
@@ -2091,16 +2095,22 @@ async function checkCaregiverChoices(chromium, port) {
             ),
           )
           const names = targets.map((t) => t.name).join(',')
-          if (names !== '返事,その他,その他,気分,不快,痛い,その他,要望')
+          if (
+            names !==
+            '返事,その他,その他,気分,不快,痛い,その他,その他,要望,その他,その他,その他,あいさつ'
+          )
             failures.push(`${name} 編集先 ${names}`)
           for (const t of targets) {
             if (t.height < 44) failures.push(`${name} 編集先 ${t.name} の高さ ${t.height}px`)
           }
           const indent = (index) => targets[index]?.left - targets[0]?.left
           if (
-            ![1, 2, 3, 5, 6].every((i) => indent(i) >= 20) ||
-            ![4, 7].every((i) => indent(i) === 0) ||
-            !(indent(2) > indent(1))
+            ![1, 2, 3, 5, 6, 7, 9, 10, 12].every((i) => indent(i) >= 20) ||
+            ![4, 8, 11].every((i) => indent(i) === 0) ||
+            !(indent(2) > indent(1)) ||
+            !(indent(7) > indent(6)) ||
+            !(indent(10) > indent(9)) ||
+            !(indent(12) > indent(11))
           ) {
             failures.push(`${name} 編集先の字下げが階層と違う`)
           }
