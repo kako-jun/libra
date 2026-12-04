@@ -12,6 +12,11 @@ export type PhraseGroup =
   | 'discomfortOther'
   | 'discomfortMore'
   | 'painLocation'
+  | 'painHead'
+  | 'painBack'
+  | 'painBelly'
+  | 'painArm'
+  | 'painLeg'
   | 'moodRequest'
   | 'requestsMore'
   | 'requestsMore2'
@@ -41,6 +46,11 @@ export const PHRASE_GROUPS: PhraseGroup[] = [
   'feelings',
   'discomfort',
   'painLocation',
+  'painHead',
+  'painBack',
+  'painBelly',
+  'painArm',
+  'painLeg',
   'discomfortOther',
   'discomfortMore',
   'moodRequest',
@@ -59,6 +69,12 @@ export const PHRASE_GROUP_LABELS: Record<PhraseGroup, string> = {
   feelings: '返事 › 気分',
   discomfort: '不快',
   painLocation: '不快 › 痛い',
+  // 痛い場所の細かい部位(#203 段階 5)。まとまりごとのグループで、介助者が編集できる
+  painHead: '不快 › 痛い › 頭・首',
+  painBack: '不快 › 痛い › 肩・背中・腰',
+  painBelly: '不快 › 痛い › おなか・お尻',
+  painArm: '不快 › 痛い › 腕・手',
+  painLeg: '不快 › 痛い › 脚・足',
   discomfortOther: '不快 › その他',
   discomfortMore: '不快 › その他 › その他',
   requestsMore: '要望 › その他',
@@ -80,6 +96,11 @@ export const PHRASE_GROUP_SCREEN: Record<PhraseGroup, ScreenId> = {
   discomfortOther: 'discomfortOther',
   discomfortMore: 'discomfortMore',
   painLocation: 'painLocation',
+  painHead: 'painHead',
+  painBack: 'painBack',
+  painBelly: 'painBelly',
+  painArm: 'painArm',
+  painLeg: 'painLeg',
   moodRequest: 'requests',
   requestsMore: 'requestsMore',
   requestsMore2: 'requestsMore2',
@@ -103,7 +124,14 @@ export const FIXED_ITEM_COUNT: Record<PhraseGroup, number> = {
   discomfort: 4, // 緊急・戻る・痛い→・その他→
   discomfortOther: 3, // 緊急・戻る・その他→
   discomfortMore: 2, // 緊急・戻る
-  painLocation: 2,
+  // 痛い場所の画面(#203 段階 5): 戻る・緊急・5 つのまとまりへの遷移が固定で、フレーズとして
+  // 画面に出るのは胸だけ(screenItemCount の注記を見る)。固定 7 + 胸 1 = 8 で満ちる
+  painLocation: 7,
+  painHead: 2, // 緊急・戻る
+  painBack: 2, // 緊急・戻る
+  painBelly: 2, // 緊急・戻る
+  painArm: 2, // 緊急・戻る
+  painLeg: 2, // 緊急・戻る
   moodRequest: 3, // 緊急・戻る・その他→
   requestsMore: 3, // 緊急・戻る・その他→
   requestsMore2: 2, // 緊急・戻る
@@ -158,13 +186,65 @@ export const DEFAULT_PHRASES: Record<PhraseGroup, Phrase[]> = {
     { id: 'cant-sleep', label: '眠れない', text: '眠れません。' },
     { id: 'numb', label: 'しびれる', text: 'しびれます。' },
   ],
-  painLocation: [
+  // 痛い場所(#203 段階 5 で具体化)。保存キー `painLocation` は変えない。
+  //
+  // 【互換の判断】段階 5 より前は、このグループの既定が 頭・胸・おなか・背中腰・手足・その他 の
+  // 6 か所で、介助者がこの一覧を編集して保存している端末がある。段階 5 の 痛い 画面は
+  // 「頭・首 / 胸 / 肩・背中・腰 / おなか・お尻 / 腕・手 / 脚・足」の並びで、まとまりへの遷移は
+  // menus.ts の構造で固定し、細かい部位はまとまりごとの新しいグループ(painHead など)に置く。
+  // このグループから画面に出るのは胸(id 'chest'。tone: 'urgent' の赤い経路)だけで、段階 5 より
+  // 前に保存された一覧に胸があれば、その編集内容(ラベル・文・赤フラグ)をそのまま使う。
+  // 胸以外の旧項目(頭・おなか・背中腰・手足・その他)は、保存データには残るが画面には出ない
+  // (部位は新しいグループの既定に置き換わったため。頭は painHead の 頭、おなかは painBelly の
+  // おなか、など)。保存値を自動で書き換え・削除はしない。正規化(normalizePhraseSets)は
+  // このグループを従来どおり受け入れるので、旧データでも壊れない。
+  painLocation: [{ id: 'chest', label: '胸', text: '胸が痛いです。', tone: 'urgent' }],
+  // 痛い場所の細かい部位(#203 段階 5)。まとまりごとに 6 か所、全部で 30 か所。
+  // どれも「○○が痛いです。」の文で、選ぶと強さの画面へ進む。左右はパネルで持たない
+  // (介助者が編集で「右ひざ」のような言葉を足せる)。かかとは既定に入れない(編集で足せる)
+  painHead: [
     { id: 'head', label: '頭', text: '頭が痛いです。' },
-    { id: 'chest', label: '胸', text: '胸が痛いです。', tone: 'urgent' },
+    { id: 'face', label: '顔', text: '顔が痛いです。' },
+    { id: 'eye', label: '目', text: '目が痛いです。' },
+    { id: 'ear', label: '耳', text: '耳が痛いです。' },
+    { id: 'mouth', label: '口・歯', text: '口・歯が痛いです。' },
+    { id: 'neck', label: '首・のど', text: '首・のどが痛いです。' },
+  ],
+  painBack: [
+    { id: 'shoulder', label: '肩', text: '肩が痛いです。' },
+    { id: 'back', label: '背中', text: '背中が痛いです。' },
+    { id: 'waist', label: '腰', text: '腰が痛いです。' },
+    // 脇腹・床ずれのところは現場の言い回しが要確認(#203)
+    { id: 'flank', label: '脇腹', text: '脇腹が痛いです。' },
+    { id: 'bedsore', label: '床ずれのところ', text: '床ずれのところが痛いです。' },
+    // 「ほかの場所」は、このまとまりの最後に置く(menu-tree.md §2)
+    { id: 'other-place', label: 'ほかの場所', text: 'ほかの場所が痛いです。' },
+  ],
+  painBelly: [
+    { id: 'solar-plexus', label: 'みぞおち', text: 'みぞおちが痛いです。' },
     { id: 'stomach', label: 'おなか', text: 'おなかが痛いです。' },
-    { id: 'back', label: '背中腰', text: '背中・腰が痛いです。' },
-    { id: 'limbs', label: '手足', text: '手足が痛いです。' },
-    { id: 'other', label: 'その他', text: 'その他の場所が痛いです。' },
+    { id: 'lower-belly', label: '下腹', text: '下腹が痛いです。' },
+    { id: 'buttocks', label: 'お尻', text: 'お尻が痛いです。' },
+    // 陰部・管・傷のところは現場の言い回しが要確認(#203)
+    { id: 'genitals', label: '陰部', text: '陰部が痛いです。' },
+    { id: 'tube-wound', label: '管・傷のところ', text: '管・傷のところが痛いです。' },
+  ],
+  painArm: [
+    { id: 'upper-arm', label: '二の腕', text: '二の腕が痛いです。' },
+    { id: 'elbow', label: 'ひじ', text: 'ひじが痛いです。' },
+    // 前腕は現場の言い回しが要確認(#203。現場では「腕」と言うことも多い)
+    { id: 'forearm', label: '前腕', text: '前腕が痛いです。' },
+    { id: 'wrist', label: '手首', text: '手首が痛いです。' },
+    { id: 'hand', label: '手', text: '手が痛いです。' },
+    { id: 'finger', label: '指', text: '指が痛いです。' },
+  ],
+  painLeg: [
+    { id: 'thigh', label: '太もも', text: '太ももが痛いです。' },
+    { id: 'knee', label: 'ひざ', text: 'ひざが痛いです。' },
+    { id: 'shin', label: 'すね', text: 'すねが痛いです。' },
+    { id: 'calf', label: 'ふくらはぎ', text: 'ふくらはぎが痛いです。' },
+    { id: 'ankle', label: '足首', text: '足首が痛いです。' },
+    { id: 'toes', label: '足先', text: '足先が痛いです。' },
   ],
   // 要望(#203 段階 4)。来てほしい・助けては新しく足す赤い言葉。トイレは不快から移した(id は元の 'toilet' のまま)。
   // 静かにしてほしい・話したい・家族に会いたいは 要望 › その他(requestsMore)へ移した。
@@ -261,8 +341,29 @@ export function phrasesFor(group: PhraseGroup, sets?: PhraseSets): Phrase[] {
   return custom.filter(isUsablePhrase)
 }
 
+/**
+ * 痛い場所として扱うフレーズグループ(#203 段階 5)。painLocation(胸)と、まとまりごとの
+ * 細かい部位(painHead など)。これらの項目は、選ぶと強さの画面へ進む(menus.ts)
+ */
+export const PAIN_PHRASE_GROUPS: PhraseGroup[] = [
+  'painLocation',
+  'painHead',
+  'painBack',
+  'painBelly',
+  'painArm',
+  'painLeg',
+]
+
 /** その画面の総項目数(緊急・戻る・遷移項目を含む) */
 export function screenItemCount(group: PhraseGroup, sets?: PhraseSets): number {
+  // 痛い画面に出る painLocation のフレーズは胸(id 'chest')だけなので、数えるのも胸だけ
+  // (段階 5 より前の保存一覧の胸以外の項目は画面に出ない。上の DEFAULT_PHRASES の注記を見る)。
+  // これにより、旧一覧を保存した端末でも痛い画面は 8 項目を超えない
+  if (group === 'painLocation') {
+    return (
+      FIXED_ITEM_COUNT[group] + (phrasesFor(group, sets).some((p) => p.id === 'chest') ? 1 : 0)
+    )
+  }
   return FIXED_ITEM_COUNT[group] + phrasesFor(group, sets).length
 }
 
