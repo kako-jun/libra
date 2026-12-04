@@ -1,7 +1,7 @@
 # Libra — メニューツリー（画面ごとのパネル表）
 
-> **この文書は #203 の新仕様。段階 2（§4 赤いパネル＝緊急への合流、§5 帯の解除ボタン、緊急の詳細の「管が抜けた」）と段階 3（§2 返事）と段階 4（§2 不快・要望）と段階 5（§2 不快 › 痛い）は実装済み。それ以外（段階 6〜8）は、実装の段階に従って追従するまで現行コードと異なる。**
-> 実装の段は末尾の「実装の段階」を見る。現行のコードは、ホームが 返事・不快・要望・文字盤（・モールス）の並びで、定型の言葉は 82 語（返事 16・不快 46（痛い場所 31 を含む）・要望 16・気分 3・あいさつ 1。赤い定型文は 苦しい・息ができない・気分が悪い・吐きそう・管が抜けた・落ちそう・来てほしい・助けて と痛みの一部）。あいさつの「ありがとう」は段階 4 でグループ `greetings` に駐車しただけで、段階 6 で その他 › あいさつ に入口ができるまで本人画面からは辿れない（フレーズ編集では編集できる）。気分は段階 6 で その他 › 気持ち へ移るまで、返事の下に画面だけ残る（返事の画面に気分への入口は無い）。
+> **この文書は #203 の新仕様。段階 2（§4 赤いパネル＝緊急への合流、§5 帯の解除ボタン、緊急の詳細の「管が抜けた」）と段階 3（§2 返事）と段階 4（§2 不快・要望）と段階 5（§2 不快 › 痛い）と段階 6（§2 ホームの「その他」と、その下の気持ち・あいさつ・まわり・聞きたい、文字盤・モールスの移動）は実装済み。それ以外（段階 7・8）は、実装の段階に従って追従するまで現行コードと異なる。**
+> 実装の段は末尾の「実装の段階」を見る。現行のコードは、ホームが 緊急・もう一度・はい・いいえ・返事・不快・要望・その他 の 8 マスで、定型の言葉は 122 語（返事 16・不快 46（痛い場所 31 を含む）・要望 16・その他 44（気持ち・あいさつ・まわり・聞きたいが、それぞれ 5 + 6）。赤い定型文は 苦しい・息ができない・気分が悪い・吐きそう・管が抜けた・落ちそう・来てほしい・助けて（要望と気持ちの両方）と痛みの一部）。文字盤とモールスは「その他」の中にある（モールスは介助者が OFF にしている間は空きマス）。
 
 この文書は、**本人画面のメニューの木（画面ごとのパネル・文言・赤の扱い・時間・アイコン）の正本**である。表の全文は、ここだけに置く。ほかの docs（`requirements.md`・`features.md`・`grid-layout.md`・`user-guide.md`・`overview.md`・`status-matrix.md`・`architecture.md`・`DESIGN.md`・README）は、規則と要点だけを書き、表はこの文書を参照する。食い違ったら、`requirements.md` の規則を優先し、そのうえでこの文書の表を直す。
 
@@ -501,14 +501,14 @@
 3. **返事（実装済み）**: 快 → 返事、待って・わからない、返事のその他とその下。大丈夫は要望の既定から返事 › その他へ移した。気分は段階 6 で移すまで返事の下に画面・フレーズだけ残し、返事の画面には入口を置かない（8 マスで満ちるため）。
 4. **不快と要望の作り直し（実装済み）**: 赤い言葉（息ができない・気分が悪い・吐きそう・管が抜けた・落ちそう・来てほしい・助けて）、トイレの移動、その他とその他 › その他。新しい保存キーは `discomfortMore`・`requestsMore`・`requestsMore2`・`greetings`。ありがとうは、あいさつのグループ `greetings` を作ってそこへ駐車した（段階 6 で入口を作る。要望の画面には残さない）。完了条件: 赤い言葉を自動で集めて全部押し、緊急に合流することを確かめる。
 5. **痛い場所の具体化（実装済み）**: 5 つのまとまりと胸（まとまり 5 つの細かい部位が 30 か所）。`painLocation` の既定値と、まとまりの画面。帯の文（例: ひざがとても痛い）。完了条件: どの部位でも「とても」が緊急に合流する。胸の経路は 4 回押しのまま。ほかは 5 回押し。実装: まとまりの画面 ID と保存キーは `painHead`・`painBack`・`painBelly`・`painArm`・`painLeg`（画面 ID とフレーズグループで同じ名前）。保存キー `painLocation` は変えず、このグループから画面に出るのは胸（id `chest`）だけにした。段階 5 より前に `painLocation` を編集して保存した端末では、胸の編集内容はそのまま使われ、胸以外の旧項目（頭・おなか・背中腰・手足・その他）は保存には残るが画面には出ない（部位はまとまりの画面に置き換わった。保存値の自動書き換えはしない。`lib/phrases.ts` の `painLocation` の注記が正本）。
-6. **ホームの「その他」**（新しい画面 ID は、今ある保存キー `feelings` などと衝突しない名前にする。気持ちの画面に `feelings` をそのまま使わない）: その他の画面、気持ち・あいさつ・まわり・聞きたい、文字盤・モールスの移動、ホームの 10 マスの撤去、e2e を道順（例 `['その他','気持ち']`）で書く形に直す（`?dev` の数字キー移動をやめ、画面に出ているラベルを探して数字キーを押す補助関数を `lib.mjs` に足す）。
+6. **ホームの「その他」（実装済み）**: その他の画面、気持ち・あいさつ・まわり・聞きたい、文字盤・モールスの移動、ホームの 10 マスの撤去、e2e を道順（例 `['その他','気持ち']`）で書く形に直した（`?dev` の数字キー移動をやめ、画面に出ているラベルを探して数字キーを押す補助関数 `pressLabel` / `pressLabels` を `lib.mjs` に足した）。実装: 新しい画面 ID は `homeOther`（その他の画面）と、保存キー（`feelings`・`greetings`・`surroundings`・`questions`）と衝突させないための `feelingsMain`・`greetingsMain`・`surroundingsMain`・`questionsMain`（本体画面）と、フレーズグループと同じ名前の `feelingsMore`・`greetingsMore`・`surroundingsMore`・`questionsMore`（その他の画面）。新しいフレーズグループは `feelingsMore`・`greetingsMore`・`surroundings`・`surroundingsMore`・`questions`・`questionsMore`。気持ちの画面は段階 3 からあるグループ `feelings` を、あいさつの画面は段階 4 で駐車したグループ `greetings` をそのまま使い、保存キーは変えていない。気持ちの既定は表の 5 つ（助けて（赤）・不安・さみしい・こわい・つらい）に差し替え、落ち着かないは `feelingsMore` へ移した（id は元のまま）。段階 6 より前に `feelings` を編集して保存した端末では、保存した値がそのまま使われ、新しい既定は出ない（§4.4 と同じ扱い。自動で書き換えない）。ホームはモールスの有無にかかわらず常に 8 項目で、モールスが OFF の間は「その他」の画面の最後が空きマスになる（位置は動かない）。文字盤・モールスの親は「その他」になり、パンくずは「ホーム › その他 › 文字盤」になる。「その他」の画面の題は「その他」、その下の その他 の画面の題も「その他」にそろえた。
 7. **アイコンの追加**: §6 のとおり。完了条件: 全部のアイコンを並べた一覧の画像がテーマ別にある。コントラストの実測が 3:1 以上。オフラインでも表示される。最小セルでもラベルが枠の帯に食い込まない。kako-jun が目で確かめている。
 8. **編集済みのまとまりへの注意**: 新しい既定の言葉（赤い言葉を含む）が出ていない、編集済みのまとまりにだけ、常に注意を出す。
 
 **コードの変更先（予定）**
 
-- `lib/menus.ts`: ScreenId と各画面の定義（親・題・案内）を足す（「その他」の画面の題は、どれも「その他」にそろえる。段階 5 まで実装済み。痛い場所のまとまりの画面 `painHead`・`painBack`・`painBelly`・`painArm`・`painLeg` を足した）。`URGENT_DETAIL_ITEMS` に管が抜けたを足す。`transmissionTone` の役割を変える。
-- `lib/phrases.ts`: 新しいまとまり `reply`・`replyMore`・`replyMore2`・`discomfortMore`・`requestsMore`・`requestsMore2`・`greetings`（ここまで段階 3・4 で実装済み）・`painHead`・`painBack`・`painBelly`・`painArm`・`painLeg`（段階 5 で実装済み）・`feelingsMore`・`greetingsMore`・`surroundings`・`surroundingsMore`・`questions`・`questionsMore`。今ある保存キー（`feelings`・`moodRequest`・`discomfort`・`discomfortOther`・`painLocation`）は変えない。既定値の赤い言葉に `tone: 'urgent'` を付ける。
+- `lib/menus.ts`: ScreenId と各画面の定義（親・題・案内）を足す（「その他」の画面の題は、どれも「その他」にそろえる。段階 6 まで実装済み。痛い場所のまとまりの画面 `painHead`・`painBack`・`painBelly`・`painArm`・`painLeg`（段階 5）と、その他の画面 `homeOther`・気持ち `feelingsMain`・あいさつ `greetingsMain`・まわり `surroundingsMain`・聞きたい `questionsMain` と、その下の `feelingsMore`・`greetingsMore`・`surroundingsMore`・`questionsMore`（段階 6）を足した）。`URGENT_DETAIL_ITEMS` に管が抜けたを足す。`transmissionTone` の役割を変える。
+- `lib/phrases.ts`: 新しいまとまり `reply`・`replyMore`・`replyMore2`・`discomfortMore`・`requestsMore`・`requestsMore2`・`greetings`（ここまで段階 3・4 で実装済み）・`painHead`・`painBack`・`painBelly`・`painArm`・`painLeg`（段階 5 で実装済み）・`feelingsMore`・`greetingsMore`・`surroundings`・`surroundingsMore`・`questions`・`questionsMore`（段階 6 で実装済み）。今ある保存キー（`feelings`・`moodRequest`・`discomfort`・`discomfortOther`・`painLocation`）は変えない。既定値の赤い言葉に `tone: 'urgent'` を付ける。
 - `lib/emergencyState.ts`: 詳細の受け入れ方。
 - `App.tsx`: `raiseEmergency`、帯の解除ボタン、介助者メニューの「緊急を解除」の撤去。`PhraseEditor.tsx`: 赤い言葉の注意。`TileIcon.tsx`・`globals.css`: アイコン。
 - テストは、赤い言葉を全画面のメニューから自動で集めて全部押すと、緊急になり、帯にラベルが出て、ホームへ戻ること、再読み込みのあとも帯が残ること、同じ言葉を緊急の詳細から押しても二重に積まれないことを足す。介助者メニューの解除を使う既存の単体テスト・e2e は、帯のボタンに書き換える。

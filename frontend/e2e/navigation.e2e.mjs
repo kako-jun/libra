@@ -91,10 +91,19 @@ async function checkBackNavigationAndEmergencyRetention(chromium, port) {
       ['requests', ['要望']],
       ['requestsMore', ['要望', 'その他']],
       ['requestsMore2', ['要望', 'その他', 'その他']],
-      // 気分(気持ち)とあいさつは段階 6 で その他 の下へ移るまで画面への入口が無いため、経路の照合から外す(#203 段階 3・4)
-      ['letters', ['文字盤']],
-      ['lettersRow', ['文字盤', 'あ行']],
-      ['morse', ['モールス']],
+      // ホームの「その他」と、その下の画面(#203 段階 6)。文字盤・モールスも その他 の下へ移った
+      ['homeOther', ['その他']],
+      ['feelingsMain', ['その他', '気持ち']],
+      ['feelingsMore', ['その他', '気持ち', 'その他']],
+      ['greetingsMain', ['その他', 'あいさつ']],
+      ['greetingsMore', ['その他', 'あいさつ', 'その他']],
+      ['surroundingsMain', ['その他', 'まわり']],
+      ['surroundingsMore', ['その他', 'まわり', 'その他']],
+      ['questionsMain', ['その他', '聞きたい']],
+      ['questionsMore', ['その他', '聞きたい', 'その他']],
+      ['letters', ['その他', '文字盤']],
+      ['lettersRow', ['その他', '文字盤', 'あ行']],
+      ['morse', ['その他', 'モールス']],
     ]
     for (const [screen, path] of routes) {
       let parentLabels = []
@@ -285,9 +294,10 @@ async function checkBreadcrumbNotTruncated(chromium, port) {
       await open('胸')
       await measure('painIntensity', ['ホーム', '不快', '胸', '痛みの強さ'])
       await home()
+      await open('その他')
       await open('文字盤')
       await open('あ行')
-      await measure('lettersRow', ['ホーム', '文字盤', 'あ行', '文字盤・文字'])
+      await measure('lettersRow', ['ホーム', 'その他', '文字盤', 'あ行', '文字盤・文字'])
       if (width !== 360) {
         // 介助者が付けた 18 字の自作ラベル。1 項目だけで列に入りきらないので、その項目の中で折り返す
         await home()
@@ -589,6 +599,7 @@ async function checkIdleRing(chromium, port) {
 
       if (await ringState(SELF)) fail('ホームに円がある')
       // 右下が空きマスの文字盤: 専用の行を作らず(盤面は画面の下端まで)、円は空きマスの中に収まる
+      await tapTile('その他')
       await tapTile('文字盤')
       await page.clock.runFor(200)
       checkPlace(await ringState(SELF), '文字盤')

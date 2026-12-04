@@ -62,6 +62,34 @@ export function launchBrowser(chromium) {
 }
 
 /**
+ * 画面に出ているラベルを探して、その項目の番号キー(?dev の数字キー直接実行)を押す(#203 段階 6)。
+ * 道順は項目の位置(数字)ではなくラベルで書く。ホームや画面の並びが変わっても、ラベルが同じなら
+ * 道順はそのまま使える。ページは ?dev 付きで開いておくこと(showDevNumbers のときだけ数字キーが効く)。
+ * 数字キーで直接実行できるのは先頭 9 項目まで(App.tsx)。対象が無い・9 項目より後ろなら例外にする。
+ */
+export async function pressLabel(page, label) {
+  const index = await page.evaluate((expected) => {
+    const tiles = [...document.querySelectorAll('.grid-board .tile')]
+    return tiles.findIndex(
+      (tile) => tile.querySelector('.tile-label')?.textContent === expected,
+    )
+  }, label)
+  if (index < 0) throw new Error(`ラベル「${label}」のパネルが画面に無い`)
+  if (index > 8) {
+    throw new Error(`ラベル「${label}」は ${index + 1} 番目で、数字キーでは押せない(先頭 9 項目まで)`)
+  }
+  await page.keyboard.press(String(index + 1))
+}
+
+/** ラベルの道順(例: ['その他', '気持ち'])を順に押す。各押下のあとは画面遷移を少し待つ。 */
+export async function pressLabels(page, labels, waitMs = 80) {
+  for (const label of labels) {
+    await pressLabel(page, label)
+    if (waitMs > 0) await page.waitForTimeout(waitMs)
+  }
+}
+
+/**
  * items の各要素に fn を適用する。同時に走らせるのは limit 件まで(既定は E2E_CONCURRENCY か 3)。
  * 結果は items の並びのまま返す(失敗メッセージの順序が実行の速さで変わらない)。
  * 1 つの検査の中の、互いに独立な画面サイズなどを並列に回すのに使う(Issue #186)。
