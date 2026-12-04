@@ -48,7 +48,7 @@ It does not replace a nurse call or hospital system. It sits beside them: a last
 - **Frontend**: Vite + SolidJS + TypeScript + Web Speech API
 - **Backend**: Hono on Cloudflare Workers + TypeScript
 - **CI**: GitHub Actions, same shape as Esuna
-- **Docs**: `docs/` mirrors Esuna's document set. The menu tree (every screen's panels, the red panels that raise an emergency, timings, icon assignment) is specified in `docs/menu-tree.md`; Issue #203 redesigns it, and the docs state the new spec ahead of the code (marked, until implemented)
+- **Docs**: `docs/` mirrors Esuna's document set. The menu tree (every screen's panels, the red panels that raise an emergency, timings, icon assignment) is specified in `docs/menu-tree.md`; Issue #203 redesigns it; stages 2-4 are implemented and the docs state the remaining spec ahead of the code (marked, until implemented)
 
 ### Local Setup
 
