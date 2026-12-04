@@ -85,14 +85,15 @@ describe('Issue #136: 色の付くパネルと伝達欄の色は同じ tone の�
     )
 
   for (const { path, urgent } of ROUTES) {
-    it(`${path.join(' → ') || 'ホーム'}: 色の付くパネルは [${urgent.join('・')}]`, () => {
+    // 経路をたどる描画は遅い環境では既定の 5 秒を超えるので、明示的なタイムアウトを付ける(#203、8af14e9 と同じ流儀)
+    it(`${path.join(' → ') || 'ホーム'}: 色の付くパネルは [${urgent.join('・')}]`, { timeout: 60_000 }, () => {
       const view = open(path)
       expect(labels(view.container, '.tile-urgent')).toEqual(urgent)
     })
 
     // 緊急の詳細の画面では、もともと全部の詳細が緊急に積まれる(色は付けない)ので、この照合から外す
     const pressIt = it.skipIf(path[0] === '緊急')
-    pressIt(`${path.join(' → ') || 'ホーム'}: 各パネルを押して緊急に合流するのは、色の付くパネルだけ`, () => {
+    pressIt(`${path.join(' → ') || 'ホーム'}: 各パネルを押して緊急に合流するのは、色の付くパネルだけ`, { timeout: 60_000 }, () => {
       const first = open(path)
       const all = labels(first.container, '.tile')
       first.unmount()
