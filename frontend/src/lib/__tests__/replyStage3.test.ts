@@ -107,7 +107,7 @@ describe('TC-05: 押す回数(ホーム→返事→その他→その他→言�
 describe('TC-07: 返事(reply)の既定と、編集による置き換え', () => {
   it('既定は 待って・わからない の 2 語だけ', () => {
     expect(DEFAULT_PHRASES.reply).toEqual([
-      { id: 'wait', label: '待って', text: '待ってください。' },
+      { id: 'wait', label: '待って', text: '待ってください。', icon: 'wait' },
       { id: 'dont-know', label: 'わからない', text: 'わかりません。' },
     ])
   })

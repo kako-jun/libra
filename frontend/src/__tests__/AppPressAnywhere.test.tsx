@@ -154,10 +154,10 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       expect(vibrations().length - before).toBe(2)
     })
 
-    it('パネルのアイコン(SVG)を押しても、押したパネルだけ', () => {
+    it('パネルのアイコン(画像)を押しても、押したパネルだけ', () => {
       const { container } = render(() => <App />)
       scanToYes(container)
-      press($(tile(container, 'いいえ') as HTMLElement, 'svg.tile-icon'))
+      press($(tile(container, 'いいえ') as HTMLElement, 'picture.tile-icon img'))
       expect(shownMessage(container)).toBe('いいえ。')
     })
 

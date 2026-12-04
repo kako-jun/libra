@@ -39,7 +39,12 @@ describe('S4-01: DEFAULT_PHRASES.discomfort の完全な固定(不快)', () => {
       { id: 'suffering', label: '苦しい', text: '苦しいです。', tone: 'urgent' },
       { id: 'cant-breathe', label: '息ができない', text: '息ができません。', tone: 'urgent' },
       { id: 'phlegm', label: '痰を取ってほしい', text: '痰を取ってほしいです。' },
-      { id: 'reposition', label: '体の向きを変えたい', text: '体の向きを変えたいです。' },
+      {
+        id: 'reposition',
+        label: '体の向きを変えたい',
+        text: '体の向きを変えたいです。',
+        icon: 'turn',
+      },
     ])
   })
 
@@ -74,7 +79,7 @@ describe('S4-02: DEFAULT_PHRASES.discomfortOther の完全な固定(不快 › �
       { id: 'nausea', label: '吐きそう', text: '吐きそうです。', tone: 'urgent' },
       { id: 'tube-out', label: '管が抜けた', text: '管が抜けました。', tone: 'urgent' },
       { id: 'about-to-fall', label: '落ちそう', text: 'ベッドから落ちそうです。', tone: 'urgent' },
-      { id: 'feverish', label: '熱っぽい', text: '熱っぽいです。' },
+      { id: 'feverish', label: '熱っぽい', text: '熱っぽいです。', icon: 'fever' },
     ])
   })
 
@@ -111,9 +116,9 @@ describe('S4-02: DEFAULT_PHRASES.discomfortOther の完全な固定(不快 › �
 describe('S4-03: DEFAULT_PHRASES.discomfortMore の完全な固定(不快 › その他 › その他)', () => {
   it('暑い・寒い・喉が渇いた・かゆい・眠れない・しびれる の 6 語で、赤は無い', () => {
     expect(DEFAULT_PHRASES.discomfortMore).toEqual([
-      { id: 'hot', label: '暑い', text: '暑いです。' },
-      { id: 'cold', label: '寒い', text: '寒いです。' },
-      { id: 'thirsty', label: '喉が渇いた', text: '喉が渇きました。' },
+      { id: 'hot', label: '暑い', text: '暑いです。', icon: 'hot' },
+      { id: 'cold', label: '寒い', text: '寒いです。', icon: 'cold' },
+      { id: 'thirsty', label: '喉が渇いた', text: '喉が渇きました。', icon: 'drink' },
       { id: 'itchy', label: 'かゆい', text: 'かゆいです。' },
       { id: 'cant-sleep', label: '眠れない', text: '眠れません。' },
       { id: 'numb', label: 'しびれる', text: 'しびれます。' },
@@ -149,9 +154,14 @@ describe('S4-04/S4-21/S4-22: DEFAULT_PHRASES.moodRequest の完全な固定(要�
     expect(DEFAULT_PHRASES.moodRequest).toEqual([
       { id: 'come-here', label: '来てほしい', text: '来てほしいです。', tone: 'urgent' },
       { id: 'help', label: '助けて', text: '助けてください。', tone: 'urgent' },
-      { id: 'toilet', label: 'トイレ', text: 'トイレに行きたいです。' },
-      { id: 'diaper', label: 'おむつを替えてほしい', text: 'おむつを替えてほしいです。' },
-      { id: 'sleep', label: '眠りたい', text: '眠りたいです。' },
+      { id: 'toilet', label: 'トイレ', text: 'トイレに行きたいです。', icon: 'toilet' },
+      {
+        id: 'diaper',
+        label: 'おむつを替えてほしい',
+        text: 'おむつを替えてほしいです。',
+        icon: 'diaper',
+      },
+      { id: 'sleep', label: '眠りたい', text: '眠りたいです。', icon: 'sleep' },
     ])
   })
 
@@ -199,8 +209,8 @@ describe('S4-05: DEFAULT_PHRASES.requestsMore の完全な固定(要望 › そ�
       { id: 'quiet', label: '静かにしてほしい', text: '静かにしてほしいです。' },
       { id: 'talk', label: '話したい', text: '話したいです。' },
       { id: 'family', label: '家族に会いたい', text: '家族に会いたいです。' },
-      { id: 'doctor', label: '先生と話したい', text: '先生と話したいです。' },
-      { id: 'medicine', label: '薬がほしい', text: '薬がほしいです。' },
+      { id: 'doctor', label: '先生と話したい', text: '先生と話したいです。', icon: 'doctor' },
+      { id: 'medicine', label: '薬がほしい', text: '薬がほしいです。', icon: 'medicine' },
     ])
     const items = buildMenu('requestsMore')
     expect(labels(items)).toEqual([
@@ -228,11 +238,26 @@ describe('S4-06: DEFAULT_PHRASES.requestsMore2 の完全な固定(要望 › そ
   it('6 語とも「ほしいです。」の形で、赤は無い', () => {
     expect(DEFAULT_PHRASES.requestsMore2).toEqual([
       { id: 'wet-mouth', label: '口を湿らせてほしい', text: '口を湿らせてほしいです。' },
-      { id: 'wipe-body', label: '体を拭いてほしい', text: '体を拭いてほしいです。' },
+      {
+        id: 'wipe-body',
+        label: '体を拭いてほしい',
+        text: '体を拭いてほしいです。',
+        icon: 'towel',
+      },
       { id: 'stay-with', label: 'そばにいてほしい', text: 'そばにいてほしいです。' },
       { id: 'leave-alone', label: '一人にしてほしい', text: '一人にしてほしいです。' },
-      { id: 'hold-hand', label: '手を握ってほしい', text: '手を握ってほしいです。' },
-      { id: 'raise-bed', label: 'ベッドを起こしてほしい', text: 'ベッドを起こしてほしいです。' },
+      {
+        id: 'hold-hand',
+        label: '手を握ってほしい',
+        text: '手を握ってほしいです。',
+        icon: 'hold-hand',
+      },
+      {
+        id: 'raise-bed',
+        label: 'ベッドを起こしてほしい',
+        text: 'ベッドを起こしてほしいです。',
+        icon: 'bed',
+      },
     ])
   })
 

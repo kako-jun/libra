@@ -39,6 +39,11 @@
      暗い面に反転する(白縁・二重枠は持たない)。文字色もここで反転する */
   --scan-text: #f3fbf7;
   --scan-text-muted: #c9ecd9;
+  /* #203 段階 7: タイルのアイコンは黒単色の画像で、色はこの filter で変える
+     (menu-tree.md §6.4。値は none か invert(1) だけ)。ライトは黒のまま、
+     スキャン中(暗い面)だけ白に反転する。高コントラスト・ライトもこの値を引き継ぐ */
+  --icon-filter: none;
+  --scan-icon-filter: invert(1);
   --caregiver-panel-bg: #ffffff;
   --caregiver-status-ok-bg: #eafaf1;
   --caregiver-status-ok-border: #86efac;
@@ -72,6 +77,10 @@
   --scan-ring: #facc15;
   --scan-text: #eafaf1;
   --scan-text-muted: #c9ecd9;
+  /* #203 段階 7: ダークは通常・スキャン中とも白に反転する(§6.4)。
+     高コントラスト・ダークもこの値を引き継ぐ */
+  --icon-filter: invert(1);
+  --scan-icon-filter: invert(1);
   --caregiver-panel-bg: #14261f;
   --caregiver-status-ok-bg: #123a29;
   --caregiver-status-ok-border: #4ade80;
@@ -2432,11 +2441,21 @@ h1[data-fit='wrap'] {
   height: 1em;
   margin-right: 0.18em;
   vertical-align: -0.14em;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  /* #203 段階 7: 絵は黒単色の画像(picture)。色はテーマの filter で変える(§6.4)。
+     押せない「もう一度」では、ラベルと同じく薄くなる(.tile-unavailable .tile-label の
+     opacity が、ラベルの中にあるアイコンにもそのまま効く) */
+  filter: var(--icon-filter);
+}
+
+.tile-icon-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* スキャンの輪が来ているタイルの絵は、暗い面に合わせて反転する(§6.4) */
+.tile.scanning .tile-icon {
+  filter: var(--scan-icon-filter);
 }
 
 /* セルの高さに余裕があるとき(タブレットなど)は、アイコンをラベルの上に大きく置く。
@@ -2452,7 +2471,7 @@ h1[data-fit='wrap'] {
 
 /* ===================================================================
    ホームのラベルの大きさ(Issue #115・#123、PR #124 レビュー M2)。
-   ホームは「その他」を除く項目がアイコン付き（「その他」に付くのは段階 7）。アイコンをラベルと同じ行に置くセルだけ、アイコン + 4 文字
+   ホームは全項目がアイコン付き(「その他」のキー `more` は段階 7 で割り当てたが、絵は未採用でまだ出ない)。アイコンをラベルと同じ行に置くセルだけ、アイコン + 4 文字
    (もう一度・モールス)が 1 行に入る 5.3 文字ぶんを上限にする。アイコンを上に置くセル
    (高さ 100px 以上)は通常の 4.02 文字ぶんに戻す。文字サイズが大・特大でもアイコンは隠さない
    (Issue #193。以前は大・特大で同じ行のアイコンを隠して 4.02 に戻していたが、スマホで常にアイコンを
@@ -2530,6 +2549,30 @@ h1[data-fit='wrap'] {
   .grid-board.grid-home .tile-icon {
     width: min(1.9em, calc(100cqb - 2.45em));
     height: min(1.9em, calc(100cqb - 2.45em));
+  }
+}
+
+/* ===================================================================
+   下の画面のラベルの大きさ(#203 段階 7。menu-tree.md §6.4 の配置の規則 #127・#193)。
+   ホームだけだった 2 つの規則を、下の画面にも広げる:
+   - アイコンをラベルと同じ行に置くパネルは、ラベルの幅の上限を 5.3 文字ぶんにする
+     (アイコンのあるパネルだけ。:has で絵のあるタイルに限る。戻る・緊急は常に対象で、
+     フレーズや遷移のパネルは、採用済みの絵が出ている間だけ対象になる)
+   - アイコンをラベルの上に置くセルでは、入りきらないときに文字を小さくせず絵を縮める
+     (下の画面のラベルは 2 行ありうるので、確保する高さは ラベル 2 行 2.3em +
+     予告 2 行 1.1em + アイコン下の余白 0.12em + 丸めの余裕 0.03em = 3.55em。
+     予告の無いパネルでは、そのぶん絵が小さめに出るだけで、文字には影響しない)
+   =================================================================== */
+@container (not (min-height: 150px)) {
+  .grid-board:not(.grid-home):not(.grid-letters) .tile:has(.tile-icon) {
+    --label-fit-chars: 5.3;
+  }
+}
+
+@container (min-height: 150px) {
+  .grid-board:not(.grid-home):not(.grid-letters) .tile-icon {
+    width: min(1.9em, calc(100cqb - 3.55em));
+    height: min(1.9em, calc(100cqb - 3.55em));
   }
 }
 

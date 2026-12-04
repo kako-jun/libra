@@ -733,16 +733,29 @@ describe('痛みの強さ・返事/要望・気分(Issue #12・#203 段階 3)', 
 })
 
 describe('アイコンは項目の id でなく icon(種類)で決まる(Issue #194)', () => {
-  it('痛い場所の細かい部位「背中」(id back)にアイコンは無く、「戻る」だけが back のアイコンを持つ', () => {
+  it('痛い場所の細かい部位「背中」(id back)のアイコンは part-back-part で、「戻る」の back とは別キー(段階 7)', () => {
     const items = buildMenu('painBack', {})
     const backPhrase = items.find((i) => i.label === '背中')
     expect(backPhrase?.id).toBe('back')
-    expect(backPhrase?.icon).toBeUndefined()
+    // 段階 7 で §6.2 の割り当てが入り、背中はフレーズの icon フィールドで part-back-part を持つ。
+    // id が 'back' でも「戻る」のキーにはならない(id では決めない。#194 は維持)
+    expect(backPhrase?.icon).toBe('part-back-part')
+    expect(backPhrase?.icon).not.toBe('back')
     expect(items.find((i) => i.label === '戻る')?.icon).toBe('back')
   })
 
   it('介助者が追加したフレーズの id が icon キーと同じでも、アイコンは付かない', () => {
-    const keys = ['emergency', 'repeat', 'yes', 'no', 'comfort', 'discomfort', 'requests', 'back']
+    const keys = [
+      'emergency',
+      'repeat',
+      'yes',
+      'no',
+      'reply',
+      'more',
+      'discomfort',
+      'requests',
+      'back',
+    ]
     const phrases = {
       discomfort: keys.map((id) => ({ id, label: `x${id}`, text: `${id}。` })),
     }
@@ -761,11 +774,12 @@ describe('アイコンは項目の id でなく icon(種類)で決まる(Issue #
       ['repeat', 'repeat'],
       ['yes', 'yes'],
       ['no', 'no'],
-      ['reply-nav', 'comfort'],
+      // 段階 7: 返事は comfort(廃止)でなく reply、その他は more を持つ(§6.2)。
+      // どちらも絵は未採用なので、画面にはまだ出ない(TileIcon が何も描かない)
+      ['reply-nav', 'reply'],
       ['discomfort-nav', 'discomfort'],
       ['requests-nav', 'requests'],
-      // 「その他」は段階 7 でアイコン(more)を付けるまで持たない(menu-tree.md §6・§8)
-      ['home-other-nav', undefined],
+      ['home-other-nav', 'more'],
     ])
     // 文字盤・モールスのアイコンは、「その他」の画面の中でも従来どおり付く
     const other = buildMenu('homeOther', { morseEnabled: true })

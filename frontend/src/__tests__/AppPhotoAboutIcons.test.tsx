@@ -402,11 +402,18 @@ describe('Issue #113 / #115: パンくずの家アイコン・タイルのアイ
     const check = () => {
       for (const label of tileLabels(container)) {
         const t = tile(container, label)
-        const icon = t.querySelector('svg.tile-icon')
-        // 「その他」のアイコン(more)は段階 7 で足す(menu-tree.md §6)。それ以外は従来どおり付く
-        if (label === 'その他') expect(icon, label).toBeNull()
+        // 段階 7: アイコンは SVG でなく picture.tile-icon > img(採用済みの絵だけが出る)
+        const icon = t.querySelector('picture.tile-icon')
+        // 返事(reply)・その他(more)は段階 7 でキーが付いたが絵が未採用なので、まだ出ない(§6.1)
+        if (label === '返事' || label === 'その他') expect(icon, label).toBeNull()
         else expect(icon, label).not.toBeNull()
-        if (icon) expect(icon.getAttribute('aria-hidden'), label).toBe('true')
+        if (icon) {
+          expect(icon.getAttribute('aria-hidden'), label).toBe('true')
+          const img = icon.querySelector('img')
+          expect(img, label).not.toBeNull()
+          expect(img?.getAttribute('alt'), label).toBe('')
+          expect(img?.getAttribute('src'), label).toMatch(/^data:image\/png;base64,/)
+        }
         expect(t.getAttribute('aria-label'), label).toBe(label)
       }
     }
@@ -415,24 +422,31 @@ describe('Issue #113 / #115: パンくずの家アイコン・タイルのアイ
     check()
     tap(container, 'はい')
     check()
-    // 「その他」の中では、文字盤・モールスにアイコンが付く(気持ち等のアイコンは段階 7)
+    // 「その他」の中では、文字盤・モールスにアイコンが付く。
+    // 気持ち(feelings)・あいさつ(greet)・聞きたい(question)は段階 7 でキーが付いたが
+    // 絵が未採用、まわりはキー自体が無いので、どれも出ない
     tap(container, 'その他')
     expect(tileLabels(container)).toContain('モールス')
     for (const label of ['文字盤', 'モールス']) {
-      const icon = tile(container, label).querySelector('svg.tile-icon')
+      const icon = tile(container, label).querySelector('picture.tile-icon')
       expect(icon, label).not.toBeNull()
       expect(icon?.getAttribute('aria-hidden'), label).toBe('true')
+    }
+    for (const label of ['気持ち', 'あいさつ', 'まわり', '聞きたい']) {
+      expect(tile(container, label).querySelector('picture.tile-icon'), label).toBeNull()
     }
   })
 
   it('下位画面では「戻る」にアイコンが付き、介助者が編集できるフレーズ項目には付かない', () => {
     const { container } = render(() => <App />)
     tap(container, '要望')
-    expect(tile(container, '戻る').querySelector('svg.tile-icon')).not.toBeNull()
+    expect(tile(container, '戻る').querySelector('picture.tile-icon')).not.toBeNull()
     const phraseLabels = tileLabels(container).filter((l) => l !== '戻る' && l !== '緊急')
     expect(phraseLabels.length).toBeGreaterThan(0)
     for (const label of phraseLabels) {
-      expect(tile(container, label).querySelector('svg.tile-icon'), label).toBeNull()
+      // 要望のフレーズは段階 7 でキー(toilet 等)が付いたが、絵が未採用なので出ない。
+      // 赤い言葉(来てほしい・助けて)はキー自体が無い
+      expect(tile(container, label).querySelector('picture.tile-icon'), label).toBeNull()
     }
   })
 
@@ -441,8 +455,10 @@ describe('Issue #113 / #115: パンくずの家アイコン・タイルのアイ
     tap(container, '不快')
     tap(container, '痛い')
     tap(container, '肩・背中・腰')
-    expect(tile(container, '背中').querySelector('svg.tile-icon')).toBeNull()
-    expect(tile(container, '戻る').querySelector('svg.tile-icon')).not.toBeNull()
+    // 背中は段階 7 で part-back-part のキーを持つが絵が未採用なので出ない。
+    // id が back でも「戻る」の絵は出ない(id では決めない。#194)
+    expect(tile(container, '背中').querySelector('picture.tile-icon')).toBeNull()
+    expect(tile(container, '戻る').querySelector('picture.tile-icon')).not.toBeNull()
   })
 
   it('アイコンを付けても、選んだときの読み上げ・振動は変わらない', () => {

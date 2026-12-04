@@ -190,3 +190,31 @@ describe('Issue #65: 寸法/係数トークンの定義はテーマ非依存ブ�
     }
   })
 })
+
+describe('#203 段階 7: --icon-filter / --scan-icon-filter はテーマのブロックで色だけを変える', () => {
+  const ICON_FILTER_TOKENS = ['--icon-filter', '--scan-icon-filter']
+
+  it('ライトとダークの両ブロックに定義があり、値は none か invert(1) だけ', () => {
+    const themeRules = parseRules(css).filter(isThemeRule)
+    for (const token of ICON_FILTER_TOKENS) {
+      const defs = themeRules.flatMap((r) =>
+        r.decls.filter((d) => d.prop === token).map((d) => ({ sel: r.selector, value: d.value })),
+      )
+      // 基底はライト(「:root, :root[data-theme='light']」)とダークの 2 か所。
+      // 高コントラストのブロックは基底を引き継ぐ(§6.4 の表どおり)ので、ここでは数えない
+      const bases = defs.filter((d) => !d.sel.includes('data-high-contrast'))
+      expect(bases.map((d) => d.sel).sort()).toEqual(
+        [":root, :root[data-theme='light']", ":root[data-theme='dark']"].sort(),
+      )
+      for (const d of defs)
+        expect(['none', 'invert(1)'], `${d.sel} { ${token}: ${d.value} }`).toContain(d.value)
+    }
+    // §6.4 の表: ライトは通常 none / スキャン invert(1)、ダークはどちらも invert(1)
+    const valueOf = (sel: string, token: string) =>
+      themeRules.find((r) => r.selector === sel)?.decls.find((d) => d.prop === token)?.value
+    expect(valueOf(":root, :root[data-theme='light']", '--icon-filter')).toBe('none')
+    expect(valueOf(":root, :root[data-theme='light']", '--scan-icon-filter')).toBe('invert(1)')
+    expect(valueOf(":root[data-theme='dark']", '--icon-filter')).toBe('invert(1)')
+    expect(valueOf(":root[data-theme='dark']", '--scan-icon-filter')).toBe('invert(1)')
+  })
+})
