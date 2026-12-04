@@ -446,6 +446,22 @@ export function phrasesFor(group: PhraseGroup, sets?: PhraseSets): Phrase[] {
 }
 
 /**
+ * 編集済みのまとまりで、画面に出ていない既定の言葉(#203 段階 8)。
+ * そのまとまりを保存した端末では保存した値がそのまま使われ、あとから足された既定の言葉
+ * (新しい赤い言葉を含む)は出ない(§4.4。自動で書き換えない)。編集していないまとまりは
+ * 既定そのままを使うので、欠けている言葉は無い(空を返す)。
+ * 介助者メニューのフレーズ編集で注意を出すために使う(本人の画面には出さない)
+ */
+export function missingDefaultPhrases(group: PhraseGroup, sets?: PhraseSets): Phrase[] {
+  const saved = sets?.[group]
+  if (!saved) return []
+  // id があっても表示に使えない項目(空欄など)は本人の画面に出ないので、出ているとは数えない
+  // (phrasesFor が isUsablePhrase で除くのと同じ基準)
+  const savedIds = new Set(saved.filter(isUsablePhrase).map((p) => p.id))
+  return DEFAULT_PHRASES[group].filter((p) => !savedIds.has(p.id))
+}
+
+/**
  * 痛い場所として扱うフレーズグループ(#203 段階 5)。painLocation(胸)と、まとまりごとの
  * 細かい部位(painHead など)。これらの項目は、選ぶと強さの画面へ進む(menus.ts)
  */

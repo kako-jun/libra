@@ -8,6 +8,7 @@ import {
   SCREEN_ITEM_LIMIT,
   composePainText,
   isOverItemLimit,
+  missingDefaultPhrases,
   newPhraseId,
   phraseProblem,
   normalizePhraseSets,
@@ -245,5 +246,107 @@ describe('composePainText(痛みの強さ)', () => {
     for (const group of PHRASE_GROUPS) {
       for (const p of DEFAULT_PHRASES[group]) expect(['positive', 'calm']).not.toContain(p.tone)
     }
+  })
+})
+
+describe('missingDefaultPhrases(#203 段階 8: 編集済みのまとまりで出ていない既定の言葉)', () => {
+  // 段階 4 より前に discomfortOther を編集した端末の保存値(旧既定 5 語)
+  const legacyOther = [
+    { id: 'hot', label: '暑い', text: '暑いです。' },
+    { id: 'cold', label: '寒い', text: '寒いです。' },
+    { id: 'thirsty', label: '喉が渇いた', text: '喉が渇きました。' },
+    { id: 'itchy', label: 'かゆい', text: 'かゆいです。' },
+    { id: 'cant-sleep', label: '眠れない', text: '眠れません。' },
+  ]
+
+  it('未編集のまとまりは空(sets 自体が無い・空・ほかのまとまりだけ編集、のいずれも)', () => {
+    expect(missingDefaultPhrases('discomfortOther')).toEqual([])
+    expect(missingDefaultPhrases('discomfortOther', {})).toEqual([])
+    expect(missingDefaultPhrases('discomfortOther', { moodRequest: legacyOther })).toEqual([])
+    for (const group of PHRASE_GROUPS) expect(missingDefaultPhrases(group)).toEqual([])
+  })
+
+  it('保存した一覧に無い既定だけを、既定の並びで返す(id で判定)', () => {
+    const missing = missingDefaultPhrases('discomfortOther', { discomfortOther: legacyOther })
+    expect(missing.map((p) => p.id)).toEqual([
+      'feel-unwell',
+      'nausea',
+      'tube-out',
+      'about-to-fall',
+      'feverish',
+    ])
+    expect(missing).toEqual(
+      DEFAULT_PHRASES.discomfortOther.filter((p) =>
+        ['feel-unwell', 'nausea', 'tube-out', 'about-to-fall', 'feverish'].includes(p.id),
+      ),
+    )
+  })
+
+  it('既定を全部含む保存値(文を書き換えてあっても id が同じ)は空', () => {
+    const editedAll = DEFAULT_PHRASES.discomfortOther.map((p) => ({
+      ...p,
+      label: `${p.label}・改`,
+      text: '書き換えた文です。',
+    }))
+    expect(missingDefaultPhrases('discomfortOther', { discomfortOther: editedAll })).toEqual([])
+  })
+
+  it('追加した独自の言葉があっても、既定の欠けには数えない', () => {
+    const withExtra = [
+      ...DEFAULT_PHRASES.discomfortOther,
+      { id: 'custom-1', label: '独自の言葉', text: '独自の言葉です。' },
+    ]
+    expect(missingDefaultPhrases('discomfortOther', { discomfortOther: withExtra })).toEqual([])
+    // 独自の言葉があっても、既定が欠けていれば欠けはその既定だけ
+    const extraAndMissing = [...legacyOther, { id: 'custom-1', label: '独自', text: '独自です。' }]
+    expect(
+      missingDefaultPhrases('discomfortOther', { discomfortOther: extraAndMissing }).map(
+        (p) => p.id,
+      ),
+    ).toEqual(['feel-unwell', 'nausea', 'tube-out', 'about-to-fall', 'feverish'])
+  })
+
+  it('欠けた既定に赤い言葉(urgent)があれば、その言葉が tone 付きで含まれる', () => {
+    // discomfortOther の新しい赤 4 語はすべて urgent、熱っぽいだけ neutral
+    const missing = missingDefaultPhrases('discomfortOther', { discomfortOther: legacyOther })
+    expect(missing.filter((p) => p.tone === 'urgent').map((p) => p.id)).toEqual([
+      'feel-unwell',
+      'nausea',
+      'tube-out',
+      'about-to-fall',
+    ])
+    expect(missing.find((p) => p.id === 'feverish')?.tone).toBeUndefined()
+    // 段階 6 より前に feelings を編集した端末: 新しい赤「助けて」が出ていない
+    const legacyFeelings = [
+      { id: 'anxious', label: '不安', text: '不安です。' },
+      { id: 'lonely', label: 'さみしい', text: 'さみしいです。' },
+      { id: 'restless', label: '落ち着かない', text: '落ち着かないです。' },
+    ]
+    const feelingsMissing = missingDefaultPhrases('feelings', { feelings: legacyFeelings })
+    expect(feelingsMissing.map((p) => p.id)).toEqual(['help', 'scared', 'hard'])
+    expect(feelingsMissing.find((p) => p.id === 'help')).toMatchObject({
+      label: '助けて',
+      tone: 'urgent',
+    })
+  })
+
+  it('既定の id があっても表示に使えない保存値(ラベルが空)は、出ているとは数えず欠けに返す', () => {
+    const saved = DEFAULT_PHRASES.discomfortOther.map((p) =>
+      p.id === 'feverish' ? { ...p, label: '' } : p,
+    )
+    expect(missingDefaultPhrases('discomfortOther', { discomfortOther: saved }).map((p) => p.id)).toEqual([
+      'feverish',
+    ])
+  })
+
+  it('既定の id で表示に使える保存値があれば、その既定は欠けに数えない', () => {
+    const saved = DEFAULT_PHRASES.discomfortOther.map((p) =>
+      p.id === 'feverish' ? { ...p, label: '熱がある', text: '熱があります。' } : p,
+    )
+    expect(missingDefaultPhrases('discomfortOther', { discomfortOther: saved })).toEqual([])
+  })
+
+  it('空の一覧で保存したまとまりは、既定が全部欠けていることになる', () => {
+    expect(missingDefaultPhrases('reply', { reply: [] })).toEqual(DEFAULT_PHRASES.reply)
   })
 })
