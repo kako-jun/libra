@@ -76,6 +76,15 @@ describe('buildMenu の共通規則', () => {
       { title: '胸', screen: 'painLocation' },
       { title: '痛みの強さ' },
     ])
+    // 細かい部位から強さへ来たときは、場所ラベルの移動先がまとまりの画面になる(#203 段階 5)
+    expect(
+      buildScreenBreadcrumb('painIntensity', { painLabel: '頭', painFrom: 'painHead' }),
+    ).toEqual([
+      { title: 'ホーム', screen: 'home' },
+      { title: '不快', screen: 'discomfort' },
+      { title: '頭', screen: 'painHead' },
+      { title: '痛みの強さ' },
+    ])
     expect(buildScreenBreadcrumb('lettersRow', { letterRowLabel: 'あ行' })).toEqual([
       { title: 'ホーム', screen: 'home' },
       { title: '文字盤', screen: 'letters' },

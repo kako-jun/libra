@@ -592,6 +592,7 @@ export default function App() {
   const screenBreadcrumb = createMemo(() =>
     buildScreenBreadcrumb(screen(), {
       painLabel: painChoice()?.label,
+      painFrom: painChoice()?.from,
       letterRowLabel: LETTER_ROWS[letterRow()]?.name,
     }),
   )
@@ -1049,7 +1050,10 @@ export default function App() {
       }
       case 'back': {
         const current = screen()
-        const parent = current === 'home' ? 'home' : PARENT_SCREEN[current]
+        // 痛みの強さは、場所を選んだ画面へ戻る(胸なら痛い場所、細かい部位ならまとまりの画面。
+        // #203 段階 5)。選んだ画面が分からないときは静的な親へ戻る
+        const painFrom = current === 'painIntensity' ? painChoice()?.from : undefined
+        const parent = current === 'home' ? 'home' : (painFrom ?? PARENT_SCREEN[current])
         goTo(parent)
         return
       }
@@ -1069,8 +1073,9 @@ export default function App() {
         return
       }
       case 'painLocation': {
-        // 痛い場所を選んだら、強さ(場所だけ/少し/かなり/とても)を選ぶ画面へ
-        setPainChoice({ label: action.label, text: action.text, tone: action.tone })
+        // 痛い場所を選んだら、強さ(場所だけ/少し/かなり/とても)を選ぶ画面へ。
+        // 強さの画面の「戻る」で戻れるよう、いまの画面(選んだ画面)を一緒に覚える(#203 段階 5)
+        setPainChoice({ label: action.label, text: action.text, tone: action.tone, from: screen() })
         goTo('painIntensity')
         return
       }

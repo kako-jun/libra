@@ -133,6 +133,8 @@ export const PARENT_SCREEN: Record<Exclude<ScreenId, 'home'>, ScreenId> = {
   painBelly: 'painLocation',
   painArm: 'painLocation',
   painLeg: 'painLocation',
+  // 強さの画面の静的な親は痛い場所の画面(胸の経路)。細かい部位から来たときは、選んだ画面
+  // (まとまりの画面)へ戻る。実際の戻り先は App が PainChoice.from で決める(#203 段階 5)
   painIntensity: 'painLocation',
   reply: 'home',
   replyMore: 'reply',
@@ -189,7 +191,7 @@ export interface BreadcrumbItem {
 /** 現在地をホームからの親子経路として表示する。全ScreenIdをPARENT_SCREENから導出する。 */
 export function buildScreenBreadcrumb(
   screen: ScreenId,
-  dynamic?: { painLabel?: string; letterRowLabel?: string },
+  dynamic?: { painLabel?: string; painFrom?: ScreenId; letterRowLabel?: string },
 ): BreadcrumbItem[] {
   const path: ScreenId[] = [screen]
   let current = screen
@@ -203,8 +205,12 @@ export function buildScreenBreadcrumb(
       : { title: SCREEN_TITLES[id], screen: id },
   )
   if (screen === 'painIntensity' && dynamic?.painLabel) {
-    // 選んだ場所のラベルは痛い場所の選択階層にあたる。移動先は painLocation
-    items[items.length - 2] = { title: dynamic.painLabel, screen: 'painLocation' }
+    // 選んだ場所のラベルは痛い場所の選択階層にあたる。移動先は、その場所を選んだ画面
+    // (胸は painLocation、細かい部位はまとまりの画面。#203 段階 5)
+    items[items.length - 2] = {
+      title: dynamic.painLabel,
+      screen: dynamic.painFrom ?? 'painLocation',
+    }
   }
   if (screen === 'lettersRow' && dynamic?.letterRowLabel) {
     // 行ラベルの移動先は現在地自身なのでリンクにしない
@@ -341,6 +347,12 @@ export interface PainChoice {
   label: string
   text: string
   tone?: Tone
+  /**
+   * その場所を選んだ画面(#203 段階 5)。強さの画面の「戻る」は、静的な親(painLocation)ではなく
+   * 来た画面へ戻る: 胸は痛い場所の画面から、細かい部位はまとまりの画面(painHead 等)から来る。
+   * 未設定のときは静的な親(PARENT_SCREEN.painIntensity = painLocation)へ戻る
+   */
+  from?: ScreenId
 }
 
 export interface HomeMenuOptions {
