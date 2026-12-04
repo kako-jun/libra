@@ -6,6 +6,7 @@
 // ホームは先頭が緊急、通常下位画面は「戻る→緊急」、緊急詳細は「戻る→詳細候補」(§4.1)を保つ。
 
 import type { ScreenId, Tone } from './menus'
+import { isTileIconKey, type TileIconKey } from './iconKeys'
 
 export type PhraseGroup =
   | 'discomfort'
@@ -39,6 +40,10 @@ export interface Phrase {
   /** 伝達として表示・読み上げる全文 */
   text: string
   tone?: Tone
+  /** タイルに添えるアイコンの種類(#203 段階 7。docs/menu-tree.md §6)。持つのは既定の言葉だけ。
+   *  アイコンは id ではなくこのフィールドで決める(Issue #194)。介助者がラベルを書き換えると
+   *  外れる(PhraseEditor)。赤い言葉・緊急の詳細・痛みの強さ・気持ち・あいさつには付けない */
+  icon?: TileIconKey
 }
 
 /** 介助者が編集した項目。キーが無いグループは既定値を使う */
@@ -198,7 +203,12 @@ export const DEFAULT_PHRASES: Record<PhraseGroup, Phrase[]> = {
     { id: 'suffering', label: '苦しい', text: '苦しいです。', tone: 'urgent' },
     { id: 'cant-breathe', label: '息ができない', text: '息ができません。', tone: 'urgent' },
     { id: 'phlegm', label: '痰を取ってほしい', text: '痰を取ってほしいです。' },
-    { id: 'reposition', label: '体の向きを変えたい', text: '体の向きを変えたいです。' },
+    {
+      id: 'reposition',
+      label: '体の向きを変えたい',
+      text: '体の向きを変えたいです。',
+      icon: 'turn',
+    },
   ],
   // 不快 › その他(#203 段階 4 で既定を差し替え)。赤い 4 つを先にまとめ、熱っぽいは赤にしない。
   // 保存キー `discomfortOther` は変えない。編集済みの端末では保存した値がそのまま使われ、
@@ -209,14 +219,14 @@ export const DEFAULT_PHRASES: Record<PhraseGroup, Phrase[]> = {
     // 管が抜けたは現場の言い回しが要確認(#203)
     { id: 'tube-out', label: '管が抜けた', text: '管が抜けました。', tone: 'urgent' },
     { id: 'about-to-fall', label: '落ちそう', text: 'ベッドから落ちそうです。', tone: 'urgent' },
-    { id: 'feverish', label: '熱っぽい', text: '熱っぽいです。' },
+    { id: 'feverish', label: '熱っぽい', text: '熱っぽいです。', icon: 'fever' },
   ],
   // 不快 › その他 › その他(#203 段階 4 で新設)。すべて編集でき、赤い言葉は置かない。
   // 暑い〜眠れないの 5 つは discomfortOther の旧既定からここへ移した(id は元のまま)
   discomfortMore: [
-    { id: 'hot', label: '暑い', text: '暑いです。' },
-    { id: 'cold', label: '寒い', text: '寒いです。' },
-    { id: 'thirsty', label: '喉が渇いた', text: '喉が渇きました。' },
+    { id: 'hot', label: '暑い', text: '暑いです。', icon: 'hot' },
+    { id: 'cold', label: '寒い', text: '寒いです。', icon: 'cold' },
+    { id: 'thirsty', label: '喉が渇いた', text: '喉が渇きました。', icon: 'drink' },
     { id: 'itchy', label: 'かゆい', text: 'かゆいです。' },
     { id: 'cant-sleep', label: '眠れない', text: '眠れません。' },
     { id: 'numb', label: 'しびれる', text: 'しびれます。' },
@@ -233,53 +243,60 @@ export const DEFAULT_PHRASES: Record<PhraseGroup, Phrase[]> = {
   // (部位は新しいグループの既定に置き換わったため。頭は painHead の 頭、おなかは painBelly の
   // おなか、など)。保存値を自動で書き換え・削除はしない。正規化(normalizePhraseSets)は
   // このグループを従来どおり受け入れるので、旧データでも壊れない。
-  painLocation: [{ id: 'chest', label: '胸', text: '胸が痛いです。', tone: 'urgent' }],
+  painLocation: [
+    { id: 'chest', label: '胸', text: '胸が痛いです。', tone: 'urgent', icon: 'part-chest' },
+  ],
   // 痛い場所の細かい部位(#203 段階 5)。まとまりごとに 6 か所、全部で 30 か所。
   // どれも「○○が痛いです。」の文で、選ぶと強さの画面へ進む。左右はパネルで持たない
   // (介助者が編集で「右ひざ」のような言葉を足せる)。かかとは既定に入れない(編集で足せる)
   painHead: [
-    { id: 'head', label: '頭', text: '頭が痛いです。' },
-    { id: 'face', label: '顔', text: '顔が痛いです。' },
-    { id: 'eye', label: '目', text: '目が痛いです。' },
-    { id: 'ear', label: '耳', text: '耳が痛いです。' },
-    { id: 'mouth', label: '口・歯', text: '口・歯が痛いです。' },
-    { id: 'neck', label: '首・のど', text: '首・のどが痛いです。' },
+    { id: 'head', label: '頭', text: '頭が痛いです。', icon: 'part-head-part' },
+    { id: 'face', label: '顔', text: '顔が痛いです。', icon: 'part-face' },
+    { id: 'eye', label: '目', text: '目が痛いです。', icon: 'part-eye' },
+    { id: 'ear', label: '耳', text: '耳が痛いです。', icon: 'part-ear' },
+    { id: 'mouth', label: '口・歯', text: '口・歯が痛いです。', icon: 'part-mouth' },
+    { id: 'neck', label: '首・のど', text: '首・のどが痛いです。', icon: 'part-neck' },
   ],
   painBack: [
-    { id: 'shoulder', label: '肩', text: '肩が痛いです。' },
-    { id: 'back', label: '背中', text: '背中が痛いです。' },
-    { id: 'waist', label: '腰', text: '腰が痛いです。' },
+    { id: 'shoulder', label: '肩', text: '肩が痛いです。', icon: 'part-shoulder' },
+    { id: 'back', label: '背中', text: '背中が痛いです。', icon: 'part-back-part' },
+    { id: 'waist', label: '腰', text: '腰が痛いです。', icon: 'part-waist' },
     // 脇腹・床ずれのところは現場の言い回しが要確認(#203)
-    { id: 'flank', label: '脇腹', text: '脇腹が痛いです。' },
+    { id: 'flank', label: '脇腹', text: '脇腹が痛いです。', icon: 'part-flank' },
     { id: 'bedsore', label: '床ずれのところ', text: '床ずれのところが痛いです。' },
     // 「ほかの場所」は、このまとまりの最後に置く(menu-tree.md §2)
     { id: 'other-place', label: 'ほかの場所', text: 'ほかの場所が痛いです。' },
   ],
   painBelly: [
-    { id: 'solar-plexus', label: 'みぞおち', text: 'みぞおちが痛いです。' },
-    { id: 'stomach', label: 'おなか', text: 'おなかが痛いです。' },
-    { id: 'lower-belly', label: '下腹', text: '下腹が痛いです。' },
-    { id: 'buttocks', label: 'お尻', text: 'お尻が痛いです。' },
+    {
+      id: 'solar-plexus',
+      label: 'みぞおち',
+      text: 'みぞおちが痛いです。',
+      icon: 'part-solar-plexus',
+    },
+    { id: 'stomach', label: 'おなか', text: 'おなかが痛いです。', icon: 'part-stomach' },
+    { id: 'lower-belly', label: '下腹', text: '下腹が痛いです。', icon: 'part-lower-belly' },
+    { id: 'buttocks', label: 'お尻', text: 'お尻が痛いです。', icon: 'part-buttocks' },
     // 陰部・管・傷のところは現場の言い回しが要確認(#203)
-    { id: 'genitals', label: '陰部', text: '陰部が痛いです。' },
+    { id: 'genitals', label: '陰部', text: '陰部が痛いです。', icon: 'part-genitals' },
     { id: 'tube-wound', label: '管・傷のところ', text: '管・傷のところが痛いです。' },
   ],
   painArm: [
-    { id: 'upper-arm', label: '二の腕', text: '二の腕が痛いです。' },
-    { id: 'elbow', label: 'ひじ', text: 'ひじが痛いです。' },
+    { id: 'upper-arm', label: '二の腕', text: '二の腕が痛いです。', icon: 'part-upper-arm' },
+    { id: 'elbow', label: 'ひじ', text: 'ひじが痛いです。', icon: 'part-elbow' },
     // 前腕は現場の言い回しが要確認(#203。現場では「腕」と言うことも多い)
-    { id: 'forearm', label: '前腕', text: '前腕が痛いです。' },
-    { id: 'wrist', label: '手首', text: '手首が痛いです。' },
-    { id: 'hand', label: '手', text: '手が痛いです。' },
-    { id: 'finger', label: '指', text: '指が痛いです。' },
+    { id: 'forearm', label: '前腕', text: '前腕が痛いです。', icon: 'part-forearm' },
+    { id: 'wrist', label: '手首', text: '手首が痛いです。', icon: 'part-wrist' },
+    { id: 'hand', label: '手', text: '手が痛いです。', icon: 'part-hand' },
+    { id: 'finger', label: '指', text: '指が痛いです。', icon: 'part-finger' },
   ],
   painLeg: [
-    { id: 'thigh', label: '太もも', text: '太ももが痛いです。' },
-    { id: 'knee', label: 'ひざ', text: 'ひざが痛いです。' },
-    { id: 'shin', label: 'すね', text: 'すねが痛いです。' },
-    { id: 'calf', label: 'ふくらはぎ', text: 'ふくらはぎが痛いです。' },
-    { id: 'ankle', label: '足首', text: '足首が痛いです。' },
-    { id: 'toes', label: '足先', text: '足先が痛いです。' },
+    { id: 'thigh', label: '太もも', text: '太ももが痛いです。', icon: 'part-thigh' },
+    { id: 'knee', label: 'ひざ', text: 'ひざが痛いです。', icon: 'part-knee' },
+    { id: 'shin', label: 'すね', text: 'すねが痛いです。', icon: 'part-shin' },
+    { id: 'calf', label: 'ふくらはぎ', text: 'ふくらはぎが痛いです。', icon: 'part-calf' },
+    { id: 'ankle', label: '足首', text: '足首が痛いです。', icon: 'part-ankle' },
+    { id: 'toes', label: '足先', text: '足先が痛いです。', icon: 'part-toes' },
   ],
   // 要望(#203 段階 4)。来てほしい・助けては新しく足す赤い言葉。トイレは不快から移した(id は元の 'toilet' のまま)。
   // 静かにしてほしい・話したい・家族に会いたいは 要望 › その他(requestsMore)へ移した。
@@ -287,9 +304,14 @@ export const DEFAULT_PHRASES: Record<PhraseGroup, Phrase[]> = {
   moodRequest: [
     { id: 'come-here', label: '来てほしい', text: '来てほしいです。', tone: 'urgent' },
     { id: 'help', label: '助けて', text: '助けてください。', tone: 'urgent' },
-    { id: 'toilet', label: 'トイレ', text: 'トイレに行きたいです。' },
-    { id: 'diaper', label: 'おむつを替えてほしい', text: 'おむつを替えてほしいです。' },
-    { id: 'sleep', label: '眠りたい', text: '眠りたいです。' },
+    { id: 'toilet', label: 'トイレ', text: 'トイレに行きたいです。', icon: 'toilet' },
+    {
+      id: 'diaper',
+      label: 'おむつを替えてほしい',
+      text: 'おむつを替えてほしいです。',
+      icon: 'diaper',
+    },
+    { id: 'sleep', label: '眠りたい', text: '眠りたいです。', icon: 'sleep' },
   ],
   // 要望 › その他(#203 段階 4 で新設)。すべて編集でき、赤い言葉は置かない。
   // 静かにしてほしい・話したい・家族に会いたいは moodRequest の旧既定からここへ移した(id は元のまま)。
@@ -298,18 +320,28 @@ export const DEFAULT_PHRASES: Record<PhraseGroup, Phrase[]> = {
     { id: 'quiet', label: '静かにしてほしい', text: '静かにしてほしいです。' },
     { id: 'talk', label: '話したい', text: '話したいです。' },
     { id: 'family', label: '家族に会いたい', text: '家族に会いたいです。' },
-    { id: 'doctor', label: '先生と話したい', text: '先生と話したいです。' },
-    { id: 'medicine', label: '薬がほしい', text: '薬がほしいです。' },
+    { id: 'doctor', label: '先生と話したい', text: '先生と話したいです。', icon: 'doctor' },
+    { id: 'medicine', label: '薬がほしい', text: '薬がほしいです。', icon: 'medicine' },
   ],
   // 要望 › その他 › その他(#203 段階 4 で新設)。すべて編集でき、赤い言葉は置かない。
   // 伝える文は、どれもラベルに「ほしいです。」を付けた形
   requestsMore2: [
     { id: 'wet-mouth', label: '口を湿らせてほしい', text: '口を湿らせてほしいです。' },
-    { id: 'wipe-body', label: '体を拭いてほしい', text: '体を拭いてほしいです。' },
+    { id: 'wipe-body', label: '体を拭いてほしい', text: '体を拭いてほしいです。', icon: 'towel' },
     { id: 'stay-with', label: 'そばにいてほしい', text: 'そばにいてほしいです。' },
     { id: 'leave-alone', label: '一人にしてほしい', text: '一人にしてほしいです。' },
-    { id: 'hold-hand', label: '手を握ってほしい', text: '手を握ってほしいです。' },
-    { id: 'raise-bed', label: 'ベッドを起こしてほしい', text: 'ベッドを起こしてほしいです。' },
+    {
+      id: 'hold-hand',
+      label: '手を握ってほしい',
+      text: '手を握ってほしいです。',
+      icon: 'hold-hand',
+    },
+    {
+      id: 'raise-bed',
+      label: 'ベッドを起こしてほしい',
+      text: 'ベッドを起こしてほしいです。',
+      icon: 'bed',
+    },
   ],
   // あいさつ(#203 段階 4 で駐車として新設し、段階 6 で その他 › あいさつ に入口を作った)。
   // ありがとうは要望(moodRequest)の旧既定からここへ移した(id は元の 'thanks' のまま)。
@@ -337,25 +369,25 @@ export const DEFAULT_PHRASES: Record<PhraseGroup, Phrase[]> = {
   surroundings: [
     { id: 'dazzling', label: 'まぶしい', text: 'まぶしいです。' },
     { id: 'dark', label: '暗い', text: '暗いです。' },
-    { id: 'curtain', label: 'カーテン', text: 'カーテンを動かしてほしいです。' },
-    { id: 'tv', label: 'テレビ', text: 'テレビのことでお願いがあります。' },
-    { id: 'music', label: '音楽', text: '音楽のことでお願いがあります。' },
+    { id: 'curtain', label: 'カーテン', text: 'カーテンを動かしてほしいです。', icon: 'curtain' },
+    { id: 'tv', label: 'テレビ', text: 'テレビのことでお願いがあります。', icon: 'tv' },
+    { id: 'music', label: '音楽', text: '音楽のことでお願いがあります。', icon: 'music' },
   ],
   // まわり › その他(#203 段階 6 で新設)。すべて編集でき、赤い言葉は置かない。
   // どれも物の名前なので、伝える文は「○○のことでお願いがあります。」
   surroundingsMore: [
     { id: 'window', label: '窓', text: '窓のことでお願いがあります。' },
-    { id: 'aircon', label: 'エアコン', text: 'エアコンのことでお願いがあります。' },
-    { id: 'futon', label: '布団', text: '布団のことでお願いがあります。' },
-    { id: 'glasses', label: '眼鏡', text: '眼鏡のことでお願いがあります。' },
-    { id: 'phone', label: '携帯電話', text: '携帯電話のことでお願いがあります。' },
+    { id: 'aircon', label: 'エアコン', text: 'エアコンのことでお願いがあります。', icon: 'aircon' },
+    { id: 'futon', label: '布団', text: '布団のことでお願いがあります。', icon: 'futon' },
+    { id: 'glasses', label: '眼鏡', text: '眼鏡のことでお願いがあります。', icon: 'glasses' },
+    { id: 'phone', label: '携帯電話', text: '携帯電話のことでお願いがあります。', icon: 'phone' },
     { id: 'photo', label: '写真', text: '写真のことでお願いがあります。' },
   ],
   // 聞きたい(#203 段階 6 で新設)。すべて編集でき、赤い言葉は置かない。
   // 伝える文は「〜ですか？」の形(requirements.md §4.1.3。疑問形は「？」で終え、句点を重ねない)
   questions: [
-    { id: 'what-time', label: 'いま何時', text: 'いま何時ですか？' },
-    { id: 'what-day', label: '今日は何日', text: '今日は何日ですか？' },
+    { id: 'what-time', label: 'いま何時', text: 'いま何時ですか？', icon: 'clock' },
+    { id: 'what-day', label: '今日は何日', text: '今日は何日ですか？', icon: 'calendar' },
     { id: 'family-visit', label: '家族はいつ来る', text: '家族はいつ来ますか？' },
     { id: 'what-next', label: 'これから何をする', text: 'これから何をしますか？' },
     { id: 'body-state', label: '体はどうなっている', text: '体はどうなっていますか？' },
@@ -372,14 +404,14 @@ export const DEFAULT_PHRASES: Record<PhraseGroup, Phrase[]> = {
   ],
   // 返事の編集できる言葉だけ(続けて・やめて・変えては menus.ts の固定項目。#203 段階 3)
   reply: [
-    { id: 'wait', label: '待って', text: '待ってください。' },
+    { id: 'wait', label: '待って', text: '待ってください。', icon: 'wait' },
     { id: 'dont-know', label: 'わからない', text: 'わかりません。' },
   ],
   replyMore: [
     { id: 'mistake', label: 'まちがえた', text: 'いまのは間違いです。' },
     // 大丈夫は要望(moodRequest)の既定からここへ移した(#203 段階 3)。id は元の 'fine' のまま
     { id: 'fine', label: '大丈夫', text: '大丈夫です。' },
-    { id: 'say-again', label: 'もう一度言って', text: 'もう一度言ってください。' },
+    { id: 'say-again', label: 'もう一度言って', text: 'もう一度言ってください。', icon: 'ear' },
     { id: 'speak-slowly', label: 'ゆっくり話して', text: 'ゆっくり話してください。' },
     { id: 'ask-differently', label: '聞き方を変えて', text: 'ほかの聞き方をしてください。' },
   ],
@@ -480,9 +512,7 @@ export function screenItemCount(group: PhraseGroup, sets?: PhraseSets): number {
   // (段階 5 より前の保存一覧の胸以外の項目は画面に出ない。上の DEFAULT_PHRASES の注記を見る)。
   // これにより、旧一覧を保存した端末でも痛い画面は 8 項目を超えない
   if (group === 'painLocation') {
-    return (
-      FIXED_ITEM_COUNT[group] + (phrasesFor(group, sets).some((p) => p.id === 'chest') ? 1 : 0)
-    )
+    return FIXED_ITEM_COUNT[group] + (phrasesFor(group, sets).some((p) => p.id === 'chest') ? 1 : 0)
   }
   return FIXED_ITEM_COUNT[group] + phrasesFor(group, sets).length
 }
@@ -508,6 +538,9 @@ function normalizePhrase(input: unknown): Phrase | null {
     text: truncate(raw.text, PHRASE_TEXT_MAX),
   }
   if (TONES.includes(raw.tone as Tone) && raw.tone !== 'neutral') phrase.tone = raw.tone as Tone
+  // アイコンは正しいキーだけを受け入れる(#203 §6.1)。違う値なら、その項目ごとではなく
+  // icon だけを落として言葉は残す
+  if (isTileIconKey(raw.icon)) phrase.icon = raw.icon
   return phrase
 }
 

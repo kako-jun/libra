@@ -176,7 +176,16 @@ export default function PhraseEditor(props: PhraseEditorProps) {
   const editable = () => props.settings.phrases[group()] ?? list()
 
   const update = (index: number, patch: Partial<Phrase>) =>
-    save(editable().map((p, i) => (i === index ? { ...p, ...patch } : p)))
+    save(
+      editable().map((p, i) => {
+        if (i !== index) return p
+        const next = { ...p, ...patch }
+        // アイコンの付いた言葉は、ラベルを書き換えるとアイコンが外れる(#203 §6.1)。
+        // 伝える文だけの変更では外れない
+        if (patch.label !== undefined && patch.label !== p.label && p.icon) delete next.icon
+        return next
+      }),
+    )
 
   const remove = (index: number) => save(editable().filter((_, i) => i !== index))
 
@@ -218,7 +227,8 @@ export default function PhraseEditor(props: PhraseEditorProps) {
       <Show when={group() === 'painLocation'}>
         <p class="phrase-note">
           この一覧から痛い画面に出るのは「胸」だけです。頭・首などのまとまりと細かい部位は、それぞれの編集先（不快
-          › 痛い › 頭・首 など）で編集します。段階 5 より前に保存した一覧の胸以外の項目（頭・おなか・背中腰・手足・その他）は、保存には残りますが画面には出ません（部位は新しいまとまりの画面に移りました）。
+          › 痛い › 頭・首 など）で編集します。段階 5
+          より前に保存した一覧の胸以外の項目（頭・おなか・背中腰・手足・その他）は、保存には残りますが画面には出ません（部位は新しいまとまりの画面に移りました）。
         </p>
       </Show>
 
@@ -249,8 +259,7 @@ export default function PhraseEditor(props: PhraseEditorProps) {
           目安の {SCREEN_ITEM_LIMIT} 件を超えている画面があります:{' '}
           {overGroups()
             .map(
-              (g) =>
-                `${PHRASE_GROUP_LABELS[g]}（${screenItemCount(g, props.settings.phrases)}件）`,
+              (g) => `${PHRASE_GROUP_LABELS[g]}（${screenItemCount(g, props.settings.phrases)}件）`,
             )
             .join('、')}
           。選ぶものが多すぎて緊急に届くまで時間がかかるため、件数を減らしてください。
@@ -289,6 +298,13 @@ export default function PhraseEditor(props: PhraseEditorProps) {
               >
                 <p class="phrase-note" role="note">
                   この文には「痛いです」が無いので、強さは「、とても」の形で付きます。句点で終わる文は句点の前に、句点がない文は末尾に付きます。
+                </p>
+              </Show>
+              {/* アイコンの付いた言葉には、その旨を常に出す(#203 §6.1)。
+                  ラベルを書き換えると update() がアイコンを外す */}
+              <Show when={phrase().icon}>
+                <p class="phrase-note" role="note">
+                  絵が付いています。ラベルを変えると外れます。
                 </p>
               </Show>
               {/* 赤い言葉(tone: 'urgent')は、項目の横に常に出す(menu-tree.md §4.4)。

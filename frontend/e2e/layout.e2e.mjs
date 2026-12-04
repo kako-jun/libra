@@ -554,7 +554,18 @@ async function checkFontSizeMonotonicity(chromium, port) {
     ['urgentDetail', ['緊急']],
     [
       'emerg5(緊急中ホーム)',
-      ['緊急', '胸が痛い', '緊急', '苦しい', '緊急', '吐きそう', '緊急', '痛い', '緊急', '管が抜けた'],
+      [
+        '緊急',
+        '胸が痛い',
+        '緊急',
+        '苦しい',
+        '緊急',
+        '吐きそう',
+        '緊急',
+        '痛い',
+        '緊急',
+        '管が抜けた',
+      ],
     ],
     // ホームの「その他」と、その下の画面(#203 段階 6)
     ['homeOther', ['その他']],
@@ -927,7 +938,10 @@ async function checkTightScreenLabelsAndRing(chromium, port) {
     const emergencyPaths = [
       ['緊急', '苦しい', '不快', '痰を取ってほしい', '不快'],
       [
-        ...['苦しい', '痛い', '息ができない', '吐きそう', '胸が痛い', '管が抜けた'].flatMap((d) => ['緊急', d]),
+        ...['苦しい', '痛い', '息ができない', '吐きそう', '胸が痛い', '管が抜けた'].flatMap((d) => [
+          '緊急',
+          d,
+        ]),
         '不快',
         '痰を取ってほしい',
         '不快',
@@ -1075,6 +1089,64 @@ async function checkTightScreenLabelsAndRing(chromium, port) {
       console.log(`${name} セル ${result.cell} ラベル最小 ${px.toFixed(2)}px`)
       await context.close()
     }
+    // ④ 最小セルの下の画面(#203 段階 7): 320x568・特大・高コントラストで 不快 › その他 › その他。
+    // ラベル幅の規則(アイコンと同じ行のパネルは 5.3 文字)と絵を縮める規則を下の画面にも広げたので、
+    // ホームと同じく、ラベルは 13px 以上で枠の帯へ食い込まないことを確かめる
+    {
+      const { context, page } = await open(
+        { width: 320, height: 568 },
+        { fontSize: 'xlarge', highContrast: true, ...maxNotes },
+      )
+      for (const label of ['不快', 'その他', 'その他']) await hold(page, label)
+      const result = await page.evaluate(() => {
+        const ringW = Number.parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue('--scan-ring-width'),
+        )
+        const inset = 4 + ringW + 2
+        let worst = 0
+        const tiles = [...document.querySelectorAll('.grid-board .tile')]
+        for (const tile of tiles) {
+          const tr = tile.getBoundingClientRect()
+          for (const sel of ['.tile-label', '.tile-preview', '.tile-chevron', '.tile-icon']) {
+            const el = tile.querySelector(sel)
+            if (!el) continue
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            const r =
+              sel === '.tile-chevron' || sel === '.tile-icon'
+                ? el.getBoundingClientRect()
+                : range.getBoundingClientRect()
+            worst = Math.max(
+              worst,
+              tr.left + inset - r.left,
+              r.right - (tr.right - inset),
+              tr.top + inset - r.top,
+              r.bottom - (tr.bottom - inset),
+            )
+          }
+        }
+        return {
+          count: tiles.length,
+          crumb: (document.querySelector('.screen-breadcrumb')?.textContent ?? '').trim(),
+          worst,
+        }
+      })
+      const px = await labelMinPx(page)
+      const name = '[tight 320x568 特大 高コントラスト 下の画面(不快 › その他 › その他)]'
+      if (result.count !== 8 || !result.crumb.endsWith('その他')) {
+        failures.push(
+          `${name} 想定の状態(8項目の下の画面)に到達していない ${JSON.stringify(result)}`,
+        )
+      }
+      if (px < MIN_LABEL_PX) {
+        failures.push(`${name} ラベル最小 ${px.toFixed(2)}px(下限 ${MIN_LABEL_PX}px 未満)`)
+      }
+      if (result.worst > 0.5) {
+        failures.push(`${name} 文字や絵が枠の帯へ ${result.worst.toFixed(1)}px 食い込んでいる`)
+      }
+      console.log(`${name} ラベル最小 ${px.toFixed(2)}px`)
+      await context.close()
+    }
     // ②(390x844 は枠9px・幅で頭打ち、768x1024 は枠9px・高さで頭打ち。補正が無いと 0.8〜1.2px 以上小さくなる。
     // 高コントラストは区切り線が太くセルが約1px低くなるため、許容は 0.5px)
     for (const viewport of [
@@ -1115,7 +1187,10 @@ async function checkTilePreviewTwoLineOverlap(chromium, port) {
   const failures = []
   const maxNotes = { minHoldMs: 500, auditoryScan: true, voiceMode: 'full', activateOn: 'release' }
   const fivePath = [
-    ...['苦しい', '痛い', '息ができない', '吐きそう', '胸が痛い', '管が抜けた'].flatMap((d) => ['緊急', d]),
+    ...['苦しい', '痛い', '息ができない', '吐きそう', '胸が痛い', '管が抜けた'].flatMap((d) => [
+      '緊急',
+      d,
+    ]),
     '不快',
     '痰を取ってほしい',
     '不快',
