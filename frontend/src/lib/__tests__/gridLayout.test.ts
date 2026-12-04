@@ -46,15 +46,15 @@ describe('computeGridLayout (固定格子, Issue #47)', () => {
 })
 
 describe('computeGridLayout の格子の種類(Issue #121/#123)', () => {
-  it('home の通常 8 項目は、空きマスの無い 縦長 2×4 / 横長 4×2(Issue #127)', () => {
-    expect(computeGridLayout(8, 390, 844, 'home')).toEqual({ fill: true, cols: 2, rows: 4 })
-    expect(computeGridLayout(8, 844, 390, 'home')).toEqual({ fill: true, cols: 4, rows: 2 })
+  it('ホームの 8 項目は、標準の格子で空きマスの無い 縦長 2×4 / 横長 4×2(Issue #127)', () => {
+    expect(computeGridLayout(8, 390, 844)).toEqual({ fill: true, cols: 2, rows: 4 })
+    expect(computeGridLayout(8, 844, 390)).toEqual({ fill: true, cols: 4, rows: 2 })
   })
 
-  it('home のモールス使用 9 項目は 縦長 2×5 / 横長 5×2(空き 1 マス)。11 項目はスクロール', () => {
-    expect(computeGridLayout(9, 390, 844, 'home')).toEqual({ fill: true, cols: 2, rows: 5 })
-    expect(computeGridLayout(9, 844, 390, 'home')).toEqual({ fill: true, cols: 5, rows: 2 })
-    expect(computeGridLayout(11, 844, 390, 'home').fill).toBe(false)
+  it('ホームは常に 8 項目なので、9 項目以上は標準と同じくスクロールする別枠(#203 段階 6 で 10 セルの格子を撤去)', () => {
+    expect(computeGridLayout(9, 390, 844).fill).toBe(false)
+    expect(computeGridLayout(9, 844, 390).fill).toBe(false)
+    expect(computeGridLayout(11, 844, 390).fill).toBe(false)
   })
 
   // Issue #126: はい・いいえ は並びの添字 2・3。列数から段と列を出し、同じ段で左右に隣り合うことを確かめる
@@ -70,14 +70,12 @@ describe('computeGridLayout の格子の種類(Issue #121/#123)', () => {
     [1024, 768],
     [1280, 720],
   ])(
-    '%ix%i: 8 項目でも 9 項目でも はい と いいえ は同じ段で隣り合い、丸ごと空く段が無い',
+    '%ix%i: 8 項目で はい と いいえ は同じ段で隣り合い、丸ごと空く段が無い',
     (w, h) => {
-      for (const count of [8, 9]) {
-        const { fill, cols, rows } = computeGridLayout(count, w, h, 'home')
-        expect(fill).toBe(true)
-        expect(Math.floor(2 / cols)).toBe(Math.floor(3 / cols))
-        expect(cols * rows - count).toBe(count === 8 ? 0 : 1)
-      }
+      const { fill, cols, rows } = computeGridLayout(8, w, h)
+      expect(fill).toBe(true)
+      expect(Math.floor(2 / cols)).toBe(Math.floor(3 / cols))
+      expect(cols * rows - 8).toBe(0)
     },
   )
 
@@ -88,14 +86,11 @@ describe('computeGridLayout の格子の種類(Issue #121/#123)', () => {
     expect(computeGridLayout(16, 844, 390, 'letters').fill).toBe(false)
   })
 
-  it('種類を省略すると standard(8セル)で、letters は項目数によらず同じ格子、home は 8 項目以内なら standard と同じ', () => {
+  it('種類を省略すると standard(8セル)で、letters は項目数によらず同じ格子', () => {
     expect(computeGridLayout(8, 844, 390)).toEqual(computeGridLayout(8, 844, 390, 'standard'))
     expect(computeGridLayout(9, 844, 390).fill).toBe(false)
     for (const n of [1, 5, 14]) {
       expect(computeGridLayout(n, 390, 844, 'letters')).toEqual({ fill: true, cols: 3, rows: 5 })
-    }
-    for (const n of [1, 5, 8]) {
-      expect(computeGridLayout(n, 390, 844, 'home')).toEqual(computeGridLayout(n, 390, 844))
     }
     expect(GRIDS.standard.portrait).toEqual(PORTRAIT_GRID)
     expect(GRIDS.standard.landscape).toEqual(LANDSCAPE_GRID)
