@@ -1,4 +1,4 @@
-// 定型フレーズ(不快・快・要望・痛い場所)の既定値と、介助者による編集内容の検証。
+// 定型フレーズ(不快・返事・要望・痛い場所)の既定値と、介助者による編集内容の検証。
 // 正本: docs/requirements.md §4.4, §4.5, §6 / Issue #8
 //
 // ここで編集できるのは「伝達メッセージ」の項目だけ。緊急・戻る・はい・いいえ・下位画面への
@@ -8,7 +8,14 @@
 import type { ScreenId, Tone } from './menus'
 
 export type PhraseGroup =
-  'discomfort' | 'discomfortOther' | 'painLocation' | 'moodRequest' | 'feelings'
+  | 'discomfort'
+  | 'discomfortOther'
+  | 'painLocation'
+  | 'moodRequest'
+  | 'feelings'
+  | 'reply'
+  | 'replyMore'
+  | 'replyMore2'
 
 export interface Phrase {
   id: string
@@ -22,8 +29,11 @@ export interface Phrase {
 /** 介助者が編集した項目。キーが無いグループは既定値を使う */
 export type PhraseSets = Partial<Record<PhraseGroup, Phrase[]>>
 
-/** パネルの並びの順(Issue #145): 快 の下の 気分、不快、不快の下の 痛い と その他、要望 */
+/** パネルの並びの順(Issue #145): 返事(とその下の その他・気分)、不快、不快の下の 痛い と その他、要望 */
 export const PHRASE_GROUPS: PhraseGroup[] = [
+  'reply',
+  'replyMore',
+  'replyMore2',
   'feelings',
   'discomfort',
   'painLocation',
@@ -33,17 +43,25 @@ export const PHRASE_GROUPS: PhraseGroup[] = [
 
 /** フレーズの編集先の名前(Issue #145): ホームからの道順を、実際のパネル名で示す。警告などもこの名前を使う */
 export const PHRASE_GROUP_LABELS: Record<PhraseGroup, string> = {
-  feelings: '快 › 気分',
+  reply: '返事',
+  replyMore: '返事 › その他',
+  replyMore2: '返事 › その他 › その他',
+  // 気分は段階 3 ではまだ返事の下に置く。段階 6 で その他 › 気持ち へ移る(menu-tree.md §8)
+  feelings: '返事 › 気分',
   discomfort: '不快',
   painLocation: '不快 › 痛い',
   discomfortOther: '不快 › その他',
   // 保存キー名 `moodRequest` は「要望」のフレーズグループ(画面ID `requests`)。保存済み設定を壊さないため
-  // キー名は変えない(Issue #93 で画面ID `moodRequest` は `comfort`(快)へ改名した)。快の続けて/やめて/変えては編集できない固定項目
+  // キー名は変えない(Issue #93 で画面ID `moodRequest` は `comfort`(旧・快)へ改名し、#203 段階 3 で `reply`(返事)へ改名した)。
+  // 返事の続けて/やめて/変えては編集できない固定項目
   moodRequest: '要望',
 }
 
 /** 各フレーズの一覧を表示する画面 */
 export const PHRASE_GROUP_SCREEN: Record<PhraseGroup, ScreenId> = {
+  reply: 'reply',
+  replyMore: 'replyMore',
+  replyMore2: 'replyMore2',
   discomfort: 'discomfort',
   discomfortOther: 'discomfortOther',
   painLocation: 'painLocation',
@@ -61,6 +79,9 @@ export const PHRASE_TEXT_MAX = 100
 
 /** 編集不可の固定項目の数(緊急・戻る + 下位画面へ進む項目)。フレーズ以外で画面を占める数 */
 export const FIXED_ITEM_COUNT: Record<PhraseGroup, number> = {
+  reply: 6, // 緊急・戻る・続けて・やめて・変えて(固定)・その他→
+  replyMore: 3, // 緊急・戻る・その他→
+  replyMore2: 2, // 緊急・戻る
   discomfort: 4, // 緊急・戻る・痛い→・その他→
   discomfortOther: 2,
   painLocation: 2,
@@ -109,12 +130,32 @@ export const DEFAULT_PHRASES: Record<PhraseGroup, Phrase[]> = {
     { id: 'other', label: 'その他', text: 'その他の場所が痛いです。' },
   ],
   moodRequest: [
-    { id: 'fine', label: '大丈夫', text: '大丈夫です。' },
     { id: 'thanks', label: 'ありがとう', text: 'ありがとう。' },
     { id: 'sleep', label: '眠りたい', text: '眠りたいです。' },
     { id: 'quiet', label: '静かにしてほしい', text: '静かにしてほしいです。' },
     { id: 'family', label: '家族に会いたい', text: '家族に会いたいです。' },
     { id: 'talk', label: '話したい', text: '話したいです。' },
+  ],
+  // 返事の編集できる言葉だけ(続けて・やめて・変えては menus.ts の固定項目。#203 段階 3)
+  reply: [
+    { id: 'wait', label: '待って', text: '待ってください。' },
+    { id: 'dont-know', label: 'わからない', text: 'わかりません。' },
+  ],
+  replyMore: [
+    { id: 'mistake', label: 'まちがえた', text: 'いまのは間違いです。' },
+    // 大丈夫は要望(moodRequest)の既定からここへ移した(#203 段階 3)。id は元の 'fine' のまま
+    { id: 'fine', label: '大丈夫', text: '大丈夫です。' },
+    { id: 'say-again', label: 'もう一度言って', text: 'もう一度言ってください。' },
+    { id: 'speak-slowly', label: 'ゆっくり話して', text: 'ゆっくり話してください。' },
+    { id: 'ask-differently', label: '聞き方を変えて', text: 'ほかの聞き方をしてください。' },
+  ],
+  replyMore2: [
+    { id: 'later', label: 'あとで', text: 'あとでお願いします。' },
+    { id: 'neither', label: 'どちらでもない', text: 'どちらでもありません。' },
+    { id: 'leave-it', label: '任せる', text: 'お任せします。' },
+    { id: 'let-me-think', label: '考えさせて', text: '考えさせてください。' },
+    { id: 'a-little', label: '少し', text: '少しです。' },
+    { id: 'a-lot', label: 'たくさん', text: 'たくさんです。' },
   ],
   feelings: [
     { id: 'anxious', label: '不安', text: '不安です。' },

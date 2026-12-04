@@ -21,7 +21,9 @@ export type ScreenId =
   | 'discomfortOther'
   | 'painLocation'
   | 'painIntensity'
-  | 'comfort'
+  | 'reply'
+  | 'replyMore'
+  | 'replyMore2'
   | 'requests'
   | 'feelings'
   | 'letters'
@@ -37,7 +39,9 @@ export const PATIENT_SCREEN_IDS: readonly ScreenId[] = [
   'discomfortOther',
   'painLocation',
   'painIntensity',
-  'comfort',
+  'reply',
+  'replyMore',
+  'replyMore2',
   'requests',
   'feelings',
   'letters',
@@ -104,10 +108,14 @@ export const PARENT_SCREEN: Record<Exclude<ScreenId, 'home'>, ScreenId> = {
   discomfortOther: 'discomfort',
   painLocation: 'discomfort',
   painIntensity: 'painLocation',
-  comfort: 'home',
-  // 要望はホームから直接開く(Issue #93)。気分は快の下
+  reply: 'home',
+  replyMore: 'reply',
+  replyMore2: 'replyMore',
+  // 要望はホームから直接開く(Issue #93)。
+  // 気分は段階 3 ではまだ返事の下に置く(画面への入口は返事に置かない。§8 の段階 3 の表に気分の
+  // パネルは無く、返事は 8 マスで満ちるため)。段階 6 で その他 › 気持ち へ移る(menu-tree.md §8)
   requests: 'home',
-  feelings: 'comfort',
+  feelings: 'reply',
   letters: 'home',
   lettersRow: 'letters',
   morse: 'home',
@@ -121,7 +129,10 @@ export const SCREEN_TITLES: Record<ScreenId, string> = {
   discomfortOther: '不快・その他',
   painLocation: '痛い場所',
   painIntensity: '痛みの強さ',
-  comfort: '快',
+  reply: '返事',
+  // 「その他」の画面の題は、どれも「その他」にそろえる(menu-tree.md §8)
+  replyMore: 'その他',
+  replyMore2: 'その他',
   requests: '要望',
   feelings: '気分',
   letters: '文字盤',
@@ -171,7 +182,9 @@ export const SCREEN_GUIDANCE: Record<ScreenId, string> = {
   discomfortOther: 'つらいことを選んでください。',
   painLocation: '痛い場所を選んでください。',
   painIntensity: '痛みの強さを選んでください。',
-  comfort: 'いましていることへの希望を選んでください。',
+  reply: '聞かれたことへの返事を選んでください。',
+  replyMore: '聞かれたことへの返事を選んでください。',
+  replyMore2: '聞かれたことへの返事を選んでください。',
   requests: 'してほしいことを選んでください。',
   feelings: 'いまの気持ちを選んでください。',
   letters: '文字の行を選んでください。',
@@ -297,9 +310,10 @@ export function buildHomeMenu(options: HomeMenuOptions = {}): MenuItem[] {
     // はい・いいえ は添字 2・3。2 列・4 列・5 列のどの格子でも同じ段で左右に隣り合う(Issue #126)
     message('yes', 'はい', 'はい。', { icon: 'yes' }),
     message('no', 'いいえ', 'いいえ。', { icon: 'no' }),
-    // 並びは 快 → 不快 → 要望(Issue #93)。続けて・やめて・変えて(質問への受動の答え)を
-    // 先に、要望(会話寄り)を後ろに置く
-    navigate('comfort-nav', '快', 'comfort', { phrases: options.phrases, icon: 'comfort' }),
+    // 並びは 返事 → 不快 → 要望(Issue #93 で 快 として分離、#203 段階 3 で 返事 に改名)。
+    // 続けて・やめて・変えて(質問への受動の答え)を先に、要望(会話寄り)を後ろに置く。
+    // アイコンは段階 7 で `reply` に差し替えるまで、従来の 'comfort' を使う(menu-tree.md §6・§8)
+    navigate('reply-nav', '返事', 'reply', { phrases: options.phrases, icon: 'comfort' }),
     navigate('discomfort-nav', '不快', 'discomfort', {
       phrases: options.phrases,
       icon: 'discomfort',
@@ -404,29 +418,48 @@ export function buildPainIntensityMenu(pain?: PainChoice): MenuItem[] {
 }
 
 /**
- * 快(Issue #12 で「快・要望」として導入、Issue #93 で「快」と「要望」に分離): 二値の入口「続けて・やめて・変えて」を
- * 最上位に置き(「もっと」は「続けて」と意味が同じため置かない。Issue #78)、気分(不安・さみしい・落ち着かない)は
- * 「気分 →」に置く。要望はホーム直下の別画面(buildRequestsMenu)で、ここには入口を置かない。
+ * 返事(Issue #12 で「快・要望」として導入、Issue #93 で「快」として分離、#203 段階 3 で「返事」に改名):
+ * 二値の入口「続けて・やめて・変えて」を最上位に置き(「もっと」は「続けて」と意味が同じため置かない。Issue #78)、
+ * 編集できる 待って・わからない(reply)が続き、最後に「その他」へ進む。要望はホーム直下の別画面
+ * (buildRequestsMenu)で、ここには入口を置かない。
  * 続けて/やめて/変えて は、はい・いいえと同じく編集できない固定項目。
+ * 気分(旧 快 › 気分)は段階 3 の表に無いため、ここには入口を置かない(8 マスで満ちる)。
+ * 画面・フレーズグループ・保存データは残し、段階 6 で その他 › 気持ち へ移す(menu-tree.md §8)。
  */
-export function buildComfortMenu(phrases?: PhraseSets): MenuItem[] {
+export function buildReplyMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen([
     message('continue', '続けて', '続けてください。'),
     message('stop', 'やめて', 'やめてください。'),
     message('change', '変えて', '変えてください。'),
-    navigate('feelings-nav', '気分', 'feelings', { phrases }),
+    ...phraseItems('reply', phrases),
+    navigate('reply-more-nav', 'その他', 'replyMore', { phrases }),
   ])
+}
+
+/** 返事 › その他(すべて編集できる言葉 replyMore)。最後に「その他」へ進む */
+export function buildReplyMoreMenu(phrases?: PhraseSets): MenuItem[] {
+  return subScreen([
+    ...phraseItems('replyMore', phrases),
+    navigate('reply-more2-nav', 'その他', 'replyMore2', { phrases }),
+  ])
+}
+
+/** 返事 › その他 › その他(すべて編集できる言葉 replyMore2)。これ以上「その他」は置かない */
+export function buildReplyMore2Menu(phrases?: PhraseSets): MenuItem[] {
+  return subScreen(phraseItems('replyMore2', phrases))
 }
 
 /**
  * 要望(大丈夫・ありがとう・眠りたい…)。ホーム直下(Issue #93)。介助者が編集できる。
- * 保存キー名 `moodRequest` は、この「要望」のフレーズグループ(画面ID `requests`)。画面ID `comfort`(快)ではない。
+ * 保存キー名 `moodRequest` は、この「要望」のフレーズグループ(画面ID `requests`)。画面ID `reply`(返事)ではない。
+ * 大丈夫は #203 段階 3 で 返事 › その他(replyMore の既定)へ移した。
  */
 export function buildRequestsMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen(phraseItems('moodRequest', phrases))
 }
 
-/** 快 → 気分(不安・さみしい・落ち着かない)。介助者が編集できる */
+/** 気分(不安・さみしい・落ち着かない)。介助者が編集できる。
+ * 段階 3 では返事の下に画面だけ残す(入口は置かない)。段階 6 で その他 › 気持ち へ移る */
 export function buildFeelingsMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen(phraseItems('feelings', phrases))
 }
@@ -496,8 +529,12 @@ export function buildMenu(screen: ScreenId, homeOptions: HomeMenuOptions = {}): 
       return buildPainLocationMenu(homeOptions.phrases)
     case 'painIntensity':
       return buildPainIntensityMenu(homeOptions.pain)
-    case 'comfort':
-      return buildComfortMenu(homeOptions.phrases)
+    case 'reply':
+      return buildReplyMenu(homeOptions.phrases)
+    case 'replyMore':
+      return buildReplyMoreMenu(homeOptions.phrases)
+    case 'replyMore2':
+      return buildReplyMore2Menu(homeOptions.phrases)
     case 'requests':
       return buildRequestsMenu(homeOptions.phrases)
     case 'feelings':

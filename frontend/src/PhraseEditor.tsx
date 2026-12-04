@@ -1,5 +1,5 @@
 // 介助者メニューのフレーズ編集(Issue #8)。
-// 編集できるのは 快 › 気分・不快・不快 › 痛い・不快 › その他・要望の「伝達メッセージ」項目だけ。
+// 編集できるのは 返事・返事 › その他・返事 › その他 › その他・返事 › 気分・不快・不快 › 痛い・不快 › その他・要望の「伝達メッセージ」項目だけ。
 // 緊急・戻る・はい・いいえ・続けて/やめて/変えて・下位画面への遷移項目・痛みの強さは
 // menus.ts が構造で固定するため、
 // ここからは触れない(ホームの緊急先頭、通常下位画面の戻る→緊急など §4.1 の固定項目規則を保つ)。
@@ -23,8 +23,8 @@ import {
 import type { Settings } from './lib/settings'
 
 /**
- * 編集先の一覧(Issue #145)。ホームからのパネルの階層を字下げで示す。name は実際のパネル名で、
- * group が無いもの(快)は、編集できるフレーズが無いので見出しだけ。上から読む順は PHRASE_GROUPS と同じ
+ * 編集先の一覧(Issue #145)。ホームからのパネルの階層を字下げで示す。name は実際のパネル名。
+ * 上から読む順は PHRASE_GROUPS と同じ。気分は段階 3 ではまだ返事の下に置く(段階 6 で その他 › 気持ち へ移る)
  */
 interface PhraseTargetNode {
   name: string
@@ -33,7 +33,18 @@ interface PhraseTargetNode {
 }
 
 export const PHRASE_TARGET_TREE: PhraseTargetNode[] = [
-  { name: '快', children: [{ name: '気分', group: 'feelings' }] },
+  {
+    name: '返事',
+    group: 'reply',
+    children: [
+      {
+        name: 'その他',
+        group: 'replyMore',
+        children: [{ name: 'その他', group: 'replyMore2' }],
+      },
+      { name: '気分', group: 'feelings' },
+    ],
+  },
   {
     name: '不快',
     group: 'discomfort',
