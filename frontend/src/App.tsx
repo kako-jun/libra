@@ -63,6 +63,7 @@ import { createSwitchInput } from './lib/switchInput'
 import { EMERGENCY_MESSAGE, PHRASE_GROUPS, PHRASE_GROUP_LABELS } from './lib/phrases'
 import {
   EMERGENCY_REPEAT_MS,
+  HAPTIC_SOUND_MODES,
   HAPTIC_STRENGTHS,
   canVibrate,
   playFeedback,
@@ -223,8 +224,6 @@ const HAPTIC_SOUND_LABELS: Record<Settings['hapticSoundMode'], string> = {
   always: 'いつも鳴らす',
   never: '鳴らさない',
 }
-
-const HAPTIC_SOUND_MODES: Settings['hapticSoundMode'][] = ['fallback', 'always', 'never']
 
 const FONT_SIZE_LABELS: Record<Settings['fontSize'], string> = {
   standard: '標準',
@@ -2595,13 +2594,13 @@ export default function App() {
                     onSelect={(hapticSoundMode) => updateSettings({ hapticSoundMode })}
                   />
                   <p class="caregiver-hint">
-                    振動できない端末では、振動の代わりに短い音で知らせます。「いつも鳴らす」を選ぶと、振動できる端末でも振動と一緒に音が鳴ります。緊急のときは音を出しません。
+                    『振動の代わりにだけ鳴らす』では、振動できない端末で、振動の代わりに短い音が鳴ります。『いつも鳴らす』では、振動できる端末でも振動と一緒に音が鳴ります。『鳴らさない』では音は鳴りません。緊急のときは、どの選び方でも音は鳴りません。
                   </p>
                 </div>
 
                 <TabReset
                   tabLabel="音と振動"
-                  targets="音声モード・振動・振動の強さ・効果音"
+                  targets="音声モード・本人に振動で知らせる・振動の強さ・効果音"
                   onReset={() => resetSection('feedback')}
                 />
               </div>
