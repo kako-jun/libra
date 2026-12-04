@@ -399,3 +399,30 @@ describe('Issue #145: フレーズの編集先', () => {
     )
   })
 })
+
+describe('TC-20 (#203 段階 3): 返事 3 グループの項目数警告の境界', () => {
+  const editor = (c: HTMLElement) => c.querySelector('.phrase-editor') as HTMLElement
+  const phrases = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: `c${i}`, label: `L${i}`, text: `T${i}` }))
+  const alertText = (c: HTMLElement) =>
+    editor(c).querySelector('[role="alert"]')?.textContent ?? null
+
+  // 固定項目数: reply=6(緊急・戻る・続けて・やめて・変えて・その他), replyMore=3, replyMore2=2。
+  // 目安 8 件ちょうどでは警告なし、9 件で警告に道順の名前と件数が出る
+  it.each([
+    ['reply', 2, null],
+    ['reply', 3, '返事（9件）'],
+    ['replyMore', 5, null],
+    ['replyMore', 6, '返事 › その他（9件）'],
+    ['replyMore2', 6, null],
+    ['replyMore2', 7, '返事 › その他 › その他（9件）'],
+  ] as const)('%s に %d 件: 警告は %s', (group, count, expected) => {
+    setSettings({ phrases: { [group]: phrases(count) } })
+    const { container } = openTab('フレーズ')
+    if (expected === null) {
+      expect(alertText(container)).toBeNull()
+    } else {
+      expect(alertText(container)).toContain(expected)
+    }
+  })
+})
