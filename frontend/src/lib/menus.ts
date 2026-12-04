@@ -4,6 +4,7 @@
 
 import {
   PAIN_INTENSITY_WORDS,
+  PAIN_PHRASE_GROUPS,
   composePainText,
   phrasesFor,
   type PainIntensity,
@@ -21,6 +22,11 @@ export type ScreenId =
   | 'discomfortOther'
   | 'discomfortMore'
   | 'painLocation'
+  | 'painHead'
+  | 'painBack'
+  | 'painBelly'
+  | 'painArm'
+  | 'painLeg'
   | 'painIntensity'
   | 'reply'
   | 'replyMore'
@@ -43,6 +49,11 @@ export const PATIENT_SCREEN_IDS: readonly ScreenId[] = [
   'discomfortOther',
   'discomfortMore',
   'painLocation',
+  'painHead',
+  'painBack',
+  'painBelly',
+  'painArm',
+  'painLeg',
   'painIntensity',
   'reply',
   'replyMore',
@@ -116,6 +127,14 @@ export const PARENT_SCREEN: Record<Exclude<ScreenId, 'home'>, ScreenId> = {
   discomfortOther: 'discomfort',
   discomfortMore: 'discomfortOther',
   painLocation: 'discomfort',
+  // 痛い場所の細かい部位の画面(#203 段階 5)。親はまとまりを選ぶ痛い場所の画面
+  painHead: 'painLocation',
+  painBack: 'painLocation',
+  painBelly: 'painLocation',
+  painArm: 'painLocation',
+  painLeg: 'painLocation',
+  // 強さの画面の静的な親は痛い場所の画面(胸の経路)。細かい部位から来たときは、選んだ画面
+  // (まとまりの画面)へ戻る。実際の戻り先は App が PainChoice.from で決める(#203 段階 5)
   painIntensity: 'painLocation',
   reply: 'home',
   replyMore: 'reply',
@@ -143,6 +162,11 @@ export const SCREEN_TITLES: Record<ScreenId, string> = {
   discomfortOther: '不快・その他',
   discomfortMore: 'その他',
   painLocation: '痛い場所',
+  painHead: '頭・首',
+  painBack: '肩・背中・腰',
+  painBelly: 'おなか・お尻',
+  painArm: '腕・手',
+  painLeg: '脚・足',
   painIntensity: '痛みの強さ',
   reply: '返事',
   // 「その他」の画面の題は、どれも「その他」にそろえる(menu-tree.md §8)
@@ -167,7 +191,7 @@ export interface BreadcrumbItem {
 /** 現在地をホームからの親子経路として表示する。全ScreenIdをPARENT_SCREENから導出する。 */
 export function buildScreenBreadcrumb(
   screen: ScreenId,
-  dynamic?: { painLabel?: string; letterRowLabel?: string },
+  dynamic?: { painLabel?: string; painFrom?: ScreenId; letterRowLabel?: string },
 ): BreadcrumbItem[] {
   const path: ScreenId[] = [screen]
   let current = screen
@@ -181,8 +205,12 @@ export function buildScreenBreadcrumb(
       : { title: SCREEN_TITLES[id], screen: id },
   )
   if (screen === 'painIntensity' && dynamic?.painLabel) {
-    // 選んだ場所のラベルは痛い場所の選択階層にあたる。移動先は painLocation
-    items[items.length - 2] = { title: dynamic.painLabel, screen: 'painLocation' }
+    // 選んだ場所のラベルは痛い場所の選択階層にあたる。移動先は、その場所を選んだ画面
+    // (胸は painLocation、細かい部位はまとまりの画面。#203 段階 5)
+    items[items.length - 2] = {
+      title: dynamic.painLabel,
+      screen: dynamic.painFrom ?? 'painLocation',
+    }
   }
   if (screen === 'lettersRow' && dynamic?.letterRowLabel) {
     // 行ラベルの移動先は現在地自身なのでリンクにしない
@@ -200,6 +228,11 @@ export const SCREEN_GUIDANCE: Record<ScreenId, string> = {
   discomfortOther: 'つらいことを選んでください。',
   discomfortMore: 'つらいことを選んでください。',
   painLocation: '痛い場所を選んでください。',
+  painHead: '痛い場所を選んでください。',
+  painBack: '痛い場所を選んでください。',
+  painBelly: '痛い場所を選んでください。',
+  painArm: '痛い場所を選んでください。',
+  painLeg: '痛い場所を選んでください。',
   painIntensity: '痛みの強さを選んでください。',
   reply: '聞かれたことへの返事を選んでください。',
   replyMore: '聞かれたことへの返事を選んでください。',
@@ -290,16 +323,21 @@ function navigate(
   }
 }
 
+/** 痛い場所の項目。選んだあとに強さを選ぶ(Issue #12) */
+function painItem(p: { id: string; label: string; text: string; tone?: Tone }): MenuItem {
+  return {
+    id: p.id,
+    label: p.label,
+    action: { type: 'painLocation', label: p.label, text: p.text, tone: p.tone },
+  }
+}
+
 /** 介助者が編集できるフレーズ項目(Issue #8)。編集内容がなければ既定値 */
 function phraseItems(group: PhraseGroup, phrases?: PhraseSets): MenuItem[] {
   return phrasesFor(group, phrases).map((p) =>
-    group === 'painLocation'
-      ? // 痛い場所は、選んだあとに強さを選ぶ(Issue #12)
-        {
-          id: p.id,
-          label: p.label,
-          action: { type: 'painLocation', label: p.label, text: p.text, tone: p.tone },
-        }
+    PAIN_PHRASE_GROUPS.includes(group)
+      ? // 痛い場所(胸と細かい部位)は、選んだあとに強さを選ぶ(Issue #12・#203 段階 5)
+        painItem(p)
       : message(p.id, p.label, p.text, { tone: p.tone }),
   )
 }
@@ -309,6 +347,12 @@ export interface PainChoice {
   label: string
   text: string
   tone?: Tone
+  /**
+   * その場所を選んだ画面(#203 段階 5)。強さの画面の「戻る」は、静的な親(painLocation)ではなく
+   * 来た画面へ戻る: 胸は痛い場所の画面から、細かい部位はまとまりの画面(painHead 等)から来る。
+   * 未設定のときは静的な親(PARENT_SCREEN.painIntensity = painLocation)へ戻る
+   */
+  from?: ScreenId
 }
 
 export interface HomeMenuOptions {
@@ -419,8 +463,49 @@ export function buildDiscomfortMoreMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen(phraseItems('discomfortMore', phrases))
 }
 
+/**
+ * 痛い場所(#203 段階 5): 体の上から下へ、頭・首 → 胸 → 肩・背中・腰 → おなか・お尻 →
+ * 腕・手 → 脚・足。まとまりは下の画面へ進む構造項目で、胸だけが痛い場所のフレーズとして
+ * 直接、強さの画面へ進む(赤い経路を短く保つため)。
+ * 胸は保存キー `painLocation` の id 'chest' の項目から取る(段階 5 より前の保存一覧でも、
+ * 胸の編集内容はそのまま使う。それ以外の旧項目は画面に出ない。phrases.ts の注記を見る)。
+ * 胸が保存一覧に無いときは、胸の項目を出さない(画面は 7 項目になる)
+ */
 export function buildPainLocationMenu(phrases?: PhraseSets): MenuItem[] {
-  return subScreen(phraseItems('painLocation', phrases))
+  const chest = phrasesFor('painLocation', phrases).find((p) => p.id === 'chest')
+  return subScreen([
+    navigate('pain-head-nav', '頭・首', 'painHead', { phrases }),
+    ...(chest ? [painItem(chest)] : []),
+    navigate('pain-back-nav', '肩・背中・腰', 'painBack', { phrases }),
+    navigate('pain-belly-nav', 'おなか・お尻', 'painBelly', { phrases }),
+    navigate('pain-arm-nav', '腕・手', 'painArm', { phrases }),
+    navigate('pain-leg-nav', '脚・足', 'painLeg', { phrases }),
+  ])
+}
+
+/** 痛い場所の細かい部位(#203 段階 5)。まとまりごとに 6 か所、どれも選ぶと強さの画面へ進む */
+function buildPainSitesMenu(group: PhraseGroup, phrases?: PhraseSets): MenuItem[] {
+  return subScreen(phraseItems(group, phrases))
+}
+
+export function buildPainHeadMenu(phrases?: PhraseSets): MenuItem[] {
+  return buildPainSitesMenu('painHead', phrases)
+}
+
+export function buildPainBackMenu(phrases?: PhraseSets): MenuItem[] {
+  return buildPainSitesMenu('painBack', phrases)
+}
+
+export function buildPainBellyMenu(phrases?: PhraseSets): MenuItem[] {
+  return buildPainSitesMenu('painBelly', phrases)
+}
+
+export function buildPainArmMenu(phrases?: PhraseSets): MenuItem[] {
+  return buildPainSitesMenu('painArm', phrases)
+}
+
+export function buildPainLegMenu(phrases?: PhraseSets): MenuItem[] {
+  return buildPainSitesMenu('painLeg', phrases)
 }
 
 /** 緊急の詳細として帯に入れる痛みの文。伝える文から終わりの「です。」を除く(例: 胸がとても痛いです。 → 胸がとても痛い) */
@@ -593,6 +678,16 @@ export function buildMenu(screen: ScreenId, homeOptions: HomeMenuOptions = {}): 
       return buildDiscomfortMoreMenu(homeOptions.phrases)
     case 'painLocation':
       return buildPainLocationMenu(homeOptions.phrases)
+    case 'painHead':
+      return buildPainHeadMenu(homeOptions.phrases)
+    case 'painBack':
+      return buildPainBackMenu(homeOptions.phrases)
+    case 'painBelly':
+      return buildPainBellyMenu(homeOptions.phrases)
+    case 'painArm':
+      return buildPainArmMenu(homeOptions.phrases)
+    case 'painLeg':
+      return buildPainLegMenu(homeOptions.phrases)
     case 'painIntensity':
       return buildPainIntensityMenu(homeOptions.pain)
     case 'reply':

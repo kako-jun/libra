@@ -467,10 +467,12 @@ describe('App', () => {
     expect(unexpected).toEqual([])
   })
 
-  it('Issue #37: 選んだ場所・文字行を再選択すると案内とパンくずの動的値も切り替わる', () => {
+  // 段階 5 で経路が 1 手増えて重くなったので、段階 5 のほかの重いテストと同じく明示的なタイムアウト(60 秒)を付ける
+  it('Issue #37: 選んだ場所・文字行を再選択すると案内とパンくずの動的値も切り替わる', { timeout: 60_000 }, () => {
     const { container } = render(() => <App />)
     selectByLabel(container, '不快')
     selectByLabel(container, '痛い')
+    selectByLabel(container, '頭・首')
     selectByLabel(container, '頭')
     expect(
       Array.from(container.querySelectorAll('.screen-breadcrumb li')).map(
@@ -480,6 +482,9 @@ describe('App', () => {
     expect(container.querySelector('.screen-guide h2')?.textContent).toBe(
       '頭の痛みの強さを選んでください。',
     )
+    selectByLabel(container, '戻る')
+    // 段階 5(#203)では強さの「戻る」は部位を選んだまとまりの画面(頭・首)へ戻るので、
+    // 胸を選ぶにはもう一度戻って痛い場所の画面へ行く(旧仕様は強さから痛い場所へ直接戻れた)
     selectByLabel(container, '戻る')
     selectByLabel(container, '胸')
     expect(
@@ -896,7 +901,8 @@ describe('App', () => {
     expect(JSON.parse(window.localStorage.getItem('libra') ?? '{}').phrases).toEqual({})
     for (const g of groups) {
       chooseRadio(editor(), g)
-      expect(labels().length, g).toBeGreaterThan(1)
+      // 不快 › 痛い(painLocation)の既定は、段階 5 から胸の 1 件だけ(部位はまとまりごとのグループへ)
+      expect(labels().length, g).toBeGreaterThanOrEqual(g === '不快 › 痛い' ? 1 : 2)
       expect(labels(), g).not.toContain('テレビ')
     }
   })
@@ -1012,6 +1018,7 @@ describe('App', () => {
     const { container } = render(() => <App />)
     selectByLabel(container, '不快')
     selectByLabel(container, '痛い')
+    selectByLabel(container, '頭・首')
     selectByLabel(container, '頭')
     selectByLabel(container, '場所だけ')
     expect(h1Text(container)).toBe('頭が痛いです。')
@@ -1030,14 +1037,29 @@ describe('App', () => {
     expect((container.querySelector('.message-panel h1') as HTMLElement).hidden).toBe(true)
   })
 
-  it('Issue #12/#40: 強さの画面は戻るが先頭で、痛い場所へ戻れる', () => {
+  // 段階 5 で戻るが 2 回になったぶん重いので、明示的なタイムアウト(60 秒)を付ける
+  it('Issue #12/#40: 強さの画面は戻るが先頭で、痛い場所へ戻れる', { timeout: 60_000 }, () => {
     const { container } = render(() => <App />)
     selectByLabel(container, '不快')
     selectByLabel(container, '痛い')
+    selectByLabel(container, 'おなか・お尻')
     selectByLabel(container, 'おなか')
     expect(scanningLabel(container)).toBe('戻る')
     selectByLabel(container, '戻る')
-    expect(tileLabels(container)).toContain('おなか') // 痛い場所の一覧
+    // 段階 5(#203)では強さの「戻る」は部位を選んだまとまりの画面へ戻る(旧仕様は痛い場所へ直接)。
+    // 痛い場所の画面へは、そこからもう一度戻る
+    expect(tileLabels(container)).toEqual([
+      '戻る',
+      '緊急',
+      'みぞおち',
+      'おなか',
+      '下腹',
+      'お尻',
+      '陰部',
+      '管・傷のところ',
+    ])
+    selectByLabel(container, '戻る')
+    expect(tileLabels(container)).toContain('おなか・お尻') // 痛い場所の一覧(まとまり)
   })
 
   it('Issue #12/#93・#203 段階 3: 返事の「続けて」を選ぶと伝わる', () => {

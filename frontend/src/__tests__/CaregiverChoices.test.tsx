@@ -346,6 +346,12 @@ describe('Issue #145: フレーズの編集先', () => {
       [1, '気分', true],
       [0, '不快', true],
       [1, '痛い', true],
+      // 痛い場所の細かい部位は、まとまりごとに「痛い」の下に付く(#203 段階 5)
+      [2, '頭・首', true],
+      [2, '肩・背中・腰', true],
+      [2, 'おなか・お尻', true],
+      [2, '腕・手', true],
+      [2, '脚・足', true],
       [1, 'その他', true],
       [2, 'その他', true],
       [0, '要望', true],
@@ -367,6 +373,11 @@ describe('Issue #145: フレーズの編集先', () => {
       '返事 › 気分',
       '不快',
       '不快 › 痛い',
+      '不快 › 痛い › 頭・首',
+      '不快 › 痛い › 肩・背中・腰',
+      '不快 › 痛い › おなか・お尻',
+      '不快 › 痛い › 腕・手',
+      '不快 › 痛い › 脚・足',
       '不快 › その他',
       '不快 › その他 › その他',
       '要望',
@@ -397,15 +408,15 @@ describe('Issue #145: フレーズの編集先', () => {
 
   it('項目数の警告と、初期値に戻すの確認も同じ名前を使う', () => {
     const many = Array.from({ length: 9 }, (_, i) => ({ id: `c${i}`, label: `L${i}`, text: 'x' }))
-    setSettings({ phrases: { feelings: many, painLocation: many } })
+    setSettings({ phrases: { feelings: many, painHead: many } })
     const { container } = openTab('フレーズ')
     const warning = editor(container).querySelector('[role="alert"]')?.textContent ?? ''
     expect(warning).toContain('返事 › 気分（11件）')
-    expect(warning).toContain('不快 › 痛い（11件）')
+    expect(warning).toContain('不快 › 痛い › 頭・首（11件）')
     const reset = container.querySelector('.caregiver-reset-button') as HTMLElement
     fireEvent.click(reset)
     expect(container.querySelector('.caregiver-reset')?.textContent).toContain(
-      '対象は返事、返事 › その他、返事 › その他 › その他、返事 › 気分、不快、不快 › 痛い、不快 › その他、不快 › その他 › その他、要望、要望 › その他、要望 › その他 › その他、その他 › あいさつ のフレーズです。',
+      '対象は返事、返事 › その他、返事 › その他 › その他、返事 › 気分、不快、不快 › 痛い、不快 › 痛い › 頭・首、不快 › 痛い › 肩・背中・腰、不快 › 痛い › おなか・お尻、不快 › 痛い › 腕・手、不快 › 痛い › 脚・足、不快 › その他、不快 › その他 › その他、要望、要望 › その他、要望 › その他 › その他、その他 › あいさつ のフレーズです。',
     )
   })
 })

@@ -7,6 +7,7 @@
 import { For, Index, Show, createSignal } from 'solid-js'
 import {
   MAX_PHRASES_PER_GROUP,
+  PAIN_PHRASE_GROUPS,
   PHRASE_GROUPS,
   PHRASE_GROUP_LABELS,
   PHRASE_LABEL_MAX,
@@ -50,7 +51,18 @@ export const PHRASE_TARGET_TREE: PhraseTargetNode[] = [
     name: '不快',
     group: 'discomfort',
     children: [
-      { name: '痛い', group: 'painLocation' },
+      {
+        name: '痛い',
+        group: 'painLocation',
+        // 痛い場所の細かい部位は、まとまりごとのグループ(#203 段階 5)
+        children: [
+          { name: '頭・首', group: 'painHead' },
+          { name: '肩・背中・腰', group: 'painBack' },
+          { name: 'おなか・お尻', group: 'painBelly' },
+          { name: '腕・手', group: 'painArm' },
+          { name: '脚・足', group: 'painLeg' },
+        ],
+      },
       {
         name: 'その他',
         group: 'discomfortOther',
@@ -171,10 +183,17 @@ export default function PhraseEditor(props: PhraseEditorProps) {
         </div>
       </div>
 
-      <Show when={group() === 'painLocation'}>
+      <Show when={PAIN_PHRASE_GROUPS.includes(group())}>
         <p class="phrase-note">
           痛い場所を選ぶと、続けて強さを選びます。強さは「場所だけ・少し・かなり・とても」の4つです。伝える文に
           「痛いです」を含めると「胸がとても痛いです。」のように強さが入ります。含まない文は、句点で終わるなら句点の前に「…変です、とても。」のように、句点がなければ末尾に、とてもと付きます。
+        </p>
+      </Show>
+
+      <Show when={group() === 'painLocation'}>
+        <p class="phrase-note">
+          この一覧から痛い画面に出るのは「胸」だけです。頭・首などのまとまりと細かい部位は、それぞれの編集先（不快
+          › 痛い › 頭・首 など）で編集します。段階 5 より前に保存した一覧の胸以外の項目（頭・おなか・背中腰・手足・その他）は、保存には残りますが画面には出ません（部位は新しいまとまりの画面に移りました）。
         </p>
       </Show>
 
@@ -216,7 +235,7 @@ export default function PhraseEditor(props: PhraseEditorProps) {
               </label>
               <Show
                 when={
-                  group() === 'painLocation' &&
+                  PAIN_PHRASE_GROUPS.includes(group()) &&
                   phrase().text.trim() !== '' &&
                   !phrase().text.includes('痛いです')
                 }

@@ -196,7 +196,11 @@ describe('S4-15: 赤い経路を全部集めて押すと、帯の詳細は押し
 
   it('どの経路でも帯の詳細は 1 件だけで、押した言葉(痛みは「です」を除いた形)と一致する', { timeout: 60_000 }, () => {
     const routes = collectRedRoutes()
-    expect(routes.length).toBe(8 + 4 + (DEFAULT_PHRASES.painLocation.length - 1))
+    // 赤 8 語 + 胸の強さ 4 つ + 細かい部位 30 か所の「とても」(#203 段階 5)
+    const painSiteCount = (
+      ['painHead', 'painBack', 'painBelly', 'painArm', 'painLeg'] as const
+    ).reduce((n, g) => n + DEFAULT_PHRASES[g].length, 0)
+    expect(routes.length).toBe(8 + 4 + painSiteCount)
     for (const { path, detail } of routes) {
       window.localStorage.clear()
       const view = render(() => <App />)
