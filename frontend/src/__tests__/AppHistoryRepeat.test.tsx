@@ -471,7 +471,7 @@ describe('Issue #123: もう一度', () => {
 
     it('フレーズ(通常の伝達)のあとは、通常の伝達の振動を出し直す', () => {
       const { container } = render(() => <App />)
-      tap(container, '快')
+      tap(container, '返事')
       tap(container, '続けて')
       const text = shownMessage(container)
       expect(text).toBeTruthy()

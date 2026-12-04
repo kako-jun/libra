@@ -400,21 +400,20 @@ describe('Issue #47: App の固定格子・空きセル', () => {
     })
   })
 
-  describe('快(6項目)の余り2セルは操作の対象外(Issue #78/#93)', () => {
+  describe('要望(7項目)の余り1セルは操作の対象外(Issue #78/#93・#203 段階 3 で返事は8項目になったため対象を要望へ移す)', () => {
     for (const [name, w, h] of [
       ['縦長', 390, 844],
       ['横長', 844, 390],
     ] as const) {
-      it(`${name}: 空きセルは2つで、フォーカス・スキャン・クリックの対象にならない`, () => {
+      it(`${name}: 空きセルは1つで、フォーカス・スキャン・クリックの対象にならない`, () => {
         setViewport(w, h)
         setSettings({ intervalMs: INTERVAL_MS })
         const { container } = render(() => <App />)
-        press(container, '快')
-        // 「もっと」を除いた 続けて・やめて・変えて・気分 + 戻る・緊急 = 6項目、8セル中の余り2
-        expect(labels(container)).toHaveLength(6)
-        expect(labels(container)).not.toContain('もっと')
+        press(container, '要望')
+        // 要望の既定フレーズ5件 + 戻る・緊急 = 7項目、8セル中の余り1
+        expect(labels(container)).toHaveLength(7)
         const empties = emptyCells(container)
-        expect(empties).toHaveLength(2)
+        expect(empties).toHaveLength(1)
         const cell = empties[0] as HTMLElement
         expect(cell.getAttribute('aria-hidden')).toBe('true')
         // キー操作で到達できない(tabindex 無し=非フォーカス、または -1)
@@ -425,7 +424,7 @@ describe('Issue #47: App の固定格子・空きセル', () => {
         const hBefore = container.querySelector('h1')?.textContent
         const labelsBefore = labels(container)
         vi.advanceTimersByTime(HEAD_HOLD_MS)
-        for (let i = 0; i < 6 * 3 + 2; i += 1) {
+        for (let i = 0; i < 7 * 3 + 2; i += 1) {
           expect(container.querySelectorAll('.grid-board .scanning').length, `step ${i}`).toBe(1)
           expect(container.querySelector('.tile-empty.scanning')).toBeNull()
           vi.advanceTimersByTime(INTERVAL_MS)

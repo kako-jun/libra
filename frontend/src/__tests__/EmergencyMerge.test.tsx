@@ -549,7 +549,7 @@ describe('#203 段階 2: 基本の時間の検査', () => {
 
   it('下の画面の 0・1 は 戻る・緊急。1 画面は 8 項目以下', () => {
     const { container } = render(() => <App />)
-    const screens: ScreenId[] = ['discomfort', 'discomfortOther', 'painLocation', 'comfort', 'requests', 'feelings']
+    const screens: ScreenId[] = ['discomfort', 'discomfortOther', 'painLocation', 'reply', 'replyMore', 'replyMore2', 'requests', 'feelings']
     for (const screen of screens) {
       const items = buildMenu(screen, {})
       expect(items.slice(0, 2).map((i) => i.label), screen).toEqual(['戻る', '緊急'])

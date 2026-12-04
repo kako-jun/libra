@@ -173,7 +173,9 @@ describe('編集しても戻る・緊急の位置が固定される(安全の優
     'discomfort',
     'discomfortOther',
     'painLocation',
-    'comfort',
+    'reply',
+    'replyMore',
+    'replyMore2',
     'requests',
     'feelings',
   ] as const)('%s: 空・予約ラベル・上限いっぱいでも items[0]=戻る, items[1]=緊急', (screen) => {

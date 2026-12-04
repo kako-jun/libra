@@ -521,7 +521,7 @@ describe('App', () => {
 
   it('伝達してもホームの項目は変わらず、取り消しは出ない。2周しても同じ並びを巡る(Issue #125)', () => {
     const { container } = render(() => <App />)
-    const home = ['緊急', 'もう一度', 'はい', 'いいえ', '快', '不快', '要望', '文字盤']
+    const home = ['緊急', 'もう一度', 'はい', 'いいえ', '返事', '不快', '要望', '文字盤']
     expect(tileLabels(container)).toEqual(home)
     vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
     fireEvent.keyDown(window, { key: ' ' }) // はい を選択 → home に戻る
@@ -837,7 +837,7 @@ describe('App', () => {
       Array.from(editor().querySelectorAll('.phrase-row label:first-child input')).map(
         (i) => (i as HTMLInputElement).value,
       )
-    const groups = ['快 › 気分', '不快', '不快 › 痛い', '不快 › その他', '要望']
+    const groups = ['返事 › 気分', '不快', '不快 › 痛い', '不快 › その他', '要望']
     for (const g of groups) {
       chooseRadio(editor(), g)
       expect(labels(), g).toEqual(['テレビ'])
@@ -993,26 +993,23 @@ describe('App', () => {
     expect(tileLabels(container)).toContain('おなか') // 痛い場所の一覧
   })
 
-  it('Issue #12/#93: 快の「続けて」を選ぶと伝わる', () => {
+  it('Issue #12/#93・#203 段階 3: 返事の「続けて」を選ぶと伝わる', () => {
     const { container } = render(() => <App />)
-    selectByLabel(container, '快')
+    selectByLabel(container, '返事')
     selectByLabel(container, '続けて')
     expect(h1Text(container)).toBe('続けてください。')
   })
 
-  it('Issue #12/#93: 要望 → 大丈夫(ホーム直下)、快 → 気分 → 不安 の順で伝わる', () => {
+  it('Issue #12/#93・#203 段階 3: 返事 → その他 → 大丈夫 の順で伝わる(大丈夫は要望から移った)', () => {
     const first = render(() => <App />)
-    selectByLabel(first.container, '要望')
+    selectByLabel(first.container, '返事')
+    selectByLabel(first.container, 'その他')
     selectByLabel(first.container, '大丈夫')
     expect(h1Text(first.container)).toBe('大丈夫です。')
     first.unmount()
     cleanup()
-
-    const second = render(() => <App />)
-    selectByLabel(second.container, '快')
-    selectByLabel(second.container, '気分')
-    selectByLabel(second.container, '不安')
-    expect(h1Text(second.container)).toBe('不安です。')
+    // 気分(不安・さみしい・落ち着かない)は段階 6 で その他 › 気持ち へ移るまで画面への入口が無いため、
+    // ここでは辿らない(画面・フレーズ自体は menus/phrases のテストで残っていることを確かめる)
   })
 
   // Issue #13: 本人への触覚フィードバック(はい/いいえ・緊急・解除が区別できる)

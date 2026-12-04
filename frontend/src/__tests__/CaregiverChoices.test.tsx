@@ -340,7 +340,9 @@ describe('Issue #145: フレーズの編集先', () => {
     expect(editor(container).querySelector('select')).toBeNull()
     expect(target(container).querySelector('button')).toBeNull()
     expect(rows(target(container).querySelector('ul') as Element)).toEqual([
-      [0, '快', false],
+      [0, '返事', true],
+      [1, 'その他', true],
+      [2, 'その他', true],
       [1, '気分', true],
       [0, '不快', true],
       [1, '痛い', true],
@@ -353,7 +355,10 @@ describe('Issue #145: フレーズの編集先', () => {
     const { container } = openTab('フレーズ')
     const radios = Array.from(target(container).querySelectorAll<HTMLInputElement>('input'))
     expect(radios.map((r) => r.getAttribute('aria-label'))).toEqual([
-      '快 › 気分',
+      '返事',
+      '返事 › その他',
+      '返事 › その他 › その他',
+      '返事 › 気分',
       '不快',
       '不快 › 痛い',
       '不快 › その他',
@@ -385,12 +390,12 @@ describe('Issue #145: フレーズの編集先', () => {
     setSettings({ phrases: { feelings: many, painLocation: many } })
     const { container } = openTab('フレーズ')
     const warning = editor(container).querySelector('[role="alert"]')?.textContent ?? ''
-    expect(warning).toContain('快 › 気分（11件）')
+    expect(warning).toContain('返事 › 気分（11件）')
     expect(warning).toContain('不快 › 痛い（11件）')
     const reset = container.querySelector('.caregiver-reset-button') as HTMLElement
     fireEvent.click(reset)
     expect(container.querySelector('.caregiver-reset')?.textContent).toContain(
-      '対象は快 › 気分、不快、不快 › 痛い、不快 › その他、要望 のフレーズです。',
+      '対象は返事、返事 › その他、返事 › その他 › その他、返事 › 気分、不快、不快 › 痛い、不快 › その他、要望 のフレーズです。',
     )
   })
 })
