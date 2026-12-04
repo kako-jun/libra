@@ -2595,6 +2595,16 @@ h1[data-fit='wrap'] {
   margin: 0;
 }
 
+/* Issue #215: 見出しの高さはリンク・値でそろえる。リンクには 48px のタップ領域が要る
+   (Issue #191)ので、その高さを見出し(dt)自体の共通ルールにし、文字は上下中央に置く。
+   これが無いと値の見出しだけ 1 行分の高さになり、見出しから値までの見た目の距離が
+   リンク項目(48px の箱の中央に文字)より詰まって見えた */
+.app-info dt {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+}
+
 .app-info dt a {
   display: inline-flex;
   align-items: center;
