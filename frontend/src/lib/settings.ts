@@ -3,7 +3,12 @@
 
 import { PHRASES_VERSION, PHRASE_GROUPS, normalizePhraseSets, type PhraseSets } from './phrases'
 import type { ActivateOn } from './switchInput'
-import { HAPTIC_STRENGTHS, type HapticStrength } from './feedback'
+import {
+  HAPTIC_SOUND_MODES,
+  HAPTIC_STRENGTHS,
+  type HapticSoundMode,
+  type HapticStrength,
+} from './feedback'
 
 export type VoiceMode = 'off' | 'tone' | 'short' | 'full'
 
@@ -33,10 +38,8 @@ export interface Settings {
   hapticsEnabled: boolean
   /** 振動の強さ(パターンの振動する長さ)。既定 standard */
   hapticsStrength: HapticStrength
-  /** 振動できない端末の効果音代替を、音声 OFF のときも鳴らすか。既定 OFF */
-  hapticSoundWhenVoiceOff: boolean
-  /** 振動に加えて、いつも短い効果音でも返すか。振動モーターのない端末向け。既定 OFF */
-  hapticSoundAlso: boolean
+  /** 効果音の鳴らし方。既定 fallback(振動の代わりにだけ鳴らす) */
+  hapticSoundMode: HapticSoundMode
   /** Issue #14: モールス入力を使うか。既定 OFF(上級者向け。ホームに入口が出るのは ON のときだけ) */
   morseEnabled: boolean
   /** モールス: 長押し(－)とみなす押下時間(ms)。既定 500、範囲 150〜1500 */
@@ -73,8 +76,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pressMode: 'tile',
   hapticsEnabled: true,
   hapticsStrength: 'standard',
-  hapticSoundWhenVoiceOff: false,
-  hapticSoundAlso: false,
+  hapticSoundMode: 'fallback',
   morseEnabled: false,
   morseDashMs: 500,
   morseLetterGapMs: 1500,
@@ -109,8 +111,7 @@ export const SETTINGS_SECTION_KEYS: Record<SettingsSection, readonly (keyof Sett
     'voiceMode',
     'hapticsEnabled',
     'hapticsStrength',
-    'hapticSoundWhenVoiceOff',
-    'hapticSoundAlso',
+    'hapticSoundMode',
   ],
   display: ['fontSize', 'theme', 'highContrast'],
   phrases: ['phrases', 'phrasesVersion'],
@@ -139,11 +140,16 @@ type NumberKey =
   | 'morseDashMs'
   | 'morseLetterGapMs'
   | 'morseWordGapMs'
-type EnumKey = 'activateOn' | 'pressMode' | 'hapticsStrength' | 'voiceMode' | 'fontSize' | 'theme'
+type EnumKey =
+  | 'activateOn'
+  | 'pressMode'
+  | 'hapticsStrength'
+  | 'hapticSoundMode'
+  | 'voiceMode'
+  | 'fontSize'
+  | 'theme'
 type BooleanKey =
   | 'hapticsEnabled'
-  | 'hapticSoundWhenVoiceOff'
-  | 'hapticSoundAlso'
   | 'morseEnabled'
   | 'auditoryScan'
   | 'highContrast'
@@ -167,6 +173,7 @@ export const ENUM_OPTIONS: Record<EnumKey, readonly string[]> = {
   activateOn: ['press', 'release'] satisfies ActivateOn[],
   pressMode: ['tile', 'anywhere'] satisfies PressMode[],
   hapticsStrength: HAPTIC_STRENGTHS,
+  hapticSoundMode: HAPTIC_SOUND_MODES,
   voiceMode: ['off', 'tone', 'short', 'full'] satisfies VoiceMode[],
   fontSize: ['standard', 'large', 'xlarge'] satisfies FontSize[],
   theme: ['light', 'dark', 'auto'] satisfies Theme[],
@@ -212,8 +219,7 @@ export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTI
     pressMode: choice('pressMode'),
     hapticsEnabled: bool('hapticsEnabled'),
     hapticsStrength: choice('hapticsStrength'),
-    hapticSoundWhenVoiceOff: bool('hapticSoundWhenVoiceOff'),
-    hapticSoundAlso: bool('hapticSoundAlso'),
+    hapticSoundMode: choice('hapticSoundMode'),
     morseEnabled: bool('morseEnabled'),
     morseDashMs: num('morseDashMs'),
     morseLetterGapMs: num('morseLetterGapMs'),
