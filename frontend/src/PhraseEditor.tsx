@@ -14,6 +14,7 @@ import {
   PHRASE_TEXT_MAX,
   SCREEN_ITEM_LIMIT,
   isOverItemLimit,
+  missingDefaultPhrases,
   newPhraseId,
   phraseProblem,
   phrasesFor,
@@ -161,6 +162,10 @@ export default function PhraseEditor(props: PhraseEditorProps) {
   const [group, setGroup] = createSignal<PhraseGroup>('discomfort')
   const overGroups = () => PHRASE_GROUPS.filter((g) => isOverItemLimit(g, props.settings.phrases))
 
+  // 編集中のまとまりで、編集したために出ていない既定の言葉(#203 段階 8)
+  const missingDefaults = () => missingDefaultPhrases(group(), props.settings.phrases)
+  const missingUrgent = () => missingDefaults().filter((p) => p.tone === 'urgent')
+
   // 編集中の一覧。編集が無いグループは既定値(編集した時点で既定のコピーから始める)
   const list = () => phrasesFor(group(), props.settings.phrases)
 
@@ -214,6 +219,28 @@ export default function PhraseEditor(props: PhraseEditorProps) {
         <p class="phrase-note">
           この一覧から痛い画面に出るのは「胸」だけです。頭・首などのまとまりと細かい部位は、それぞれの編集先（不快
           › 痛い › 頭・首 など）で編集します。段階 5 より前に保存した一覧の胸以外の項目（頭・おなか・背中腰・手足・その他）は、保存には残りますが画面には出ません（部位は新しいまとまりの画面に移りました）。
+        </p>
+      </Show>
+
+      {/* 編集済みのまとまりで新しい既定の言葉が出ていない間は、常に注意を出す(#203 段階 8)。
+          保存した言葉を自動で書き換えたり足したりはしない。出したいときは、このタブの
+          「初期値に戻す」(タブ全体を戻す既存の操作)への案内だけを出す */}
+      <Show when={missingDefaults().length > 0}>
+        <p class="caregiver-status warn">
+          この画面の言葉は、この端末で編集してあります。そのため、あとから加わった次の言葉は出ていません:{' '}
+          {missingDefaults()
+            .map((p) => p.label)
+            .join('、')}
+          。
+          <Show when={missingUrgent().length > 0}>
+            {' '}
+            このうち
+            {missingUrgent()
+              .map((p) => `「${p.label}」`)
+              .join('・')}
+            は、押すと緊急になる言葉です。
+          </Show>{' '}
+          出ていない言葉を出すには、このタブの下にある「初期値に戻す」で、言葉を最初の並びに戻してください。編集した言葉もすべて戻ります。
         </p>
       </Show>
 
