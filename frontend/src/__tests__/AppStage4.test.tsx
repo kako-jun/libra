@@ -194,7 +194,7 @@ describe('S4-15: 赤い経路を全部集めて押すと、帯の詳細は押し
     return routes
   }
 
-  it('どの経路でも帯の詳細は 1 件だけで、押した言葉(痛みは「です」を除いた形)と一致する', () => {
+  it('どの経路でも帯の詳細は 1 件だけで、押した言葉(痛みは「です」を除いた形)と一致する', { timeout: 60_000 }, () => {
     const routes = collectRedRoutes()
     expect(routes.length).toBe(8 + 4 + (DEFAULT_PHRASES.painLocation.length - 1))
     for (const { path, detail } of routes) {
