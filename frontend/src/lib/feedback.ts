@@ -2,10 +2,10 @@
 // 正本: docs/requirements.md §7.1 / Issue #13
 //
 // パターンはここに集約する。Vibration API に非対応の端末(iOS Safari など)では、
-// 同じパターンを短い効果音で代替する(音声 OFF のときに鳴らすかは介助者設定)。
+// 同じパターンを短い効果音で代替できる。効果音を鳴らすかどうかは、介助者設定の
+// 効果音の項目だけで決まる(振動の ON/OFF とも音声モードとも連動しない)。
 
 import { playTonePattern } from './tone'
-import type { VoiceMode } from './settings'
 
 export type FeedbackEvent =
   /** 入力が受理された(項目を実行した) */
@@ -29,6 +29,14 @@ export type FeedbackEvent =
 export type HapticStrength = 'light' | 'standard' | 'strong'
 
 export const HAPTIC_STRENGTHS: HapticStrength[] = ['light', 'standard', 'strong']
+
+/**
+ * 効果音の鳴らし方。fallback=振動できない端末でだけ振動の代わりに鳴らす、
+ * always=振動と一緒にいつも鳴らす、never=鳴らさない
+ */
+export type HapticSoundMode = 'fallback' | 'always' | 'never'
+
+export const HAPTIC_SOUND_MODES: HapticSoundMode[] = ['fallback', 'always', 'never']
 
 const STRENGTH_SCALE: Record<HapticStrength, number> = {
   light: 0.6,
@@ -65,11 +73,8 @@ export function feedbackPattern(event: FeedbackEvent, strength: HapticStrength):
 export interface FeedbackOptions {
   enabled: boolean
   strength: HapticStrength
-  /** 振動が使えない端末の効果音代替を、音声モード OFF のときも鳴らすか */
-  soundWhenVoiceOff: boolean
-  /** 振動に加えて、いつも短い効果音でも返すか(Vibration API があっても振動モーターのない端末向け) */
-  soundAlso: boolean
-  voiceMode: VoiceMode
+  /** 効果音の鳴らし方。振動の ON/OFF(enabled)とも音声モードとも連動しない */
+  sound: HapticSoundMode
 }
 
 /** 緊急中の周期振動の間隔(ms)。App.tsx の振動タイマーと案内文(guidance.ts)の秒数を一致させる */
@@ -85,10 +90,10 @@ const SILENT_TONE_EVENTS: FeedbackEvent[] = ['emergency', 'emergencyActive']
 
 /** イベントに対応するフィードバックを出す。新しい呼び出しは直前の振動・効果音を置き換える。 */
 export function playFeedback(event: FeedbackEvent, options: FeedbackOptions): void {
-  if (!options.enabled) return
   const pattern = feedbackPattern(event, options.strength)
   const vibratable = canVibrate()
-  if (vibratable) {
+  // 振動は、介助者設定で振動が ON のときだけ出す
+  if (options.enabled && vibratable) {
     try {
       navigator.vibrate(pattern)
     } catch {
@@ -96,8 +101,9 @@ export function playFeedback(event: FeedbackEvent, options: FeedbackOptions): vo
     }
   }
   if (SILENT_TONE_EVENTS.includes(event)) return
-  // 効果音: 振動できない端末の代替(音声 OFF のときは、設定で許したときだけ)、または
-  // 振動モーターのない端末向けに「いつも効果音でも返す」を選んだとき
-  const fallback = !vibratable && (options.voiceMode !== 'off' || options.soundWhenVoiceOff)
-  if (fallback || options.soundAlso) playTonePattern(pattern)
+  // 効果音: 鳴らすかどうかは効果音の項目だけで決まる。振動の ON/OFF とも
+  // 音声モードとも連動しない。fallback は振動できない端末でだけ鳴らす
+  if (options.sound === 'always' || (options.sound === 'fallback' && !vibratable)) {
+    playTonePattern(pattern)
+  }
 }

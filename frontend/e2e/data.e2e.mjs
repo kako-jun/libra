@@ -17,7 +17,7 @@ import { launchBrowser, runChecks, startServer } from './lib.mjs'
 
 const SETTINGS_KEYS = [
   'intervalMs', 'headHoldMultiplier', 'debounceMs', 'minHoldMs', 'activateOn', 'pressMode',
-  'hapticsEnabled', 'hapticsStrength', 'hapticSoundWhenVoiceOff', 'hapticSoundAlso',
+  'hapticsEnabled', 'hapticsStrength', 'hapticSoundMode',
   'morseEnabled', 'morseDashMs', 'morseLetterGapMs', 'morseWordGapMs', 'auditoryScan',
   'voiceMode', 'fontSize', 'highContrast', 'theme', 'phrases', 'phrasesVersion',
 ]
@@ -69,6 +69,7 @@ async function checkRoundtrip(chromium, port) {
     if (extra.length > 0) failures.push(`書き出しに余計な項目 ${extra}`)
     if (text.includes('PHOTOPHOTO') || text.includes('active')) failures.push('画像か緊急の状態が入っている')
     if (data.intervalMs !== 3000) failures.push(`書き出しの値 ${data.intervalMs}`)
+    if (data.hapticSoundMode !== 'fallback') failures.push(`書き出しの効果音 ${data.hapticSoundMode}`)
     // 取り込み用: 速さだけを変えたファイル(ほかの項目は無い)
     const partial = path.join(tmp, 'partial.json')
     fs.writeFileSync(partial, JSON.stringify({ app: 'libra', version: 1, headHoldMultiplier: 4 }))
