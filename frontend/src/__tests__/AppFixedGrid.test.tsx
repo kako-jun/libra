@@ -439,6 +439,60 @@ describe('Issue #47: App の固定格子・空きセル', () => {
     }
   })
 
+  describe('返事(8項目)は空きセル無しで、固定格子のスキャン・キーで選べる(#203 段階 3)', () => {
+    for (const [name, w, h, grid] of [
+      ['縦長', 390, 844, PORTRAIT],
+      ['横長', 844, 390, LANDSCAPE],
+    ] as const) {
+      it(`${name}: 8項目・空きセル0で、スキャンは全タイルを巡回し、キーで黄色のタイルを実行する`, () => {
+        setViewport(w, h)
+        setSettings({ intervalMs: INTERVAL_MS })
+        const { container } = render(() => <App />)
+        press(container, '返事')
+        // 返事の既定: 戻る・緊急・続けて・やめて・変えて・待って・わからない・その他 = 8項目で8セルが満ちる
+        expect(labels(container)).toEqual([
+          '戻る',
+          '緊急',
+          '続けて',
+          'やめて',
+          '変えて',
+          '待って',
+          'わからない',
+          'その他',
+        ])
+        expect(gridOf(container)).toEqual(grid)
+        expect(board(container).classList.contains('grid-fill')).toBe(true)
+        expect(emptyCells(container)).toHaveLength(0)
+        expect(tiles(container).length + emptyCells(container).length).toBe(8)
+
+        // スキャンは全タイルを順に巡回し、空きセルには止まらず、最後の項目の次は先頭へ戻る
+        const all = labels(container)
+        const seen: string[] = []
+        vi.advanceTimersByTime(HEAD_HOLD_MS)
+        for (let i = 0; i < all.length * 3 + 2; i += 1) {
+          const scanning = container.querySelectorAll('.grid-board .scanning')
+          expect(scanning.length, `step ${i}`).toBe(1)
+          expect(scanning[0].classList.contains('tile')).toBe(true)
+          expect(container.querySelector('.tile-empty.scanning')).toBeNull()
+          seen.push(container.querySelector('.tile.scanning .tile-label')?.textContent ?? '')
+          vi.advanceTimersByTime(INTERVAL_MS)
+        }
+        const start = all.indexOf(seen[0])
+        expect(start).toBeGreaterThanOrEqual(0)
+        seen.forEach((label, i) => expect(label, `step ${i}`).toBe(all[(start + i) % all.length]))
+
+        // キー(スペース)は、スキャンで黄色になったタイルを実行する
+        let guard = 0
+        while (container.querySelector('.tile.scanning .tile-label')?.textContent !== '待って') {
+          vi.advanceTimersByTime(INTERVAL_MS)
+          expect(++guard).toBeLessThan(all.length * 3)
+        }
+        fireEvent.keyDown(window, { key: ' ' })
+        expect(container.querySelector('h1')?.textContent).toBe('待ってください。')
+      })
+    }
+  })
+
   describe('スキャン対象が遷移してもタイルの矩形(クラス・インラインスタイル)は変わらない', () => {
     it('scanning が移ってもタイルの style 属性・タイル数・空きセル数は不変(位置・大きさを変えない)', () => {
       setViewport(390, 844)
