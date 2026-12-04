@@ -1214,6 +1214,21 @@ describe('App', () => {
     expect(speak).toHaveBeenCalled()
   })
 
+  it('音声モードが「効果音だけ」でも、効果音を「鳴らさない」にすると合図の音は出ない（振動は出る）', () => {
+    window.localStorage.setItem(
+      'libra',
+      JSON.stringify({ voiceMode: 'tone', hapticSoundMode: 'never' }),
+    )
+    resumeToneAudioContext() // 実アプリは最初の pointerdown で呼ぶ
+    const { container } = render(() => <App />)
+    oscillatorStartCount = 0
+    vibrateMock().mockClear()
+    selectByLabel(container, 'はい')
+    expect(oscillatorStartCount).toBe(0)
+    expect(vibrateMock()).toHaveBeenCalled()
+    expect(lastVibration()).toEqual(HAPTIC_PATTERNS.yes)
+  })
+
   it('旧キーだけの保存値で設定を変えると、保存される JSON に旧キーが残らない', () => {
     window.localStorage.setItem(
       'libra',
@@ -2854,7 +2869,7 @@ describe('App', () => {
     it('音と振動タブの確認文言には、対象として効果音が含まれる', () => {
       const { panel } = openTab('音と振動', { hapticSoundMode: 'never' })
       fireEvent.click(resetButton(panel))
-      expect(panel.textContent).toContain('対象は音声モード・振動・振動の強さ・効果音')
+      expect(panel.textContent).toContain('対象は音声モード・本人に振動で知らせる・振動の強さ・効果音')
     })
 
     it('編集済みのフレーズも、フレーズタブのリセットで既定のプリセットへ戻る', () => {
