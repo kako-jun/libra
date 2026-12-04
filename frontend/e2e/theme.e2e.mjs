@@ -250,7 +250,15 @@ async function checkUrgentPanel(chromium, port) {
   }
   const ROUTES = [
     { path: [], urgent: [] },
-    { path: ['不快'], urgent: ['苦しい'] },
+    { path: ['不快'], urgent: ['苦しい', '息ができない'] },
+    {
+      path: ['不快', 'その他'],
+      urgent: ['気分が悪い', '吐きそう', '管が抜けた', '落ちそう'],
+    },
+    { path: ['不快', 'その他', 'その他'], urgent: [] },
+    { path: ['要望'], urgent: ['来てほしい', '助けて'] },
+    { path: ['要望', 'その他'], urgent: [] },
+    { path: ['要望', 'その他', 'その他'], urgent: [] },
     { path: ['不快', '痛い'], urgent: [] },
     { path: ['不快', '痛い', '頭'], urgent: ['とても'] },
     { path: ['不快', '痛い', '胸'], urgent: ['場所だけ', '少し', 'かなり', 'とても'] },

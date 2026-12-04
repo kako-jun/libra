@@ -77,13 +77,16 @@ async function checkBackNavigationAndEmergencyRetention(chromium, port) {
     const routes = [
       ['discomfort', ['不快']],
       ['discomfortOther', ['不快', 'その他']],
+      ['discomfortMore', ['不快', 'その他', 'その他']],
       ['painLocation', ['不快', '痛い']],
       ['painIntensity', ['不快', '痛い', '頭']],
       ['reply', ['返事']],
       ['replyMore', ['返事', 'その他']],
       ['replyMore2', ['返事', 'その他', 'その他']],
       ['requests', ['要望']],
-      // 気分(気持ち)は段階 6 で その他 › 気持ち へ移るまで画面への入口が無いため、経路の照合から外す(#203 段階 3)
+      ['requestsMore', ['要望', 'その他']],
+      ['requestsMore2', ['要望', 'その他', 'その他']],
+      // 気分(気持ち)とあいさつは段階 6 で その他 の下へ移るまで画面への入口が無いため、経路の照合から外す(#203 段階 3・4)
       ['letters', ['文字盤']],
       ['lettersRow', ['文字盤', 'あ行']],
       ['morse', ['モールス']],
