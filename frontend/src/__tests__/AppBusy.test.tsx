@@ -10,19 +10,37 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import App from '../App'
 import { RECENT_INPUT_MS, isAppBusy, isEmergencyHeld } from '../lib/appBusy'
-import { openCaregiverMenu, closeCaregiverMenu, setupApp, tap, teardownApp } from './appTestKit'
+import {
+  breadcrumb,
+  openCaregiverMenu,
+  closeCaregiverMenu,
+  scanningLabel,
+  setupApp,
+  tap,
+  teardownApp,
+  tileLabels,
+} from './appTestKit'
 
 beforeEach(setupApp)
 afterEach(teardownApp)
 
 describe('App と appBusy の配線', () => {
   it('ホームで無入力が続けば busy でも緊急でもない。入力直後は busy', () => {
-    render(() => <App />)
+    const { container } = render(() => <App />)
     vi.advanceTimersByTime(RECENT_INPUT_MS + 1000)
     expect(isAppBusy()).toBe('none')
     expect(isEmergencyHeld()).toBe(false)
+    // 任意のキー押しはスキャンで光っているタイルを実行するため、押すタイルは遷移しない「はい」に固定する(App.tsx/appBusy.ts は段階 3 では無変更。これはテストの hermetic 化であり製品の修正ではない)
+    const labelsBefore = tileLabels(container)
+    const breadcrumbBefore = breadcrumb(container)
+    for (let i = 0; i < 400 && scanningLabel(container) !== 'はい'; i += 1) {
+      vi.advanceTimersByTime(100)
+    }
+    expect(scanningLabel(container)).toBe('はい')
     fireEvent.keyDown(window, { key: 'x', code: 'KeyX' })
     fireEvent.keyUp(window, { key: 'x', code: 'KeyX' })
+    expect(breadcrumb(container)).toEqual(breadcrumbBefore)
+    expect(tileLabels(container)).toEqual(labelsBefore)
     expect(isAppBusy()).toBe('soft')
     vi.advanceTimersByTime(RECENT_INPUT_MS + 1000)
     expect(isAppBusy()).toBe('none')
