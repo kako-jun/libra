@@ -79,7 +79,12 @@ async function checkBackNavigationAndEmergencyRetention(chromium, port) {
       ['discomfortOther', ['不快', 'その他']],
       ['discomfortMore', ['不快', 'その他', 'その他']],
       ['painLocation', ['不快', '痛い']],
-      ['painIntensity', ['不快', '痛い', '頭']],
+      ['painHead', ['不快', '痛い', '頭・首']],
+      ['painBack', ['不快', '痛い', '肩・背中・腰']],
+      ['painBelly', ['不快', '痛い', 'おなか・お尻']],
+      ['painArm', ['不快', '痛い', '腕・手']],
+      ['painLeg', ['不快', '痛い', '脚・足']],
+      ['painIntensity', ['不快', '痛い', '頭・首', '頭']],
       ['reply', ['返事']],
       ['replyMore', ['返事', 'その他']],
       ['replyMore2', ['返事', 'その他', 'その他']],
@@ -181,10 +186,9 @@ async function checkBreadcrumbNotTruncated(chromium, port) {
             intervalMs: 600000,
             phrasesVersion: 1,
             phrases: {
-              painLocation: [
-                { id: 'long', label, text: '脇腹が痛いです。' },
-                { id: 'chest', label: '胸', text: '胸が痛いです。' },
-              ],
+              // 長い自作ラベルは、細かい部位のグループ(脚・足)に入れる(#203 段階 5。
+              // painLocation から画面に出るのは胸だけになったため)
+              painLeg: [{ id: 'long', label, text: '脇腹が痛いです。' }],
             },
           }),
         )
@@ -289,6 +293,7 @@ async function checkBreadcrumbNotTruncated(chromium, port) {
         await home()
         await open('不快')
         await open('痛い')
+        await open('脚・足')
         await open(LONG_PAIN_LABEL)
         await measure('longLabel', ['ホーム', '不快', LONG_PAIN_LABEL, '痛みの強さ'])
         // 折り返した祖先もボタンのまま押せて、痛い場所の選択画面へ戻る(#69)

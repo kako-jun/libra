@@ -471,6 +471,7 @@ describe('App', () => {
     const { container } = render(() => <App />)
     selectByLabel(container, '不快')
     selectByLabel(container, '痛い')
+    selectByLabel(container, '頭・首')
     selectByLabel(container, '頭')
     expect(
       Array.from(container.querySelectorAll('.screen-breadcrumb li')).map(
@@ -1012,6 +1013,7 @@ describe('App', () => {
     const { container } = render(() => <App />)
     selectByLabel(container, '不快')
     selectByLabel(container, '痛い')
+    selectByLabel(container, '頭・首')
     selectByLabel(container, '頭')
     selectByLabel(container, '場所だけ')
     expect(h1Text(container)).toBe('頭が痛いです。')
@@ -1034,10 +1036,11 @@ describe('App', () => {
     const { container } = render(() => <App />)
     selectByLabel(container, '不快')
     selectByLabel(container, '痛い')
+    selectByLabel(container, 'おなか・お尻')
     selectByLabel(container, 'おなか')
     expect(scanningLabel(container)).toBe('戻る')
     selectByLabel(container, '戻る')
-    expect(tileLabels(container)).toContain('おなか') // 痛い場所の一覧
+    expect(tileLabels(container)).toContain('おなか・お尻') // 痛い場所の一覧(まとまり)
   })
 
   it('Issue #12/#93・#203 段階 3: 返事の「続けて」を選ぶと伝わる', () => {

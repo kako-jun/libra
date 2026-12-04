@@ -205,6 +205,7 @@ async function checkScanRingSurface(chromium, port) {
           await measure(page, 'discomfort')
           await click(page, '痛い')
           await measure(page, 'pain')
+          await click(page, '頭・首')
           await click(page, '頭')
           await measure(page, 'pain-intensity')
           await context.close()
@@ -260,7 +261,7 @@ async function checkUrgentPanel(chromium, port) {
     { path: ['要望', 'その他'], urgent: [] },
     { path: ['要望', 'その他', 'その他'], urgent: [] },
     { path: ['不快', '痛い'], urgent: [] },
-    { path: ['不快', '痛い', '頭'], urgent: ['とても'] },
+    { path: ['不快', '痛い', '頭・首', '頭'], urgent: ['とても'] },
     { path: ['不快', '痛い', '胸'], urgent: ['場所だけ', '少し', 'かなり', 'とても'] },
     { path: ['緊急'], urgent: [] },
   ]

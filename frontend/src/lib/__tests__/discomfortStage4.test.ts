@@ -356,8 +356,8 @@ describe('S4-30: ありがとう(thanks)は要望のどの画面にも出ない'
   })
 })
 
-describe('S4-31: PHRASE_GROUPS は 12 キーをこの順で明示する', () => {
-  it('並びは [reply, replyMore, replyMore2, feelings, discomfort, painLocation, discomfortOther, discomfortMore, moodRequest, requestsMore, requestsMore2, greetings]', () => {
+describe('S4-31: PHRASE_GROUPS は 17 キーをこの順で明示する(#203 段階 5 で痛い部位の 5 キーを追加)', () => {
+  it('並びは [reply, replyMore, replyMore2, feelings, discomfort, painLocation, painHead, painBack, painBelly, painArm, painLeg, discomfortOther, discomfortMore, moodRequest, requestsMore, requestsMore2, greetings]', () => {
     expect(PHRASE_GROUPS).toEqual([
       'reply',
       'replyMore',
@@ -365,6 +365,11 @@ describe('S4-31: PHRASE_GROUPS は 12 キーをこの順で明示する', () => 
       'feelings',
       'discomfort',
       'painLocation',
+      'painHead',
+      'painBack',
+      'painBelly',
+      'painArm',
+      'painLeg',
       'discomfortOther',
       'discomfortMore',
       'moodRequest',
@@ -372,7 +377,7 @@ describe('S4-31: PHRASE_GROUPS は 12 キーをこの順で明示する', () => 
       'requestsMore2',
       'greetings',
     ])
-    expect(PHRASE_GROUPS).toHaveLength(12)
+    expect(PHRASE_GROUPS).toHaveLength(17)
   })
 
   it('新グループも PHRASE_GROUP_SCREEN で対応する画面へ結ばれ、その画面は実在する', () => {

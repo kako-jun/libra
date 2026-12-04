@@ -30,6 +30,11 @@ describe('buildMenu の共通規則', () => {
       discomfortOther: ['ホーム', '不快', '不快・その他'],
       discomfortMore: ['ホーム', '不快', '不快・その他', 'その他'],
       painLocation: ['ホーム', '不快', '痛い場所'],
+      painHead: ['ホーム', '不快', '痛い場所', '頭・首'],
+      painBack: ['ホーム', '不快', '痛い場所', '肩・背中・腰'],
+      painBelly: ['ホーム', '不快', '痛い場所', 'おなか・お尻'],
+      painArm: ['ホーム', '不快', '痛い場所', '腕・手'],
+      painLeg: ['ホーム', '不快', '痛い場所', '脚・足'],
       painIntensity: ['ホーム', '不快', '痛い場所', '痛みの強さ'],
       reply: ['ホーム', '返事'],
       replyMore: ['ホーム', '返事', 'その他'],
@@ -151,6 +156,11 @@ describe('本人画面の階層構造', () => {
     'discomfortOther',
     'discomfortMore',
     'painLocation',
+    'painHead',
+    'painBack',
+    'painBelly',
+    'painArm',
+    'painLeg',
     'painIntensity',
     'reply',
     'replyMore',
@@ -172,6 +182,11 @@ describe('本人画面の階層構造', () => {
     discomfortOther: 'discomfort',
     discomfortMore: 'discomfortOther',
     painLocation: 'discomfort',
+    painHead: 'painLocation',
+    painBack: 'painLocation',
+    painBelly: 'painLocation',
+    painArm: 'painLocation',
+    painLeg: 'painLocation',
     painIntensity: 'painLocation',
     reply: 'home',
     replyMore: 'reply',
@@ -508,16 +523,28 @@ describe('痛みの強さ・返事/要望・気分(Issue #12・#203 段階 3)', 
   const head = { label: '頭', text: '頭が痛いです' }
 
   it('痛い場所を選ぶと強さの画面へ進む(場所だけでは伝達しない)', () => {
+    // 痛い画面(#203 段階 5): まとまりへの遷移と胸だけが並び、胸は直接強さへ進む
     const items = buildMenu('painLocation', homeOptions)
-    const place = items.slice(2)
-    expect(place.length).toBeGreaterThan(0)
-    for (const item of place) expect(item.action.type).toBe('painLocation')
+    expect(items.slice(2).map((i) => i.label)).toEqual([
+      '頭・首',
+      '胸',
+      '肩・背中・腰',
+      'おなか・お尻',
+      '腕・手',
+      '脚・足',
+    ])
     expect(items.find((i) => i.label === '胸')?.action).toEqual({
       type: 'painLocation',
       label: '胸',
       text: '胸が痛いです。',
       tone: 'urgent',
     })
+    // 細かい部位は、どれも選ぶと強さの画面へ進む
+    for (const screen of ['painHead', 'painBack', 'painBelly', 'painArm', 'painLeg'] as const) {
+      const sites = buildMenu(screen, homeOptions).slice(2)
+      expect(sites, screen).toHaveLength(6)
+      for (const item of sites) expect(item.action.type, screen).toBe('painLocation')
+    }
   })
 
   it('強さの画面: 戻る→緊急→場所だけ→少し→かなり→とても(8項目以内)', () => {
@@ -647,9 +674,9 @@ describe('痛みの強さ・返事/要望・気分(Issue #12・#203 段階 3)', 
 })
 
 describe('アイコンは項目の id でなく icon(種類)で決まる(Issue #194)', () => {
-  it('痛い場所の「背中腰」(id back)にアイコンは無く、「戻る」だけが back のアイコンを持つ', () => {
-    const items = buildMenu('painLocation', {})
-    const backPhrase = items.find((i) => i.label === '背中腰')
+  it('痛い場所の細かい部位「背中」(id back)にアイコンは無く、「戻る」だけが back のアイコンを持つ', () => {
+    const items = buildMenu('painBack', {})
+    const backPhrase = items.find((i) => i.label === '背中')
     expect(backPhrase?.id).toBe('back')
     expect(backPhrase?.icon).toBeUndefined()
     expect(items.find((i) => i.label === '戻る')?.icon).toBe('back')

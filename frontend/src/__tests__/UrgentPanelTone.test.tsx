@@ -32,8 +32,10 @@ const CUSTOM: PhraseSets = {
     ...DEFAULT_PHRASES.replyMore2,
     { id: 'custom-reply-more2-1', label: '追加の返事その他', text: '追加の返事その他です。' },
   ],
-  painLocation: [
-    ...DEFAULT_PHRASES.painLocation,
+  // 痛い場所の細かい部位は、まとまりごとのグループで編集する(#203 段階 5)。
+  // 頭・首のまとまりに、tone を持たない追加の部位「首」を入れる
+  painHead: [
+    ...DEFAULT_PHRASES.painHead,
     { id: 'custom-7', label: '首', text: '首が痛いです。' },
   ],
 }
@@ -48,9 +50,9 @@ const ROUTES: { path: string[]; urgent: string[] }[] = [
   },
   { path: ['不快', 'その他', 'その他'], urgent: [] },
   { path: ['不快', '痛い'], urgent: [] },
-  { path: ['不快', '痛い', '頭'], urgent: ['とても'] },
+  { path: ['不快', '痛い', '頭・首', '頭'], urgent: ['とても'] },
   { path: ['不快', '痛い', '胸'], urgent: ['場所だけ', '少し', 'かなり', 'とても'] },
-  { path: ['不快', '痛い', '首'], urgent: ['とても'] },
+  { path: ['不快', '痛い', '頭・首', '首'], urgent: ['とても'] },
   { path: ['返事'], urgent: [] },
   { path: ['返事', 'その他'], urgent: ['急ぎの返事'] },
   { path: ['返事', 'その他', 'その他'], urgent: [] },

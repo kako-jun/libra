@@ -36,6 +36,7 @@ import guidanceSrc from '../guidance.ts?raw'
 import {
   DEFAULT_PHRASES,
   EMERGENCY_MESSAGE,
+  PAIN_PHRASE_GROUPS,
   PHRASE_GROUPS,
   PHRASE_GROUP_LABELS,
   composePainText,
@@ -238,10 +239,13 @@ describe('Issue #46 composePainText', () => {
   })
 
   it('既定の痛み場所は全て「痛いです。」を含み、強さ込みの文が句点で終わる', () => {
-    for (const p of DEFAULT_PHRASES.painLocation) {
-      const out = composePainText(p.text, 'very')
-      expect(out).toContain('とても痛いです')
-      expect(endsWithKuten(out)).toBe(true)
+    // 胸(painLocation)と細かい部位 30 か所(まとまりごとのグループ)の全部(#203 段階 5)
+    for (const group of PAIN_PHRASE_GROUPS) {
+      for (const p of DEFAULT_PHRASES[group]) {
+        const out = composePainText(p.text, 'very')
+        expect(out, `${group}/${p.id}`).toContain('とても痛いです')
+        expect(endsWithKuten(out), `${group}/${p.id}`).toBe(true)
+      }
     }
   })
 })
@@ -359,8 +363,9 @@ describe('Issue #46 文言の規則(静的検査)', () => {
       }
     }
     // 既定フレーズの総数(#203 段階 3 で 24 → 36。段階 4 で不快・要望の作り直しと
-    // discomfortMore・requestsMore・requestsMore2・greetings の新設で 36 → 54)
-    expect(count).toBe(54)
+    // discomfortMore・requestsMore・requestsMore2・greetings の新設で 36 → 54。
+    // 段階 5 で痛い場所の旧 6 か所が胸 1 + 細かい部位 30 か所になり 54 → 79)
+    expect(count).toBe(79)
   })
 
   it('メニュー項目の label・detail 以外のラベル(画面名・グループ名・パンくず・緊急詳細)に句読点がない', () => {

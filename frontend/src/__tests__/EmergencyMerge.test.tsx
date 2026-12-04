@@ -108,14 +108,14 @@ describe('#203 段階 2: 赤いパネルは緊急に合流する', () => {
       const { container } = render(() => <App />)
       for (const label of ['不快', '痛い', '胸', '場所だけ']) tap(container, label)
       expect(bandDetails(container)).toEqual(['胸が痛い'])
-      for (const label of ['不快', '痛い', '頭', 'とても']) tap(container, label)
+      for (const label of ['不快', '痛い', '頭・首', '頭', 'とても']) tap(container, label)
       expect(bandDetails(container)).toEqual(['胸が痛い', '頭がとても痛い'])
       // 赤でない痛み（頭の 場所だけ・少し・かなり）は緊急にしない
     })
 
     it('赤でない痛み（頭の 場所だけ）は緊急にならず、通常の伝達', () => {
       const { container } = render(() => <App />)
-      for (const label of ['不快', '痛い', '頭', '場所だけ']) tap(container, label)
+      for (const label of ['不快', '痛い', '頭・首', '頭', '場所だけ']) tap(container, label)
       expect(isEmergency(container)).toBe(false)
       expect(shownMessage(container)).toBe('頭が痛いです。')
     })
@@ -265,8 +265,13 @@ describe('#203 段階 2: 赤いパネルは緊急に合流する', () => {
     it('全画面から集めた赤い定型文は、どれを押しても帯が立ち、詳細に入り、ホームへ戻る', () => {
       const routes = collectRedRoutes()
       // 既定の赤: 不快の 苦しい・息ができない / 不快 › その他の 気分が悪い・吐きそう・管が抜けた・落ちそう /
-      // 要望の 来てほしい・助けて(#203 段階 4)/ 胸の 場所だけ・少し・かなり・とても / 胸以外の各部位の とても
-      expect(routes.length).toBe(8 + 4 + (DEFAULT_PHRASES.painLocation.length - 1))
+      // 要望の 来てほしい・助けて(#203 段階 4)/ 胸の 場所だけ・少し・かなり・とても /
+      // 細かい部位 30 か所それぞれの とても(#203 段階 5)
+      const painSiteCount = (
+        ['painHead', 'painBack', 'painBelly', 'painArm', 'painLeg'] as const
+      ).reduce((n, g) => n + DEFAULT_PHRASES[g].length, 0)
+      expect(painSiteCount).toBe(30)
+      expect(routes.length).toBe(8 + 4 + painSiteCount)
       for (const route of routes) {
         window.localStorage.clear()
         const view = render(() => <App />)

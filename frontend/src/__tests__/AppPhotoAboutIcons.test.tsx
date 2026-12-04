@@ -425,11 +425,12 @@ describe('Issue #113 / #115: パンくずの家アイコン・タイルのアイ
     }
   })
 
-  it('痛い場所の「背中腰」(フレーズの id が back)にはアイコンが付かず、「戻る」だけに付く(Issue #194)', () => {
+  it('痛い場所の細かい部位「背中」(フレーズの id が back)にはアイコンが付かず、「戻る」だけに付く(Issue #194)', () => {
     const { container } = render(() => <App />)
     tap(container, '不快')
     tap(container, '痛い')
-    expect(tile(container, '背中腰').querySelector('svg.tile-icon')).toBeNull()
+    tap(container, '肩・背中・腰')
+    expect(tile(container, '背中').querySelector('svg.tile-icon')).toBeNull()
     expect(tile(container, '戻る').querySelector('svg.tile-icon')).not.toBeNull()
   })
 

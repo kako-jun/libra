@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PHRASES,
   MAX_PHRASES_PER_GROUP,
+  PAIN_PHRASE_GROUPS,
   PHRASE_GROUPS,
   PHRASE_GROUP_SCREEN,
   SCREEN_ITEM_LIMIT,
@@ -218,7 +219,10 @@ describe('composePainText(痛みの強さ)', () => {
   })
 
   it('既定の痛い場所はすべて強さを入れられる(「痛いです」を含む)', () => {
-    for (const p of DEFAULT_PHRASES.painLocation) expect(p.text).toContain('痛いです')
+    // 胸(painLocation)と細かい部位 30 か所の全部(#203 段階 5)
+    for (const group of PAIN_PHRASE_GROUPS) {
+      for (const p of DEFAULT_PHRASES[group]) expect(p.text, `${group}/${p.id}`).toContain('痛いです')
+    }
   })
 
   it('#77: 旧い保存値の tone: positive / calm は読み込み時に neutral(tone なし)へ正規化し、urgent は残す', () => {
