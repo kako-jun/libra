@@ -296,13 +296,16 @@ async function checkBreadcrumbNotTruncated(chromium, port) {
         await open('脚・足')
         await open(LONG_PAIN_LABEL)
         await measure('longLabel', ['ホーム', '不快', LONG_PAIN_LABEL, '痛みの強さ'])
-        // 折り返した祖先もボタンのまま押せて、痛い場所の選択画面へ戻る(#69)
+        // 折り返した祖先もボタンのまま押せて、その部位を選んだまとまりの画面へ戻る(#69。
+        // #203 段階 5 で、強さのパンくずの場所ラベルの移動先は痛い場所ではなく選んだ画面になった)
         await page.locator('.screen-breadcrumb .breadcrumb-link', { hasText: '右の脇腹' }).click()
         await page.waitForTimeout(500)
         const crumbs = await page.evaluate(() =>
           [...document.querySelectorAll('.screen-breadcrumb li')].map((li) => li.textContent),
         )
-        if (JSON.stringify(crumbs) !== JSON.stringify(['ホーム', '不快', '痛い場所'])) {
+        if (
+          JSON.stringify(crumbs) !== JSON.stringify(['ホーム', '不快', '痛い場所', '脚・足'])
+        ) {
           failures.push(
             `[breadcrumb ${width}x${height} longLabel click] unexpected path ${JSON.stringify(crumbs)}`,
           )
