@@ -44,7 +44,7 @@ export function resumeToneAudioContext(): void {
 }
 
 /**
- * 振動の代替の短い効果音(Issue #13)。パターン(振動・休止・振動…の ms)をそのまま
+ * 短い合図の音(Issue #13・#219)。パターン(鳴らす・休止・鳴らす…の ms)をそのまま
  * 音の長さ・合間にして鳴らす。AudioContext が running でなければ何もしない
  * (待ってまとめて鳴らすことはしない。取りこぼしても致命的でない)。
  */

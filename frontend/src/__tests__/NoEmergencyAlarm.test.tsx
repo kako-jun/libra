@@ -98,7 +98,11 @@ const PATHS: Path[] = [
   {
     name: 'モールスSOSで即緊急',
     start: () => {
-      window.localStorage.setItem('libra', JSON.stringify({ morseEnabled: true }))
+      // scanSignalMode: 'off' は、解除後に枠の移動の合図で音が鳴らないように(解除のテスト用)
+      window.localStorage.setItem(
+        'libra',
+        JSON.stringify({ morseEnabled: true, scanSignalMode: 'off' }),
+      )
       const view = render(() => <App />)
       selectByLabel(view.container, 'その他')
       selectByLabel(view.container, 'モールス')
@@ -180,6 +184,8 @@ describe('Issue #43: 緊急の警告音廃止', () => {
     })
 
     it('介助者の解除で視覚表示が消え、振動も音も止まる', () => {
+      // 枠の移動の合図は切っておく(このテストは緊急まわりの音・振動の確認。#219)
+      window.localStorage.setItem('libra', JSON.stringify({ scanSignalMode: 'off' }))
       const { container } = start()
       vi.advanceTimersByTime(3000)
       clearEmergencyViaCaregiver(container)
@@ -254,40 +260,40 @@ describe('Issue #43: 緊急の警告音廃止', () => {
     })
   })
 
-  describe('回帰: 効果音・読み上げ・聴覚スキャンは残っている', () => {
-    it('効果音ONなら通常操作(はい)で oscillator が鳴る', () => {
-      window.localStorage.setItem('libra', JSON.stringify({ hapticSoundMode: 'always' }))
+  describe('回帰: 枠の移動の合図・読み上げ・聴覚スキャンは残っている', () => {
+    it('既定(音で知らせる)なら、枠が移るたびに oscillator が鳴る(#219)', () => {
       resumeToneAudioContext() // 実アプリは最初の pointerdown で呼ぶ
-      const { container } = render(() => <App />)
+      render(() => <App />)
       oscillatorCount = 0
-      selectByLabel(container, 'はい')
+      vi.advanceTimersByTime(HEAD_HOLD_MS) // 先頭待機が過ぎて枠が移る
       expect(oscillatorCount).toBeGreaterThan(0)
     })
 
-    it('効果音ONでも、緊急(選択・周期)では効果音を重ねず振動だけ出す', () => {
-      window.localStorage.setItem('libra', JSON.stringify({ hapticSoundMode: 'always' }))
+    it('知らせ方を設定しても、緊急(選択・周期)では音を重ねず振動だけ出す', () => {
+      window.localStorage.setItem('libra', JSON.stringify({ scanSignalMode: 'both' }))
       resumeToneAudioContext()
       render(() => <App />)
       oscillatorCount = 0
       fireEvent.keyDown(window, { key: ' ' })
-      // 画面遷移(urgentDetailへ)の受理音(accepted)が1回だけ鳴る。緊急専用の音は無い
-      expect(oscillatorCount).toBe(1)
+      // 緊急の選択でも音は出ない(#43)。緊急の振動だけが出る
+      expect(oscillatorCount).toBe(0)
       expect(vibrateMock()).toHaveBeenCalledWith(HAPTIC_PATTERNS.emergency)
       vi.advanceTimersByTime(9000)
-      expect(oscillatorCount).toBe(1) // 周期経過で増えない
+      expect(oscillatorCount).toBe(0) // 周期経過でも増えない(緊急中は枠の移動の合図も止まる)
       expect(activeVibrations()).toBe(3)
     })
 
-    it('効果音「鳴らさない」なら通常操作(はい)で oscillator が鳴らない', () => {
-      window.localStorage.setItem('libra', JSON.stringify({ hapticSoundMode: 'never' }))
+    it('知らせ方「知らせない」なら、枠が移っても oscillator が鳴らない', () => {
+      window.localStorage.setItem('libra', JSON.stringify({ scanSignalMode: 'off' }))
       resumeToneAudioContext()
-      const { container } = render(() => <App />)
+      render(() => <App />)
       oscillatorCount = 0
-      selectByLabel(container, 'はい')
+      vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS)
       expect(oscillatorCount).toBe(0)
     })
 
-    it('既定(fallback)で振動できる端末なら、通常操作(はい)で oscillator が鳴らない', () => {
+    it('はい・いいえを選んでも、合図の音は出ない(自分の操作への合図は無い。#219)', () => {
+      window.localStorage.setItem('libra', JSON.stringify({ scanSignalMode: 'off' }))
       resumeToneAudioContext()
       const { container } = render(() => <App />)
       oscillatorCount = 0
@@ -336,12 +342,12 @@ describe('Issue #43: 緊急の警告音廃止', () => {
       intervalMs: 2000,
     }
 
-    it('旧形式の設定(効果音の旧キー等)を読み込んでも、ほかの値が保たれ効果音は既定になる', () => {
+    it('旧形式の設定(効果音の旧キー等)を読み込んでも、ほかの値が保たれ知らせ方は既定になる', () => {
       window.localStorage.setItem('libra', JSON.stringify(legacy))
       const s = loadSettings()
       expect(s.voiceMode).toBe('full')
       expect(s.auditoryScan).toBe(true)
-      expect(s.hapticSoundMode).toBe('fallback')
+      expect(s.scanSignalMode).toBe('sound')
       expect(s).not.toHaveProperty('hapticSoundAlso')
       expect(s).not.toHaveProperty('hapticSoundWhenVoiceOff')
       expect(s.intervalMs).toBe(2000)

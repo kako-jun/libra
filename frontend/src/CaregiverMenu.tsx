@@ -14,7 +14,7 @@ import {
   type Settings,
   type SettingsSection,
 } from './lib/settings'
-import { HAPTIC_SOUND_MODES, HAPTIC_STRENGTHS } from './lib/feedback'
+import { HAPTIC_STRENGTHS, SCAN_SIGNAL_MODES } from './lib/feedback'
 import { effectiveDashMs } from './lib/morse'
 import { PHRASE_GROUPS, PHRASE_GROUP_LABELS } from './lib/phrases'
 import {
@@ -89,10 +89,11 @@ const HAPTIC_STRENGTH_LABELS: Record<Settings['hapticsStrength'], string> = {
   strong: '強',
 }
 
-const HAPTIC_SOUND_LABELS: Record<Settings['hapticSoundMode'], string> = {
-  fallback: '振動の代わりにだけ鳴らす',
-  always: 'いつも鳴らす',
-  never: '鳴らさない',
+const SCAN_SIGNAL_LABELS: Record<Settings['scanSignalMode'], string> = {
+  sound: '音で知らせる',
+  both: '音と振動で知らせる',
+  vibration: '音の代わりに振動で知らせる',
+  off: '知らせない',
 }
 
 
@@ -579,10 +580,10 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                           props.updateSettings({ hapticsEnabled: event.currentTarget.checked })
                         }
                       />
-                      <span>本人に振動で知らせる</span>
+                      <span>振動を使う</span>
                     </label>
                     <p class="caregiver-hint">
-                      押したとき・はい/いいえを伝えたとき・緊急のときに振動します。
+                      緊急のときと、下の「枠が移るときの知らせ方」で振動を選んだときに振動します。自分で選んだ操作（はい・いいえなど）では振動しません。
                     </p>
                   </div>
 
@@ -600,23 +601,23 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                 </div>
 
                 <div class="caregiver-group">
-                  <h3 class="caregiver-group-title">効果音で知らせる</h3>
+                  <h3 class="caregiver-group-title">知らせ方</h3>
                   <ChoiceField
-                    label="効果音"
+                    label="枠が移るときの知らせ方"
                     layout="stack"
-                    options={HAPTIC_SOUND_MODES}
-                    labels={HAPTIC_SOUND_LABELS}
-                    value={props.settings().hapticSoundMode}
-                    onSelect={(hapticSoundMode) => props.updateSettings({ hapticSoundMode })}
+                    options={SCAN_SIGNAL_MODES}
+                    labels={SCAN_SIGNAL_LABELS}
+                    value={props.settings().scanSignalMode}
+                    onSelect={(scanSignalMode) => props.updateSettings({ scanSignalMode })}
                   />
                   <p class="caregiver-hint">
-                    『振動の代わりにだけ鳴らす』では、振動できない端末で、振動の代わりに短い音が鳴ります。『いつも鳴らす』では、振動できる端末でも振動と一緒に音が鳴ります。『鳴らさない』では音は鳴りません。緊急のときは、どの選び方でも音は鳴りません。
+                    黄色い枠が次のパネルへ移るたびに、短い合図を出します。ふだんは音で知らせます。音が聞こえにくいときは『音の代わりに振動で知らせる』を選んでください。緊急のときは、どの選び方でも音は鳴らず、振動で知らせます。ただし『振動を使う』を切っているときは、緊急でも振動しません。
                   </p>
                 </div>
 
                 <TabReset
                   tabLabel="音と振動"
-                  targets="音声モード・本人に振動で知らせる・振動の強さ・効果音"
+                  targets="音声モード・振動を使う・振動の強さ・枠が移るときの知らせ方"
                   onReset={() => props.resetSection('feedback')}
                 />
               </div>

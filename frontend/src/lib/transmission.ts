@@ -50,9 +50,10 @@ export interface HistoryEntry {
 
 /**
  * 本人画面の伝達まわりの状態を1つにまとめた型(Issue #103)。
- * 以前は App のクロージャ変数だった無入力ステップ数(idleSteps)・直前の伝達の
- * 振動イベント(lastMessageEvent)・「もう一度」の対象が緊急か(repeatTargetsEmergency)も、
- * 列挙・保存・再現できるよう状態として持つ。
+ * 以前は App のクロージャ変数だった無入力ステップ数(idleSteps)・「もう一度」の対象が
+ * 緊急か(repeatTargetsEmergency)も、列挙・保存・再現できるよう状態として持つ。
+ * (注: 直前の伝達の振動イベントは持たない。自分で選んだ操作への合図は出さないため、
+ *  「もう一度」でも出し直す振動は無い。Issue #219)
  * (注: 「取り消し」の残り周回に当たる状態は現行仕様に存在しない。取り消しタイル自体が
  *  無いことが Issue #125 で固定されているため、ここにも持たない)
  */
@@ -73,8 +74,6 @@ export interface TransmissionState {
   emergencyDetails: string[]
   /** 緊急中に選ばれた直前の伝達(帯の副表示) */
   emergencySub: { text: string; tone: Tone } | null
-  /** 直前の伝達の振動イベント(「もう一度」で同じものを出し直す。Issue #123) */
-  lastMessageEvent: FeedbackEvent
   /** 「もう一度」の対象が、直前の伝達ではなく緊急(帯)か */
   repeatTargetsEmergency: boolean
   /** 伝達欄を「もう一度」として点滅させる対象か */
@@ -95,7 +94,9 @@ export interface TransmissionState {
 
 /**
  * 遷移が App に実行させる副作用。並び順がそのまま実行順になる。
- * - feedback: 本人への触覚フィードバック(lib/feedback.ts のイベント)
+ * - feedback: 本人へのフィードバック(lib/feedback.ts のイベント)。緊急の発生と、
+ *   介助者による解除だけがここを通る。自分で選んだ操作(伝達・はい/いいえ・もう一度・
+ *   本人による解除・詳細の追加)では Effect を出さない(Issue #219)
  * - announce: 伝達の読み上げ(announce。shortText 省略時は text と同じ)
  * - morseStart / morseStop: モールス入力の開始・停止(開始時の下書き文字列は App が持つ)
  * - restartScan: スキャンを先頭から再開する(goTo の一部)
@@ -147,7 +148,6 @@ export function initialTransmissionState(restored: EmergencyState | null): Trans
     emergencySub: restored?.sub
       ? { text: restored.sub, tone: restored.subTone ?? 'neutral' }
       : null,
-    lastMessageEvent: 'message',
     repeatTargetsEmergency: false,
     repeatedMessage: false,
     repeatedEmergency: false,
@@ -196,19 +196,18 @@ export const canRepeat = (state: TransmissionState): boolean =>
 
 /**
  * 通常の伝達完了。緊急状態は専用領域に残したまま、後続伝達を別の結果領域へ出す。
+ * 伝達は自分で選んだ操作なので、振動・効果音の合図は出さない(Issue #219)
  */
 export function completeTransmission(
   state: TransmissionState,
   text: string,
   tone: Tone = 'neutral',
-  event?: FeedbackEvent,
 ): TransitionResult {
   let next = pushHistory(state, text, tone)
   next = clearRepeatMarks(next)
   next = {
     ...next,
     repeatTargetsEmergency: false,
-    lastMessageEvent: event ?? (tone === 'urgent' ? 'urgentMessage' : 'message'),
   }
   if (next.emergencyActive) {
     const moved: TransmissionState = {
@@ -221,7 +220,6 @@ export function completeTransmission(
     return result(
       home.state,
       [
-        { type: 'feedback', event: event ?? 'message' },
         { type: 'announce', text, shortText: text },
         ...home.effects,
       ],
@@ -233,7 +231,6 @@ export function completeTransmission(
   return result(
     home.state,
     [
-      { type: 'feedback', event: event ?? (tone === 'urgent' ? 'urgentMessage' : 'message') },
       { type: 'announce', text, shortText: text },
       ...home.effects,
     ],
@@ -269,7 +266,8 @@ export function raiseEmergency(state: TransmissionState, rawDetail?: string): Tr
   } else if (detail === undefined) {
     effects.push({ type: 'feedback', event: 'emergency' })
   } else {
-    effects.push({ type: 'feedback', event: 'urgentMessage' })
+    // 詳細を足すのは自分で選んだ操作なので、振動の合図は出さない(Issue #219)。
+    // 読み上げでだけ知らせる
     effects.push({ type: 'announce', text: `${EMERGENCY_MESSAGE}${detail}`, shortText: detail })
   }
   if (detail === undefined) {
@@ -291,9 +289,12 @@ export function raiseEmergency(state: TransmissionState, rawDetail?: string): Tr
 /**
  * 緊急の解除(介助者の解除・帯の解除ボタン・本人による解除で共有する中身)。
  * 伝達欄は「まだ伝えたことはありません」に戻り、履歴の表示位置も最新へ戻す。
- * 画面遷移はしない(呼び出し側が必要なら goToScreen を続ける)
+ * 画面遷移はしない(呼び出し側が必要なら goToScreen を続ける)。
+ * 解除の合図([500] の振動)は経路で分ける(Issue #219): 帯の解除ボタン=介助者による
+ * 解除では出す(緊急の一生の一部)。本人による解除は自分で選んだ操作なので出さない
+ * (withClearedFeedback = false。本人による解除は releaseEmergency が使う)
  */
-export function clearEmergency(state: TransmissionState): TransitionResult {
+export function clearEmergency(state: TransmissionState, withClearedFeedback = true): TransitionResult {
   const next = clearRepeatMarks({
     ...state,
     repeatTargetsEmergency: false,
@@ -305,7 +306,7 @@ export function clearEmergency(state: TransmissionState): TransitionResult {
     messageTone: 'neutral',
   })
   // 画面遷移はしないので screenChanged は false(既定値)
-  return result(next, [{ type: 'feedback', event: 'cleared' }])
+  return result(next, withClearedFeedback ? [{ type: 'feedback', event: 'cleared' }] : [])
 }
 
 /** 本人による緊急の解除(Issue #108)。解除したことを伝達欄と読み上げで知らせる */
@@ -313,9 +314,9 @@ function releaseEmergency(state: TransmissionState): TransitionResult {
   if (!state.emergencyActive) return goToScreen(state, 'home')
   // 解除の文に選んだ詳細を含める(帯が消えても、何の緊急だったかが伝達欄と履歴に残る)
   const releasedMessage = emergencyReleasedMessage(state.emergencyDetails)
-  const cleared = clearEmergency(state)
+  const cleared = clearEmergency(state, false)
   let next = pushHistory(cleared.state, releasedMessage, 'neutral')
-  next = { ...next, lastMessageEvent: 'message', message: releasedMessage }
+  next = { ...next, message: releasedMessage }
   const home = goToScreen(next, 'home')
   return result(
     home.state,
@@ -333,7 +334,8 @@ function repeatTransmission(state: TransmissionState): TransitionResult {
   let next: TransmissionState = { ...state, historyBack: 0 }
   const effects: TransmissionEffect[] = []
   if (next.message !== DEFAULT_MESSAGE && !(next.emergencyActive && next.repeatTargetsEmergency)) {
-    effects.push({ type: 'feedback', event: next.lastMessageEvent })
+    // 直前の伝達の出し直しは自分で選んだ操作なので、振動の合図は出さない(Issue #219)。
+    // 読み上げと表示の点滅で伝える
     effects.push({ type: 'announce', text: next.message, shortText: next.message })
     next = { ...next, repeatedMessage: true, repeatedEmergency: false, repeatPulse: next.repeatPulse + 1 }
   } else if (next.emergencyActive) {
@@ -386,9 +388,8 @@ export function runMenuAction(state: TransmissionState, item: MenuItem): Transit
       if (action.tone === 'urgent') {
         return raiseEmergency(state, action.detail ?? item.label)
       }
-      // はい・いいえは、本人が他人の反応なしに区別できる専用の振動パターンで返す
-      const event: FeedbackEvent = item.id === 'yes' ? 'yes' : item.id === 'no' ? 'no' : 'message'
-      return completeTransmission(state, action.text, transmissionTone(action), event)
+      // はい・いいえも自分で選んだ操作なので、振動の合図は出さない(Issue #219)
+      return completeTransmission(state, action.text, transmissionTone(action))
     }
     case 'painLocation': {
       // 痛い場所を選んだら、強さ(場所だけ/少し/かなり/とても)を選ぶ画面へ。

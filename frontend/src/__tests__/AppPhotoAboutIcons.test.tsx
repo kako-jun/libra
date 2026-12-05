@@ -461,11 +461,12 @@ describe('Issue #113 / #115: パンくずの家アイコン・タイルのアイ
     expect(tile(container, '戻る').querySelector('picture.tile-icon')).not.toBeNull()
   })
 
-  it('アイコンを付けても、選んだときの読み上げ・振動は変わらない', () => {
+  it('アイコンを付けても、選んだときの読み上げは変わらない(振動の合図は無い。#219)', () => {
     window.localStorage.setItem('libra', JSON.stringify({ voiceMode: 'full' }))
     const { container } = render(() => <App />)
     tap(container, 'はい')
     expect(spoken()).toEqual(['はい。'])
-    expect(vibrations().length).toBeGreaterThan(0)
+    // 自分で選んだ操作への振動の合図は出ない(#219)。アイコンの有無でも変わらない
+    expect(vibrations()).toEqual([])
   })
 })

@@ -31,6 +31,7 @@ import {
   setSettings,
   setupApp,
   shownMessage,
+  spoken,
   tap,
   teardownApp,
   tile,
@@ -88,6 +89,8 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       ['押し方の案内', '.screen-guide-hint'],
       ['パンくずの現在地(リンクでない)', '.screen-breadcrumb li'],
     ])('%s', (_name, selector) => {
+      // 実行回数は読み上げの回数で数える(自分の操作への振動の合図は #219 で無くなった)
+      setSettings({ voiceMode: 'full' })
       const { container } = render(() => <App />)
       if (selector === '.tile-empty') {
         // 空きマスは「その他」の画面(モールス OFF で 7 項目)にある(#203 段階 6)。
@@ -95,19 +98,18 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
         tap(container, 'その他')
         vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS)
         expect(scanningLabel(container)).toBe('気持ち')
-        const before = vibrations().length
         press($(container, selector))
+        // 気持ちの画面にいる(2 回実行されれば、先頭の「戻る」が続けて選ばれて戻ってしまう)
         expect(tileLabels(container)).toContain('助けて')
-        // 遷移の受理は 1 回だけ(二重実行していない)
-        expect(vibrations().length - before).toBe(1)
         return
       }
       scanToYes(container)
-      const before = vibrations().length
+      const before = spoken().length
       press($(container, selector))
       expect(shownMessage(container)).toBe('はい。')
-      // 受理の振動と、はいの振動の 2 回だけ(二重実行していない)
-      expect(vibrations().length - before).toBe(2)
+      // 読み上げは 1 回だけ(二重実行していない)
+      expect(spoken().length - before).toBe(1)
+      expect(spoken().at(-1)).toBe('はい。')
     })
 
     it('document.body', () => {
@@ -146,12 +148,15 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
 
   describe('パネル・ボタンはそれ自身の操作だけ', () => {
     it('パネル(中のラベル)を押すと、黄色ではなく押したパネルだけを実行する', () => {
+      setSettings({ voiceMode: 'full' })
       const { container } = render(() => <App />)
       scanToYes(container)
-      const before = vibrations().length
+      const before = spoken().length
       press(tile(container, 'いいえ').querySelector('.tile-label') as Element)
       expect(shownMessage(container)).toBe('いいえ。')
-      expect(vibrations().length - before).toBe(2)
+      // 押したパネルの読み上げが 1 回だけ(黄色の「はい」も、二重実行もしていない)
+      expect(spoken().length - before).toBe(1)
+      expect(spoken().at(-1)).toBe('いいえ。')
     })
 
     it('パネルのアイコン(画像)を押しても、押したパネルだけ', () => {
@@ -259,7 +264,7 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
     })
 
     it('離して決定: 離すまで選ばず、離したら押し始めの黄色を選ぶ。続く click で重ねて実行しない', () => {
-      setSettings({ activateOn: 'release' })
+      setSettings({ activateOn: 'release', voiceMode: 'full' })
       const { container } = render(() => <App />)
       scanToYes(container)
       const target = $(container, '.grid-board')
@@ -267,11 +272,12 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       vi.advanceTimersByTime(INTERVAL_MS)
       expect(scanningLabel(container)).not.toBe('はい')
       expect(shownMessage(container)).toBeNull()
-      const before = vibrations().length
+      const before = spoken().length
       fireEvent.pointerUp(target, { pointerId: 1 })
       pointerClick(target, 1)
       expect(shownMessage(container)).toBe('はい。')
-      expect(vibrations().length - before).toBe(2)
+      // 読み上げは 1 回だけ(続く click で重ねて実行していない)
+      expect(spoken().length - before).toBe(1)
     })
 
     it('取り消された押下(pointercancel)は選ばない', () => {
@@ -448,7 +454,8 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
     const later = () => vi.advanceTimersByTime(LATER_MS)
     /** 連打無視を下限にして、黄色を「はい」にする */
     function renderMinDebounce(extra: object = {}) {
-      setSettings({ debounceMs: 100, ...extra })
+      // 実行回数は読み上げの回数で数える(自分の操作への振動の合図は #219 で無くなった)
+      setSettings({ debounceMs: 100, voiceMode: 'full', ...extra })
       const view = render(() => <App />)
       scanToYes(view.container)
       return view
@@ -458,7 +465,7 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
 
     it.each([2, 3, 5])('背景に %i 本: 黄色の「はい」だけ。続けて緊急を選ばない', (count) => {
       const { container } = renderMinDebounce()
-      const before = vibrations().length
+      const before = spoken().length
       for (let i = 1; i <= count; i += 1) {
         if (i > 1) later()
         fireEvent.pointerDown(i % 2 ? board(container) : guide(container), finger(i, i === 1))
@@ -466,7 +473,8 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       for (let i = 1; i <= count; i += 1) fireEvent.pointerUp(document.body, finger(i, i === 1))
       expect(shownMessage(container)).toBe('はい。')
       expect(isEmergency(container)).toBe(false)
-      expect(vibrations().length - before).toBe(2)
+      // 読み上げは 1 回だけ(同じ「はい」を重ねて実行していない)
+      expect(spoken().length - before).toBe(1)
     })
 
     it('黄色が「不快」: 2 本触れても、開いた画面の「戻る」を続けて選ばない', () => {
@@ -482,7 +490,7 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
 
     it('離して決定: 2 本目を離しても、1 本目を離しても、決定は 1 本目の 1 回だけ', () => {
       const { container } = renderMinDebounce({ activateOn: 'release' })
-      const before = vibrations().length
+      const before = spoken().length
       fireEvent.pointerDown(board(container), finger(1, true))
       later()
       fireEvent.pointerDown(guide(container), finger(2))
@@ -491,7 +499,8 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       fireEvent.pointerUp(document.body, finger(1, true))
       expect(shownMessage(container)).toBe('はい。')
       expect(isEmergency(container)).toBe(false)
-      expect(vibrations().length - before).toBe(2)
+      // 読み上げは 1 回だけ(決定は 1 本目の 1 回だけ)
+      expect(spoken().length - before).toBe(1)
     })
 
     it('1 本目を離しても、残った指がある間は次の背景の接触を数えない。全部離れれば効く', () => {
@@ -512,7 +521,7 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
 
     it('下限付きの長押し中に着いた別の指は、背景もパネルも数えない', () => {
       const { container } = renderMinDebounce({ minHoldMs: 500 })
-      const before = vibrations().length
+      const before = spoken().length
       fireEvent.pointerDown(board(container), finger(1, true))
       later()
       fireEvent.pointerDown(guide(container), finger(2))
@@ -523,8 +532,8 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       fireEvent.pointerUp(document.body, finger(1, true))
       expect(shownMessage(container)).toBe('はい。')
       expect(isEmergency(container)).toBe(false)
-      // 受理と「はい」の振動の 2 回だけ(同じ「はい」を重ねて実行していない)
-      expect(vibrations().length - before).toBe(2)
+      // 読み上げは 1 回だけ(同じ「はい」を重ねて実行していない)
+      expect(spoken().length - before).toBe(1)
     })
 
     it('背景の押下中に触れたパネルは実行しない。その click も実行しない', () => {
@@ -623,15 +632,15 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
     })
 
     it('pointerId が違うパネルの click で、重ねて実行しない', () => {
-      setSettings({ debounceMs: 100 })
+      setSettings({ debounceMs: 100, voiceMode: 'full' })
       const { container } = render(() => <App />)
       const yes = tile(container, 'はい')
       fireEvent.pointerDown(yes, { pointerId: 1, ...at })
       fireEvent.pointerUp(document.body, { pointerId: 1, ...at })
-      const before = vibrations().length
+      const before = spoken().length
       vi.advanceTimersByTime(150) // 連打無視を過ぎても重ねて実行しない
       clickAs(tile(container, 'いいえ'), { pointerId: 99, detail: 1, ...at })
-      expect(vibrations().length).toBe(before)
+      expect(spoken().length).toBe(before)
       expect(shownMessage(container)).toBe('はい。')
     })
 

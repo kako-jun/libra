@@ -150,14 +150,12 @@ describe('screenChanged(画面遷移を含むかの明示フラグ)', () => {
 })
 
 describe('completeTransmission / runMenuAction の伝達', () => {
-  it('はい は専用の振動イベントで伝わり、履歴に積まれてホームへ戻る', () => {
+  it('はい は振動の合図なしで伝わり、履歴に積まれてホームへ戻る(#219)', () => {
     const { state, effects } = runMenuAction(fresh(), item('home', 'yes'))
     expect(state.message).toBe('はい。')
     expect(state.screen).toBe('home')
     expect(state.history).toEqual([{ text: 'はい。', tone: 'neutral', emergency: false }])
-    expect(state.lastMessageEvent).toBe('yes')
     expect(effects).toEqual([
-      { type: 'feedback', event: 'yes' },
       { type: 'announce', text: 'はい。', shortText: 'はい。' },
       { type: 'morseStop' },
       { type: 'restartScan' },
@@ -167,13 +165,14 @@ describe('completeTransmission / runMenuAction の伝達', () => {
 
   it('緊急中の伝達は緊急を残したまま、副表示と伝達欄へ出る', () => {
     const raised = raiseEmergency(fresh(), '痛い').state
-    const { state, effects } = completeTransmission(raised, 'はい。', 'neutral', 'yes')
+    const { state, effects } = completeTransmission(raised, 'はい。', 'neutral')
     expect(state.emergencyActive).toBe(true)
     expect(state.emergencyDetails).toEqual(['痛い'])
     expect(state.emergencySub).toEqual({ text: 'はい。', tone: 'neutral' })
     expect(state.message).toBe('はい。')
-    // 緊急中の伝達のフィードバックは通常の message ではなく渡されたイベントを使う
-    expect(effects[0]).toEqual({ type: 'feedback', event: 'yes' })
+    // 伝達は自分で選んだ操作なので、フィードバックの Effect は出ない(#219)
+    expect(effects.some((effect) => effect.type === 'feedback')).toBe(false)
+    expect(effects[0]).toEqual({ type: 'announce', text: 'はい。', shortText: 'はい。' })
     expect(state.screen).toBe('home')
   })
 
@@ -234,12 +233,13 @@ describe('raiseEmergency', () => {
     expect(dup.state.repeatTargetsEmergency).toBe(true)
     const added = raiseEmergency(raised, '苦しい')
     expect(added.state.emergencyDetails).toEqual(['痛い', '苦しい'])
-    expect(added.effects[0]).toEqual({ type: 'feedback', event: 'urgentMessage' })
-    expect(added.effects[1]).toEqual({
+    // 詳細を足すのは自分で選んだ操作なので振動は出さず、読み上げだけが先頭に来る(#219)
+    expect(added.effects[0]).toEqual({
       type: 'announce',
       text: `${EMERGENCY_MESSAGE}苦しい`,
       shortText: '苦しい',
     })
+    expect(added.effects.some((effect) => effect.type === 'feedback')).toBe(false)
   })
 
   it('詳細は上限文字数で切る', () => {
@@ -273,6 +273,13 @@ describe('緊急の解除', () => {
     expect(effects).toEqual([{ type: 'feedback', event: 'cleared' }])
   })
 
+  it('clearEmergency(…, false) は解除の合図を返さない(本人による解除の経路。#219)', () => {
+    const raised = raiseEmergency(fresh(), '痛い').state
+    const { state, effects } = clearEmergency(raised, false)
+    expect(state.emergencyActive).toBe(false)
+    expect(effects).toEqual([])
+  })
+
   it('本人による解除は、詳細入りの解除文を伝達として残す', () => {
     const raised = raiseEmergency(fresh(), '痛い').state
     const withDetail = raiseEmergency(raised, '苦しい').state
@@ -289,8 +296,9 @@ describe('緊急の解除', () => {
       tone: 'neutral',
       emergency: false,
     })
-    expect(effects[0]).toEqual({ type: 'feedback', event: 'cleared' })
-    expect(effects[1]).toEqual({
+    // 本人による解除は自分で選んだ操作なので、解除の合図([500])は出ない(#219)
+    expect(effects.some((effect) => effect.type === 'feedback')).toBe(false)
+    expect(effects[0]).toEqual({
       type: 'announce',
       text: '緊急（痛い・苦しい）を解除しました。',
       shortText: '緊急（痛い・苦しい）を解除しました。',
@@ -317,15 +325,15 @@ describe('緊急の解除', () => {
 })
 
 describe('もう一度(repeat)', () => {
-  it('直前の伝達を、同じ振動イベントで伝え直し、履歴は変えない', () => {
+  it('直前の伝達を、振動の合図なしで伝え直し、履歴は変えない(#219)', () => {
     const sent = runMenuAction(fresh(), item('home', 'no')).state
     const { state, effects } = runMenuAction(sent, item('home', 'repeat'))
     expect(state.history).toEqual(sent.history)
     expect(state.repeatedMessage).toBe(true)
     expect(state.repeatedEmergency).toBe(false)
     expect(state.repeatPulse).toBe(1)
-    expect(effects[0]).toEqual({ type: 'feedback', event: 'no' })
-    expect(effects[1]).toEqual({ type: 'announce', text: 'いいえ。', shortText: 'いいえ。' })
+    expect(effects.some((effect) => effect.type === 'feedback')).toBe(false)
+    expect(effects[0]).toEqual({ type: 'announce', text: 'いいえ。', shortText: 'いいえ。' })
   })
 
   it('緊急の詳細を伝えた後は、伝達ではなく緊急(帯)を伝え直す', () => {
@@ -349,10 +357,10 @@ describe('もう一度(repeat)', () => {
 
   it('新しい伝達をすると「もう一度」の対象はその伝達へ戻る', () => {
     const raised = raiseEmergency(fresh(), '痛い').state
-    const sent = completeTransmission(raised, 'はい。', 'neutral', 'yes').state
+    const sent = completeTransmission(raised, 'はい。', 'neutral').state
     expect(sent.repeatTargetsEmergency).toBe(false)
     const { effects } = runMenuAction(sent, item('home', 'repeat'))
-    expect(effects[1]).toEqual({ type: 'announce', text: 'はい。', shortText: 'はい。' })
+    expect(effects[0]).toEqual({ type: 'announce', text: 'はい。', shortText: 'はい。' })
   })
 })
 

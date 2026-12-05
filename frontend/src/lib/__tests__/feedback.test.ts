@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as toneModule from '../tone'
 import {
   HAPTIC_PATTERNS,
-  HAPTIC_SOUND_MODES,
+  SCAN_SIGNAL_MODES,
   HAPTIC_STRENGTHS,
   feedbackPattern,
   playFeedback,
@@ -15,41 +15,41 @@ const EVENTS = Object.keys(HAPTIC_PATTERNS) as FeedbackEvent[]
 const base: FeedbackOptions = {
   enabled: true,
   strength: 'standard',
-  sound: 'fallback',
+  signal: 'sound',
 }
 
-describe('フィードバックのパターン', () => {
+describe('フィードバックのパターン(Issue #219: 音が主、振動は音の代わり)', () => {
+  it('イベントは枠の移動・緊急・緊急の呼び出し中・解除だけ(自分の操作への合図は無い)', () => {
+    expect(EVENTS.sort()).toEqual(['cleared', 'emergency', 'emergencyActive', 'scanMove'])
+  })
+
   it('どのイベントのパターンも互いに区別できる(重複がない)', () => {
     const keys = EVENTS.map((e) => JSON.stringify(HAPTIC_PATTERNS[e]))
     expect(new Set(keys).size).toBe(EVENTS.length)
   })
 
-  it('はい=長め1回、いいえ=長め2回で、受理(軽く短い)とも区別できる', () => {
-    expect(HAPTIC_PATTERNS.yes).toHaveLength(1)
-    expect(HAPTIC_PATTERNS.no).toHaveLength(3)
-    expect(HAPTIC_PATTERNS.yes[0]).toBeGreaterThan(HAPTIC_PATTERNS.accepted[0])
+  it('緊急のパターンは従来どおり(長く3回・呼び出し中は小さく3回・解除は長い1回)', () => {
+    expect(HAPTIC_PATTERNS.emergency).toEqual([300, 120, 300, 120, 300])
+    expect(HAPTIC_PATTERNS.emergencyActive).toEqual([50, 60, 50, 60, 50])
+    expect(HAPTIC_PATTERNS.cleared).toEqual([500])
   })
 
-  it('緊急・緊急の呼び出し中・解除・伝達済みはそれぞれ別パターン', () => {
-    const set = new Set(
-      (['emergency', 'emergencyActive', 'cleared', 'delivered'] as const).map((e) =>
-        JSON.stringify(HAPTIC_PATTERNS[e]),
-      ),
-    )
-    expect(set.size).toBe(4)
+  it('枠の移動は短い単発', () => {
+    expect(HAPTIC_PATTERNS.scanMove).toHaveLength(1)
+    expect(HAPTIC_PATTERNS.scanMove[0]).toBeLessThan(HAPTIC_PATTERNS.cleared[0])
   })
 
   it('強さは振動する長さだけを伸縮し、合間は変えない', () => {
-    expect(feedbackPattern('no', 'standard')).toEqual([120, 100, 120])
-    const light = feedbackPattern('no', 'light')
-    const strong = feedbackPattern('no', 'strong')
-    expect(light[0]).toBeLessThan(120)
-    expect(strong[0]).toBeGreaterThan(120)
-    expect(light[1]).toBe(100)
-    expect(strong[1]).toBe(100)
+    expect(feedbackPattern('emergency', 'standard')).toEqual([300, 120, 300, 120, 300])
+    const light = feedbackPattern('emergency', 'light')
+    const strong = feedbackPattern('emergency', 'strong')
+    expect(light[0]).toBeLessThan(300)
+    expect(strong[0]).toBeGreaterThan(300)
+    expect(light[1]).toBe(120)
+    expect(strong[1]).toBe(120)
   })
 
-  it('どの強さでも、パターンは区別できるまま(弱でも重複しない・最低20ms)', () => {
+  it('どの強さでも、パターンは区別できるまま(重複しない・最低20ms)', () => {
     for (const strength of HAPTIC_STRENGTHS) {
       const keys = EVENTS.map((e) => JSON.stringify(feedbackPattern(e, strength)))
       expect(new Set(keys).size).toBe(EVENTS.length)
@@ -61,8 +61,8 @@ describe('フィードバックのパターン', () => {
     }
   })
 
-  it('効果音の選択肢は fallback・always・never の順', () => {
-    expect(HAPTIC_SOUND_MODES).toEqual(['fallback', 'always', 'never'])
+  it('知らせ方の選択肢は sound・both・vibration・off の順', () => {
+    expect(SCAN_SIGNAL_MODES).toEqual(['sound', 'both', 'vibration', 'off'])
   })
 })
 
@@ -83,158 +83,146 @@ describe('playFeedback', () => {
     Object.defineProperty(navigator, 'vibrate', { configurable: true, writable: true, value: fn })
   }
 
-  it.each(EVENTS)('%s: 定義したパターンが navigator.vibrate に渡る', (event) => {
-    const vibrate = vi.fn()
-    setVibrate(vibrate)
-    playFeedback(event, base)
-    expect(vibrate).toHaveBeenCalledWith(HAPTIC_PATTERNS[event])
-    expect(tone).not.toHaveBeenCalled()
-  })
-
-  it('強さの設定がパターンに反映される', () => {
-    const vibrate = vi.fn()
-    setVibrate(vibrate)
-    playFeedback('yes', { ...base, strength: 'strong' })
-    expect(vibrate).toHaveBeenCalledWith(feedbackPattern('yes', 'strong'))
-  })
-
-  it('振動 OFF・効果音「鳴らさない」のときは振動も効果音も出さない', () => {
-    const vibrate = vi.fn()
-    setVibrate(vibrate)
-    playFeedback('yes', { ...base, enabled: false, sound: 'never' })
-    expect(vibrate).not.toHaveBeenCalled()
-    expect(tone).not.toHaveBeenCalled()
-  })
-
-  it('振動 OFF でも効果音「いつも鳴らす」なら効果音だけ出す(振動は出さない)', () => {
-    const vibrate = vi.fn()
-    setVibrate(vibrate)
-    playFeedback('yes', { ...base, enabled: false, sound: 'always' })
-    expect(vibrate).not.toHaveBeenCalled()
-    expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS.yes)
-  })
-
-  it('振動できる端末でも「いつも鳴らす」を選べば、振動と効果音の両方を出す', () => {
-    const vibrate = vi.fn()
-    setVibrate(vibrate)
-    playFeedback('yes', { ...base, sound: 'always' })
-    expect(vibrate).toHaveBeenCalledWith(HAPTIC_PATTERNS.yes)
-    expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS.yes)
-    tone.mockClear()
-    playFeedback('yes', base)
-    expect(tone).not.toHaveBeenCalled()
-  })
-
-  it('「いつも鳴らす」では、効果音にも振動にも強さが反映されたパターンが渡る', () => {
-    const vibrate = vi.fn()
-    setVibrate(vibrate)
-    playFeedback('yes', { ...base, sound: 'always', strength: 'strong' })
-    expect(vibrate).toHaveBeenCalledWith(feedbackPattern('yes', 'strong'))
-    expect(tone).toHaveBeenCalledWith(feedbackPattern('yes', 'strong'))
-  })
-
-  it('緊急・緊急の呼び出し中は、効果音を重ねない(振動は出す)', () => {
-    const vibrate = vi.fn()
-    setVibrate(vibrate)
-    playFeedback('emergency', { ...base, sound: 'always' })
-    playFeedback('emergencyActive', { ...base, sound: 'always' })
-    expect(vibrate).toHaveBeenCalledTimes(2)
-    expect(tone).not.toHaveBeenCalled()
-  })
-
-  it('緊急・振動 OFF・「いつも鳴らす」でも、振動も効果音も出さない', () => {
-    const vibrate = vi.fn()
-    setVibrate(vibrate)
-    playFeedback('emergency', { ...base, enabled: false, sound: 'always' })
-    expect(vibrate).not.toHaveBeenCalled()
-    expect(tone).not.toHaveBeenCalled()
-  })
-
-  it('navigator.vibrate が例外を投げても落ちない', () => {
-    setVibrate(() => {
-      throw new Error('blocked')
+  describe('枠の移動(scanMove)', () => {
+    it('既定(音で知らせる): 音だけ出て、振動は出ない', () => {
+      const vibrate = vi.fn()
+      setVibrate(vibrate)
+      playFeedback('scanMove', base)
+      expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS.scanMove)
+      expect(vibrate).not.toHaveBeenCalled()
     })
-    expect(() => playFeedback('cleared', base)).not.toThrow()
-  })
 
-  it('navigator.vibrate が例外を投げても、「いつも鳴らす」の効果音は鳴る', () => {
-    setVibrate(() => {
-      throw new Error('blocked')
-    })
-    expect(() => playFeedback('yes', { ...base, sound: 'always' })).not.toThrow()
-    expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS.yes)
-  })
-
-  describe('振動できる端末での効果音の条件(2×3 の振動できる側)', () => {
-    beforeEach(() => setVibrate(vi.fn()))
-
-    it.each(['fallback', 'never'] as const)('sound=%s では効果音を出さない', (sound) => {
-      playFeedback('yes', { ...base, sound })
+    it('音の代わりに振動: 振動だけ出て、音は出ない', () => {
+      const vibrate = vi.fn()
+      setVibrate(vibrate)
+      playFeedback('scanMove', { ...base, signal: 'vibration' })
+      expect(vibrate).toHaveBeenCalledWith(HAPTIC_PATTERNS.scanMove)
       expect(tone).not.toHaveBeenCalled()
     })
 
-    it('sound=always では効果音を出す', () => {
-      playFeedback('yes', { ...base, sound: 'always' })
-      expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS.yes)
+    it('音と振動: 両方出る', () => {
+      const vibrate = vi.fn()
+      setVibrate(vibrate)
+      playFeedback('scanMove', { ...base, signal: 'both' })
+      expect(vibrate).toHaveBeenCalledWith(HAPTIC_PATTERNS.scanMove)
+      expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS.scanMove)
     })
 
-    it('振動 OFF・fallback では、振動できる端末なので効果音も出さない', () => {
-      playFeedback('yes', { ...base, enabled: false, sound: 'fallback' })
+    it('知らせない: 音も振動も出ない', () => {
+      const vibrate = vi.fn()
+      setVibrate(vibrate)
+      playFeedback('scanMove', { ...base, signal: 'off' })
+      expect(vibrate).not.toHaveBeenCalled()
       expect(tone).not.toHaveBeenCalled()
+    })
+
+    it('振動を選んでも、振動 OFF なら振動は出ない(音も出ない)', () => {
+      const vibrate = vi.fn()
+      setVibrate(vibrate)
+      playFeedback('scanMove', { ...base, signal: 'vibration', enabled: false })
+      expect(vibrate).not.toHaveBeenCalled()
+      expect(tone).not.toHaveBeenCalled()
+    })
+
+    it('音と振動を選んで振動 OFF なら、音だけ出る', () => {
+      const vibrate = vi.fn()
+      setVibrate(vibrate)
+      playFeedback('scanMove', { ...base, signal: 'both', enabled: false })
+      expect(vibrate).not.toHaveBeenCalled()
+      expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS.scanMove)
+    })
+
+    it('強さが振動のパターンに反映される', () => {
+      const vibrate = vi.fn()
+      setVibrate(vibrate)
+      playFeedback('scanMove', { ...base, signal: 'vibration', strength: 'strong' })
+      expect(vibrate).toHaveBeenCalledWith(feedbackPattern('scanMove', 'strong'))
+    })
+
+    describe('振動に非対応の端末(iOS Safari など)', () => {
+      beforeEach(() => setVibrate(undefined))
+
+      it('振動を選んでも、合図が消えないよう音で代替する', () => {
+        playFeedback('scanMove', { ...base, signal: 'vibration' })
+        expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS.scanMove)
+      })
+
+      it('音と振動を選んだときも音が出る', () => {
+        playFeedback('scanMove', { ...base, signal: 'both' })
+        expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS.scanMove)
+      })
+
+      it('知らせないでは音も出ない', () => {
+        playFeedback('scanMove', { ...base, signal: 'off' })
+        expect(tone).not.toHaveBeenCalled()
+      })
+
+      it('振動を選んでも「振動を使う」が OFF なら、音で代替せず静かにする', () => {
+        playFeedback('scanMove', { ...base, signal: 'vibration', enabled: false })
+        expect(tone).not.toHaveBeenCalled()
+      })
+
+      it('音と振動を選んで「振動を使う」が OFF なら、音だけ出る(代替ではなく音の選択分)', () => {
+        playFeedback('scanMove', { ...base, signal: 'both', enabled: false })
+        expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS.scanMove)
+      })
     })
   })
 
-  describe('振動に非対応の端末(iOS Safari など)', () => {
-    beforeEach(() => setVibrate(undefined))
-
-    it('同じパターンを効果音で代替する', () => {
-      playFeedback('no', base)
-      expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS.no)
-    })
-
-    it.each(['fallback', 'always'] as const)(
-      'sound=%s では効果音を出す(音声モードとも連動しない)',
-      (sound) => {
-        playFeedback('yes', { ...base, sound })
-        expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS.yes)
-      },
-    )
-
-    it('sound=never では効果音を出さない', () => {
-      playFeedback('yes', { ...base, sound: 'never' })
-      expect(tone).not.toHaveBeenCalled()
-    })
-
-    it('振動 OFF でも fallback なら効果音を出す', () => {
-      playFeedback('yes', { ...base, enabled: false, sound: 'fallback' })
-      expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS.yes)
-    })
-
-    it('振動 OFF・never では効果音を出さない', () => {
-      playFeedback('yes', { ...base, enabled: false, sound: 'never' })
-      expect(tone).not.toHaveBeenCalled()
-    })
-
-    it.each(['emergency', 'emergencyActive'] as const)(
-      '%s は「いつも鳴らす」でも fallback でも効果音を出さない',
+  describe('緊急まわり(知らせ方の設定によらず、音は出さず振動だけ)', () => {
+    it.each(['emergency', 'emergencyActive', 'cleared'] as const)(
+      '%s: 定義したパターンが navigator.vibrate に渡り、音は出ない',
       (event) => {
-        playFeedback(event, { ...base, sound: 'always' })
-        playFeedback(event, { ...base, sound: 'fallback' })
+        const vibrate = vi.fn()
+        setVibrate(vibrate)
+        playFeedback(event, { ...base, signal: 'sound' })
+        expect(vibrate).toHaveBeenCalledWith(HAPTIC_PATTERNS[event])
         expect(tone).not.toHaveBeenCalled()
       },
     )
 
-    it.each([
-      'accepted',
-      'message',
-      'yes',
-      'no',
-      'urgentMessage',
-      'cleared',
-      'delivered',
-    ] as const)('%s: fallback で効果音が出る(無音にしすぎない)', (event) => {
-      playFeedback(event, base)
-      expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS[event])
+    it.each(['sound', 'both', 'vibration', 'off'] as const)(
+      '知らせ方が %s でも、緊急の振動は出る(音は出ない)',
+      (signal) => {
+        const vibrate = vi.fn()
+        setVibrate(vibrate)
+        playFeedback('emergency', { ...base, signal })
+        playFeedback('emergencyActive', { ...base, signal })
+        expect(vibrate).toHaveBeenCalledTimes(2)
+        expect(tone).not.toHaveBeenCalled()
+      },
+    )
+
+    it('振動 OFF なら緊急でも振動しない', () => {
+      const vibrate = vi.fn()
+      setVibrate(vibrate)
+      playFeedback('emergency', { ...base, enabled: false })
+      playFeedback('emergencyActive', { ...base, enabled: false })
+      playFeedback('cleared', { ...base, enabled: false })
+      expect(vibrate).not.toHaveBeenCalled()
+      expect(tone).not.toHaveBeenCalled()
+    })
+
+    it('振動できない端末では、緊急は音でも代替しない(無音のまま。#43)', () => {
+      setVibrate(undefined)
+      playFeedback('emergency', { ...base, signal: 'sound' })
+      playFeedback('emergencyActive', { ...base, signal: 'sound' })
+      expect(tone).not.toHaveBeenCalled()
+    })
+
+    it('強さの設定が緊急のパターンに反映される', () => {
+      const vibrate = vi.fn()
+      setVibrate(vibrate)
+      playFeedback('emergency', { ...base, strength: 'strong' })
+      expect(vibrate).toHaveBeenCalledWith(feedbackPattern('emergency', 'strong'))
+    })
+
+    it('navigator.vibrate が例外を投げても落ちない', () => {
+      setVibrate(() => {
+        throw new Error('blocked')
+      })
+      expect(() => playFeedback('emergency', base)).not.toThrow()
+      expect(() => playFeedback('scanMove', { ...base, signal: 'vibration' })).not.toThrow()
     })
   })
 })

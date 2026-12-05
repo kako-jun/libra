@@ -408,7 +408,7 @@ describe('Issue #58: 常時案内(App 結合)', () => {
       openCaregiverMenu(container)
       selectCaregiverTab(container, '音と振動')
       const checkbox = Array.from(container.querySelectorAll('label.caregiver-checkbox')).find(
-        (l) => l.textContent?.includes('本人に振動で知らせる'),
+        (l) => l.textContent?.includes('振動を使う'),
       )?.firstElementChild as HTMLInputElement
       fireEvent.click(checkbox)
       closeCaregiverMenu(container)
