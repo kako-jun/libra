@@ -807,6 +807,280 @@ async function checkNoPeriodicAudio(chromium, port) {
   return failures
 }
 
+// Issue #35: 「操作が成立しないように見える」の通し検証。起動→スキャン→はい/いいえ(キー入力・
+// 背景の押下・タイルの直接クリック)→不快・要望の言葉→緊急→本人の解除→介助者メニューで
+// 設定変更→閉じる→本人画面へ反映、までを 1 本の実フローで踏み、次の不変条件を明示的に assert する:
+//   (1) 1 回の入力が 2 回実行されない(振動の回数で数える)。実行経路は経路ごとに別物なので分けて確かめる:
+//       - キー経路: Space の keydown でスキャン位置の項目を実行する
+//       - 背景経路: 背景は pointerdown だけで実行する(click には実行ハンドラが無い。実行は pointerdown のみ)
+//       - タイル直接経路: タイルは pointerdown で押したタイルを実行し、続く click は onTileClick の
+//         clickBackedByPointer ガードが捨てる。連打無視(debounceMs: 100)より長く押し続けてから離すので、
+//         ガードが壊れれば click 側の実行が連打無視をすり抜け、振動回数に二重実行として現れる
+//   (2) 介助者メニューの操作が本人の入力経路へ漏れない。開いている間に確かめる: タブ切替・設定変更で
+//       伝達・本人画面の項目・緊急が変わらず、本人の選択フィードバック(振動)も起きず、閉じる直前まで
+//       メニューが開いたままであること(閉じると closeCaregiverMenu がホームへ戻す仕様なので、
+//       閉じた後の画面では遷移の漏れを見分けられない)
+//   (3) メニュー/カテゴリが正しく開閉する(不快・要望へ入り言葉を選べる、介助者タブが切り替わる)
+//   (4) 設定変更(枠が移る間隔 0.5 秒→0.8 秒)が本人画面のスキャン周期へ反映される(複数マスの滞在時間の中央値で判定)
+//   (5) 介助者メニューから戻った後もスキャンが正しく回り続ける
+async function checkThroughOperationFlow(chromium, port) {
+  const server = await startServer('plain', port)
+  const browser = await launchBrowser(chromium)
+  const failures = []
+  const fail = (step, detail) => failures.push(`[through-flow] ${step}: ${detail}`)
+
+  try {
+    const page = await browser.newPage({ viewport: { width: 1024, height: 768 } })
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'libra',
+        // debounceMs: 100 はタイル直接クリックの二重実行を見えるようにするための設定(手順 3b 参照)
+        JSON.stringify({ intervalMs: 500, headHoldMultiplier: 1, morseEnabled: true, debounceMs: 100 }),
+      )
+    })
+    await page.goto(`http://localhost:${port}/`)
+    await page.evaluate(() => document.fonts.ready)
+    await page.waitForTimeout(800)
+    // 振動の回数で「受理された操作の数」を数える(press-anywhere と同じ物差し: 選択 1 回 = 受理+伝達の 2 回)
+    await page.evaluate(() => {
+      window.__vibrations = 0
+      navigator.vibrate = () => {
+        window.__vibrations += 1
+        return true
+      }
+    })
+    const vibrations = () => page.evaluate(() => window.__vibrations)
+    const labels = () => page.locator('.grid-board .tile-label').allTextContents()
+    const scanningLabel = () =>
+      page.evaluate(() => document.querySelector('.tile.scanning .tile-label')?.textContent)
+    const message = async () =>
+      ((await page.locator('.message-panel h1').textContent()) ?? '').trim()
+    const waitForCursor = (label) =>
+      page.waitForFunction(
+        (expected) =>
+          document.querySelector('.tile.scanning .tile-label')?.textContent === expected,
+        label,
+        { timeout: 8000, polling: 20 },
+      )
+    const pressSpace = async () => {
+      await page.keyboard.press('Space')
+      await page.waitForTimeout(550)
+    }
+    const selectByKeyboard = async (label) => {
+      await waitForCursor(label)
+      await pressSpace()
+    }
+    const backToHome = async () => {
+      for (let i = 0; i < 4 && (await labels())[0] !== '緊急'; i += 1) {
+        await selectByKeyboard('戻る')
+      }
+      if ((await labels())[0] !== '緊急') fail('home', 'ホームへ戻れない')
+    }
+
+    // 1. 通常起動してスキャンが回っている
+    const firstScan = await scanningLabel()
+    if (!firstScan) fail('boot', '起動後にスキャン中のタイルが無い')
+    await page.waitForFunction(
+      (prev) => document.querySelector('.tile.scanning .tile-label')?.textContent !== prev,
+      firstScan,
+      { timeout: 3000, polling: 20 },
+    )
+
+    // 2. キー入力(Space)でスキャン選択: はい → いいえ。各 1 回の押下で振動は 2 回だけ(不変条件 1)
+    let before = await vibrations()
+    await selectByKeyboard('はい')
+    if ((await message()) !== 'はい。') fail('keyboard-hai', `伝達が「はい。」でない: ${await message()}`)
+    if ((await vibrations()) - before !== 2) {
+      fail('keyboard-hai', `Space 1 回で振動 ${(await vibrations()) - before} 回(二重実行の疑い)`)
+    }
+    before = await vibrations()
+    await selectByKeyboard('いいえ')
+    if ((await message()) !== 'いいえ。') {
+      fail('keyboard-iie', `伝達が「いいえ。」でない: ${await message()}`)
+    }
+    if ((await vibrations()) - before !== 2) {
+      fail('keyboard-iie', `Space 1 回で振動 ${(await vibrations()) - before} 回(二重実行の疑い)`)
+    }
+
+    // 3. 背景経路: 背景の 1 クリックで はい を 1 回だけ選ぶ。背景の実行は pointerdown のみで、
+    //    click には実行ハンドラが無い(不変条件 1 のうち背景の分。タイルの click の重複排除は 3b で確かめる)
+    before = await vibrations()
+    await waitForCursor('はい')
+    const guide = await page.locator('.screen-guide h2').boundingBox()
+    await page.mouse.click(guide.x + guide.width * 0.2, guide.y + guide.height / 2)
+    await page.waitForTimeout(400)
+    if ((await message()) !== 'はい。') {
+      fail('pointer-hai', `背景クリックで「はい。」にならない: ${await message()}`)
+    }
+    if ((await vibrations()) - before !== 2) {
+      fail('pointer-hai', `背景 1 クリックで振動 ${(await vibrations()) - before} 回(二重実行の疑い)`)
+    }
+
+    // 3b. タイル直接経路: タイルを直接押すと pointerdown でそのタイルを実行し、続く click は
+    //     onTileClick の clickBackedByPointer ガードが捨てる。連打無視(100ms)より長く押し続けて
+    //     から離すことで、ガードが壊れた場合は click 側の実行が連打無視をすり抜けて二重実行に
+    //     なり、振動回数(正しくは 2 回)に出るようにする
+    before = await vibrations()
+    const tileBox = await page.locator('.grid-board .tile[aria-label="いいえ"]').boundingBox()
+    await page.mouse.move(tileBox.x + tileBox.width / 2, tileBox.y + tileBox.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(300)
+    await page.mouse.up()
+    await page.waitForTimeout(400)
+    if ((await message()) !== 'いいえ。') {
+      fail('tile-click', `タイル直接クリックで「いいえ。」にならない: ${await message()}`)
+    }
+    if ((await vibrations()) - before !== 2) {
+      fail(
+        'tile-click',
+        `タイル 1 クリックで振動 ${(await vibrations()) - before} 回(pointerdown と click の二重実行の疑い)`,
+      )
+    }
+
+    // 4. 不快フロー: 入って言葉(痰を取ってほしい)を選び、伝達される(不変条件 3)。
+    //    赤い定型文(苦しい等)は #203 の仕様で緊急へ合流し伝達欄を変えないので、ここでは通常の言葉を使う
+    await selectByKeyboard('不快')
+    if ((await labels())[0] !== '戻る') fail('discomfort', '不快の画面が開かない')
+    await selectByKeyboard('痰を取ってほしい')
+    if ((await message()) !== '痰を取ってほしいです。') {
+      fail('discomfort', `伝達が「痰を取ってほしいです。」でない: ${await message()}`)
+    }
+    await backToHome()
+
+    // 5. 要望フロー: 入って言葉(トイレ)を選び、伝達される(不変条件 3)
+    await selectByKeyboard('要望')
+    if ((await labels())[0] !== '戻る') fail('requests', '要望の画面が開かない')
+    await selectByKeyboard('トイレ')
+    if ((await message()) !== 'トイレに行きたいです。') {
+      fail('requests', `伝達が「トイレに行きたいです。」でない: ${await message()}`)
+    }
+    await backToHome()
+
+    // 6. 緊急 → 本人による解除(緊急を解除 → 解除する)
+    await selectByKeyboard('緊急')
+    await page.waitForFunction(
+      () => document.querySelector('.emergency-status-message')?.textContent?.includes('緊急です'),
+      null,
+      { timeout: 5000 },
+    )
+    await selectByKeyboard('緊急を解除')
+    await selectByKeyboard('解除する')
+    await page.waitForTimeout(300)
+    if (await page.locator('.emergency-status').count()) {
+      fail('emergency-release', '解除したのに緊急の帯が残る')
+    }
+    if (!(await message()).includes('解除しました')) {
+      fail('emergency-release', `解除の伝達が出ない: ${await message()}`)
+    }
+    const savedEmergency = await page.evaluate(() => localStorage.getItem('libra:emergency'))
+    if (savedEmergency) fail('emergency-release', '解除したのに緊急の保存状態が残る')
+    await backToHome()
+
+    // 7. 介助者メニュー: 開く→タブ切替→枠が移る間隔を 0.5 秒から 0.8 秒へ→閉じる。
+    //    漏れ(不変条件 2)は閉じる前に確かめる: 閉じると closeCaregiverMenu がホームへ戻す仕様で、
+    //    閉じた後の画面では「操作中に遷移していた」漏れを見分けられないため
+    const messageBeforeMenu = await message()
+    const labelsBeforeMenu = await labels()
+    const vibrationsBeforeMenu = await vibrations()
+    await page.locator('.caregiver-button').click()
+    await page.waitForSelector('.caregiver-overlay')
+    await page.locator('#caregiver-tab-scan').click()
+    const stepUp = page.locator('[aria-label="枠が移る間隔を増やす"]')
+    await stepUp.click()
+    await stepUp.click()
+    await stepUp.click()
+    const intervalText = await page.evaluate(
+      () =>
+        [...document.querySelectorAll('.caregiver-range label')]
+          .map((el) => el.textContent)
+          .find((text) => text?.includes('枠が移る間隔')) ?? '',
+    )
+    if (!intervalText.includes('0.8 秒')) {
+      fail('caregiver-setting', `間隔の表示が 0.8 秒にならない: ${intervalText}`)
+    }
+    const savedInterval = await page.evaluate(
+      () => JSON.parse(localStorage.getItem('libra') ?? '{}').intervalMs,
+    )
+    if (savedInterval !== 800) fail('caregiver-setting', `保存された間隔が 800 でない: ${savedInterval}`)
+    // タブが切り替わること(表示タブに文字サイズが出る)
+    await page.locator('#caregiver-tab-display').click()
+    await page.waitForTimeout(300)
+    const displayPanel = await page.locator('.caregiver-tabpanel').textContent()
+    if (!displayPanel?.includes('文字サイズ')) fail('caregiver-tabs', '表示タブへ切り替わらない')
+    // 漏れの確認(閉じる直前): メニューが開いたままで、本人の伝達・画面の項目・緊急は変わらず、
+    // 本人の選択フィードバック(振動)も 1 回も起きていないこと
+    if (!(await page.locator('.caregiver-overlay').count())) {
+      fail('caregiver-leak', '閉じる前にメニューが閉じている(操作中の漏れを確かめられない)')
+    }
+    if ((await message()) !== messageBeforeMenu) {
+      fail('caregiver-leak', `介助者操作で本人の伝達が変わった: ${await message()}`)
+    }
+    if (JSON.stringify(await labels()) !== JSON.stringify(labelsBeforeMenu)) {
+      fail(
+        'caregiver-leak',
+        `介助者操作で本人画面の項目が変わった: ${JSON.stringify(await labels())}(遷移の漏れ)`,
+      )
+    }
+    if ((await vibrations()) - vibrationsBeforeMenu !== 0) {
+      fail(
+        'caregiver-leak',
+        `介助者操作で本人の選択フィードバック(振動)が ${(await vibrations()) - vibrationsBeforeMenu} 回起きた`,
+      )
+    }
+    if (await page.locator('.emergency-status').count()) {
+      fail('caregiver-leak', '介助者操作で緊急が立った')
+    }
+    await page.locator('.caregiver-close').click()
+    await page.waitForTimeout(300)
+    if (await page.locator('.caregiver-overlay').count()) fail('caregiver-close', 'メニューが閉じない')
+    if ((await message()) !== messageBeforeMenu) {
+      fail('caregiver-close', `閉じる押下が本人へ漏れた: ${await message()}`)
+    }
+    if ((await vibrations()) - vibrationsBeforeMenu !== 0) {
+      fail('caregiver-close', '閉じる押下で本人の選択フィードバック(振動)が起きた')
+    }
+    if ((await labels())[0] !== '緊急') fail('caregiver-close', '閉じた後にホームでない')
+
+    // 8. 設定の反映とスキャンの継続(不変条件 4・5): 周期が約 0.8 秒になり、3 つ以上のタイルを巡る。
+    //    周期は「カーソルが移った瞬間→次に移る瞬間」で測る(滞在の途中から測ると短く出る)。
+    //    1 回だけの計測は遅いフレーム 1 つでぶれるので、4 マス分の滞在を測って中央値で判定する
+    const waitScanChange = async (prev) => {
+      await page.waitForFunction(
+        (p) => document.querySelector('.tile.scanning .tile-label')?.textContent !== p,
+        prev,
+        { timeout: 3000, polling: 20 },
+      )
+      return scanningLabel()
+    }
+    const dwellSamples = []
+    const seen = new Set()
+    let cursor = await waitScanChange(await scanningLabel())
+    seen.add(cursor)
+    for (let i = 0; i < 4; i += 1) {
+      const changeAt = Date.now()
+      cursor = await waitScanChange(cursor)
+      dwellSamples.push(Date.now() - changeAt)
+      seen.add(cursor)
+    }
+    const sortedSamples = [...dwellSamples].sort((a, b) => a - b)
+    const medianDwell = (sortedSamples[1] + sortedSamples[2]) / 2
+    // 変更前は 0.5 秒。反映されていれば 1 マスの滞在は 0.8 秒前後(先頭マスの保持倍率は 1)
+    if (medianDwell < 600 || medianDwell > 1500) {
+      fail(
+        'setting-effect',
+        `スキャン周期(中央値)が 0.8 秒前後でない: ${medianDwell}ms(実測 ${dwellSamples.join(', ')}ms)`,
+      )
+    }
+    if (seen.size < 3) fail('scan-continues', `戻った後にスキャンが巡らない: ${[...seen].join(',')}`)
+  } catch (error) {
+    failures.push(`[through-flow] ${error.message.split('\n')[0]}`)
+  } finally {
+    await browser.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
+  return failures
+}
+
 await runChecks(
   [
     {
@@ -814,6 +1088,7 @@ await runChecks(
       fast: true,
       run: checkBackNavigationAndEmergencyRetention,
     },
+    { name: 'through-operation-flow', run: checkThroughOperationFlow },
     { name: 'breadcrumb-not-truncated', fast: true, run: checkBreadcrumbNotTruncated },
     { name: 'press-anywhere', run: checkPressAnywhere },
     { name: 'idle-ring', run: checkIdleRing },

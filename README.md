@@ -67,7 +67,7 @@ cd backend && npm install && npm run dev
 ### Deploy
 
 - **Frontend**: Cloudflare Pages, auto-deploy on push to `main`
-- **Backend**: `cd backend && npx wrangler deploy`
+- **Backend**: Not deployed. Current features need no backend; the `backend/` scaffold is retained only for Issue #9 (Web Push) and deployment stays on hold until #9 starts (see `docs/architecture.md`)
 
 ## License
 
