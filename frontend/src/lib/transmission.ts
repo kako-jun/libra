@@ -113,11 +113,23 @@ export type TransmissionEffect =
 export interface TransitionResult {
   state: TransmissionState
   effects: TransmissionEffect[]
+  /**
+   * この遷移が画面遷移を含むか(goToScreen を経たか)。App はこれを見て無入力の
+   * 数え直し時刻を更新する。Effect の並び(restartScan の有無)から推測すると、
+   * restartScan を返す別の経路が増えたときに静かにずれるため、遷移を作る側が
+   * 明示する(goToScreen は常に true、それ以外は経た遷移の値をそのまま伝える)
+   */
+  screenChanged: boolean
 }
 
-const result = (state: TransmissionState, effects: TransmissionEffect[] = []): TransitionResult => ({
+const result = (
+  state: TransmissionState,
+  effects: TransmissionEffect[] = [],
+  screenChanged = false,
+): TransitionResult => ({
   state,
   effects,
+  screenChanged,
 })
 
 /** 再起動で復元した緊急状態(restored)から初期状態を作る。通常起動は restored = null */
@@ -174,6 +186,7 @@ export function goToScreen(state: TransmissionState, next: ScreenId): Transition
       { type: 'restartScan' },
       { type: 'announceFirstItem', screen: next },
     ],
+    true,
   )
 }
 
@@ -205,19 +218,27 @@ export function completeTransmission(
       messageTone: tone,
     }
     const home = goToScreen(moved, 'home')
-    return result(home.state, [
-      { type: 'feedback', event: event ?? 'message' },
-      { type: 'announce', text, shortText: text },
-      ...home.effects,
-    ])
+    return result(
+      home.state,
+      [
+        { type: 'feedback', event: event ?? 'message' },
+        { type: 'announce', text, shortText: text },
+        ...home.effects,
+      ],
+      home.screenChanged,
+    )
   }
   const shown: TransmissionState = { ...next, message: text, messageTone: tone }
   const home = goToScreen(shown, 'home')
-  return result(home.state, [
-    { type: 'feedback', event: event ?? (tone === 'urgent' ? 'urgentMessage' : 'message') },
-    { type: 'announce', text, shortText: text },
-    ...home.effects,
-  ])
+  return result(
+    home.state,
+    [
+      { type: 'feedback', event: event ?? (tone === 'urgent' ? 'urgentMessage' : 'message') },
+      { type: 'announce', text, shortText: text },
+      ...home.effects,
+    ],
+    home.screenChanged,
+  )
 }
 
 /**
@@ -253,7 +274,7 @@ export function raiseEmergency(state: TransmissionState, rawDetail?: string): Tr
   }
   if (detail === undefined) {
     const moved = goToScreen(next, 'urgentDetail')
-    return result(moved.state, [...effects, ...moved.effects])
+    return result(moved.state, [...effects, ...moved.effects], moved.screenChanged)
   }
   // S1: 見出しは変えず、詳細を積み上げ式(重複なし)で見出し下に表示する。同じ言葉は二重に積まない
   if (!next.emergencyDetails.includes(detail) && next.emergencyDetails.length < EMERGENCY_DETAILS_MAX_COUNT) {
@@ -264,7 +285,7 @@ export function raiseEmergency(state: TransmissionState, rawDetail?: string): Tr
   // 「もう一度」は帯(緊急＋詳細)を伝え直す。詳細が既出・上限で積まれなかったときも、緊急の伝え直しになる(仕様)
   next = { ...next, repeatTargetsEmergency: true }
   const home = goToScreen(next, 'home')
-  return result(home.state, [...effects, ...home.effects])
+  return result(home.state, [...effects, ...home.effects], home.screenChanged)
 }
 
 /**
@@ -283,6 +304,7 @@ export function clearEmergency(state: TransmissionState): TransitionResult {
     message: DEFAULT_MESSAGE,
     messageTone: 'neutral',
   })
+  // 画面遷移はしないので screenChanged は false(既定値)
   return result(next, [{ type: 'feedback', event: 'cleared' }])
 }
 
@@ -295,11 +317,15 @@ function releaseEmergency(state: TransmissionState): TransitionResult {
   let next = pushHistory(cleared.state, releasedMessage, 'neutral')
   next = { ...next, lastMessageEvent: 'message', message: releasedMessage }
   const home = goToScreen(next, 'home')
-  return result(home.state, [
-    ...cleared.effects,
-    { type: 'announce', text: releasedMessage, shortText: releasedMessage },
-    ...home.effects,
-  ])
+  return result(
+    home.state,
+    [
+      ...cleared.effects,
+      { type: 'announce', text: releasedMessage, shortText: releasedMessage },
+      ...home.effects,
+    ],
+    home.screenChanged,
+  )
 }
 
 /** Issue #123: 直前の伝達をもう一度伝える。新しい伝達ではないので、履歴は変えない */
@@ -321,7 +347,7 @@ function repeatTransmission(state: TransmissionState): TransitionResult {
     next = { ...next, repeatedEmergency: true, repeatPulse: next.repeatPulse + 1 }
   }
   const home = goToScreen(next, 'home')
-  return result(home.state, [...effects, ...home.effects])
+  return result(home.state, [...effects, ...home.effects], home.screenChanged)
 }
 
 /**
@@ -380,12 +406,17 @@ export function runMenuAction(state: TransmissionState, item: MenuItem): Transit
       const appended: TransmissionState = { ...state, letterText: state.letterText + action.char }
       // 1字入れたら行段階へ戻る(次の文字も 行 → 文字 の2段階で選ぶ)
       const moved = goToScreen(appended, 'letters')
-      return result(moved.state, [
-        { type: 'announce', text: action.char, shortText: action.char },
-        ...moved.effects,
-      ])
+      return result(
+        moved.state,
+        [
+          { type: 'announce', text: action.char, shortText: action.char },
+          ...moved.effects,
+        ],
+        moved.screenChanged,
+      )
     }
     case 'letterBackspace': {
+      // 画面は移らないので screenChanged は false(既定値)
       return result({ ...state, letterText: state.letterText.slice(0, -1) })
     }
     case 'letterCommit': {
@@ -441,13 +472,13 @@ export function applyIdleLap(
   held: boolean,
 ): IdleLapResult {
   if (state.screen === 'home' || state.screen === 'morse') {
-    return { state, effects: [], returnedHome: false }
+    return { state, effects: [], screenChanged: false, returnedHome: false }
   }
-  if (held) return { state: { ...state, idleSteps: 0 }, effects: [], returnedHome: false }
+  if (held) return { state: { ...state, idleSteps: 0 }, effects: [], screenChanged: false, returnedHome: false }
   const lap = advanceIdleSteps(state.idleSteps, itemCount)
   if (!lap.returnHome) {
-    return { state: { ...state, idleSteps: lap.steps }, effects: [], returnedHome: false }
+    return { state: { ...state, idleSteps: lap.steps }, effects: [], screenChanged: false, returnedHome: false }
   }
   const home = goToScreen({ ...state, idleSteps: lap.steps }, 'home')
-  return { state: home.state, effects: home.effects, returnedHome: true }
+  return { state: home.state, effects: home.effects, screenChanged: home.screenChanged, returnedHome: true }
 }

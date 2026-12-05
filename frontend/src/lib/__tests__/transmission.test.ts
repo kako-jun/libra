@@ -77,6 +77,78 @@ describe('goToScreen', () => {
   })
 })
 
+describe('screenChanged(画面遷移を含むかの明示フラグ)', () => {
+  // 従来は App が Effect の並びに restartScan が含まれるかで画面遷移を推測していた。
+  // フラグはその推測と全経路で一致しなければならない(一致が崩れると無入力の数え直しがずれる)
+  it('goToScreen は常に true、clearEmergency は画面を移らないので false', () => {
+    expect(goToScreen(fresh(), 'reply').screenChanged).toBe(true)
+    expect(goToScreen(fresh(), 'home').screenChanged).toBe(true)
+    const raised = raiseEmergency(fresh(), '痛い').state
+    expect(clearEmergency(raised).screenChanged).toBe(false)
+  })
+
+  it('画面を移らない遷移は false: 文字盤の1字消しは Effect も画面遷移も無い', () => {
+    const withText = { ...goToScreen(fresh(), 'letters').state, letterText: 'あい' }
+    const deleted = runMenuAction(withText, {
+      id: 'letter-backspace',
+      label: '1字消す',
+      action: { type: 'letterBackspace' },
+    })
+    expect(deleted.state.letterText).toBe('あ')
+    expect(deleted.effects).toEqual([])
+    expect(deleted.screenChanged).toBe(false)
+  })
+
+  it('goToScreen を経る遷移は、包み直しても true のまま伝わる', () => {
+    // 伝達完了・緊急(詳細あり/なし)・もう一度・本人による解除は、どれも最後に goToScreen を経る
+    expect(completeTransmission(fresh(), 'はい。').screenChanged).toBe(true)
+    expect(raiseEmergency(fresh()).screenChanged).toBe(true)
+    expect(raiseEmergency(fresh(), '痛い').screenChanged).toBe(true)
+    expect(runMenuAction(fresh(), item('home', 'yes')).screenChanged).toBe(true)
+    // 伝えるものが無い「もう一度」も、従来は restartScan を含んでいたので true(ホームへ戻る)
+    expect(runMenuAction(fresh(), item('home', 'repeat')).screenChanged).toBe(true)
+    const raised = raiseEmergency(fresh(), '痛い').state
+    expect(
+      runMenuAction(raised, { id: 'release', label: '解除する', action: { type: 'emergencyRelease' } })
+        .screenChanged,
+    ).toBe(true)
+    // 文字入れは読み上げを前に足して包み直すが、goToScreen 経由なので true
+    const onRow = runMenuAction(goToScreen(fresh(), 'letters').state, item('letters', 'letter-row-0')).state
+    expect(runMenuAction(onRow, item('lettersRow', 'letter-あ', { letterRow: 0 })).screenChanged).toBe(true)
+  })
+
+  it('applyIdleLap はホームへ戻るときだけ true', () => {
+    const onReply = goToScreen(fresh(), 'reply').state
+    expect(applyIdleLap(onReply, 10, false).screenChanged).toBe(false)
+    expect(applyIdleLap(onReply, 10, true).screenChanged).toBe(false)
+    expect(applyIdleLap(fresh(), 10, false).screenChanged).toBe(false)
+    const midway = { ...onReply, idleSteps: 10 * 3 - 1 }
+    expect(applyIdleLap(midway, 10, false).screenChanged).toBe(true)
+  })
+
+  it('代表的な遷移では、フラグは従来の推測(restartScan の有無)と一致する', () => {
+    const raised = raiseEmergency(fresh(), '痛い').state
+    const results = [
+      goToScreen(fresh(), 'reply'),
+      completeTransmission(fresh(), 'はい。'),
+      completeTransmission(raised, 'はい。'),
+      raiseEmergency(fresh()),
+      raiseEmergency(fresh(), '痛い'),
+      raiseEmergency(raised),
+      clearEmergency(raised),
+      runMenuAction(fresh(), item('home', 'yes')),
+      runMenuAction(fresh(), item('home', 'repeat')),
+      runMenuAction(raised, { id: 'release', label: '解除する', action: { type: 'emergencyRelease' } }),
+      applyIdleLap(goToScreen(fresh(), 'reply').state, 10, false),
+    ]
+    for (const transition of results) {
+      expect(transition.screenChanged).toBe(
+        transition.effects.some((effect) => effect.type === 'restartScan'),
+      )
+    }
+  })
+})
+
 describe('completeTransmission / runMenuAction の伝達', () => {
   it('はい は専用の振動イベントで伝わり、履歴に積まれてホームへ戻る', () => {
     const { state, effects } = runMenuAction(fresh(), item('home', 'yes'))

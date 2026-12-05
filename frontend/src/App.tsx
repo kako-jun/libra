@@ -653,9 +653,8 @@ export default function App() {
 
   /** 遷移結果を適用する。画面遷移を含む遷移は、無入力の数え直し時刻も従来の goTo と同じく更新する */
   const applyTransition = (transition: TransitionResult) => {
-    const includesGoTo = transition.effects.some((effect) => effect.type === 'restartScan')
     applyTxState(transition.state)
-    if (includesGoTo) idleResetAt = Date.now()
+    if (transition.screenChanged) idleResetAt = Date.now()
     executeEffects(transition.effects)
   }
 
