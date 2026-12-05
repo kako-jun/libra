@@ -1813,6 +1813,65 @@ describe('App', () => {
     expect(calls[calls.length - 2]).toBe('cancel')
   })
 
+  it('Issue #101: 保険でガードが解除された後に遅れて来た伝達の onend/onerror では、保留分は二度読まれない', () => {
+    const { container } = render(() => <App />)
+    enableAuditoryScanAndFullVoice(container)
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
+
+    const { calls, utterances } = captureSpeechCalls()
+    fireEvent.keyDown(window, { key: ' ' }) // はい選択(announce)。先頭項目(緊急)が保留される
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+    const transmission = utterances[utterances.length - 1]
+    expect(transmission.text).toBe('はい。')
+
+    // 伝達の発話中はカーソルが進んでも一切割り込まず、最新の項目(はい)まで保留が差し替わる
+    vi.advanceTimersByTime(HEAD_HOLD_MS)
+    expect(scanningLabel(container)).toBe('もう一度')
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(scanningLabel(container)).toBe('はい')
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+
+    // 終了イベントを発火させないまま保険の上限(「はい。」= 3字 → 15秒)まで進めると、
+    // ガードが解除され、その時点の最新の保留項目(もう一度)がちょうど1回だけ読まれる。
+    // (上限までの残り時間の間にカーソルは いいえ→返事→不快→要望→その他→緊急→もう一度 と進む)
+    vi.advanceTimersByTime(transmissionGuardFallbackMs(3) - (HEAD_HOLD_MS + INTERVAL_MS))
+    expect(calls).toEqual(['cancel', 'speak:はい。', 'cancel', 'speak:もう一度'])
+    expect(calls.filter((c) => c === 'speak:もう一度')).toHaveLength(1)
+
+    // ここへ遅れて伝達の onend / onerror が来ても、保留分は二度読まれない。
+    // 呼び出し列そのもの(順序と回数)が変わらないことを見る
+    const callsAfterFallback = [...calls]
+    transmission.onend?.()
+    expect(calls).toEqual(callsAfterFallback)
+    transmission.onerror?.()
+    expect(calls).toEqual(callsAfterFallback)
+    expect(calls.filter((c) => c === 'speak:もう一度')).toHaveLength(1)
+
+    // identity check(releaseTransmissionGuard が自分の伝達でない終了イベントを弾くこと)自体を
+    // 固定する部分: 保留の消費だけなら上の検証は通ってしまうので、新しい伝達の保留中に
+    // 古い伝達の終了イベントが再び遅れて来ても、新しい保留が解けないことを確かめる。
+    // カーソルは「もう一度」にいるので、そのまま押すと「はい。」がもう一度伝達される
+    fireEvent.keyDown(window, { key: ' ' }) // 2回目の伝達(もう一度)
+    expect(calls).toEqual([...callsAfterFallback, 'cancel', 'speak:はい。'])
+    const secondTransmission = utterances[utterances.length - 1]
+    expect(secondTransmission.text).toBe('はい。')
+    expect(secondTransmission).not.toBe(transmission)
+
+    vi.advanceTimersByTime(HEAD_HOLD_MS)
+    expect(scanningLabel(container)).toBe('もう一度')
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(scanningLabel(container)).toBe('はい')
+    const callsDuringSecond = [...calls]
+    transmission.onend?.() // 古い伝達の終了イベント(遅延・重複)
+    expect(calls).toEqual(callsDuringSecond) // 新しい保留(はい)はまだ読まれない
+    transmission.onerror?.()
+    expect(calls).toEqual(callsDuringSecond)
+
+    // 新しい伝達自身が終わると、保留されていた最新の項目(はい)が1回だけ読まれる
+    secondTransmission.onend?.()
+    expect(calls).toEqual([...callsDuringSecond, 'cancel', 'speak:はい'])
+  })
+
   it('Issue #101: 伝達の onerror でもガードが解除され、保留されていた最新の項目が読まれる', () => {
     const { container } = render(() => <App />)
     enableAuditoryScanAndFullVoice(container)
