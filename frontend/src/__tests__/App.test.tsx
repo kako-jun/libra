@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
-import App from '../App'
+import App, { transmissionGuardFallbackMs } from '../App'
 import * as wakeLockModule from '../lib/wakeLock'
 import * as offlineReadyModule from '../lib/offlineReady'
 import { chooseRadio, radioByName } from './appTestKit'
@@ -1784,6 +1784,96 @@ describe('App', () => {
     vi.advanceTimersByTime(INTERVAL_MS)
     expect(calls.length).toBeGreaterThan(callsAfterFallback)
     expect(calls[calls.length - 2]).toBe('cancel')
+  })
+
+  it('Issue #101: 伝達の onerror でもガードが解除され、保留されていた最新の項目が読まれる', () => {
+    const { container } = render(() => <App />)
+    enableAuditoryScanAndFullVoice(container)
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
+
+    const { calls, utterances } = captureSpeechCalls()
+    fireEvent.keyDown(window, { key: ' ' }) // はい選択(announce) → home先頭(緊急)へ遷移(goTo)
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+    const transmission = utterances[utterances.length - 1]
+    expect(transmission.text).toBe('はい。')
+
+    // 伝達の発話中はカーソルが進んでも一切割り込まない(onend のテストと同じ前提)
+    vi.advanceTimersByTime(HEAD_HOLD_MS)
+    expect(scanningLabel(container)).toBe('もう一度')
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(scanningLabel(container)).toBe('はい')
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+
+    // onend ではなく onerror が来ても、ガードは解けて保留されていた最新の項目(はい)が読まれる
+    transmission.onerror?.()
+    expect(calls[calls.length - 2]).toBe('cancel')
+    expect(calls[calls.length - 1]).toBe('speak:はい')
+
+    // その後は通常のスキャン読み上げに戻る
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(calls[calls.length - 2]).toBe('cancel')
+    expect(calls[calls.length - 1]).toBe('speak:いいえ')
+  })
+
+  it('Issue #101: 保留中に聴覚スキャンを OFF にすると、保留分は伝達の終了時に読まれない', () => {
+    const { container } = render(() => <App />)
+    enableAuditoryScanAndFullVoice(container)
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
+
+    const { calls, utterances } = captureSpeechCalls()
+    fireEvent.keyDown(window, { key: ' ' }) // はい選択(announce)。先頭項目(緊急)が保留される
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+    const transmission = utterances[utterances.length - 1]
+
+    // 伝達の発話中に介助者メニューを開き、聴覚スキャンを OFF にして閉じる
+    const button = container.querySelector('.caregiver-button') as HTMLElement
+    fireEvent.pointerDown(button)
+    fireEvent.click(button) // 開いたタップの click は、開いた直後のパネルへは届かない(Issue #112)
+    vi.advanceTimersByTime(2000) // メニューが開く
+    selectCaregiverTab(container, '選び方')
+    const checkbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement
+    fireEvent.click(checkbox) // 聴覚スキャンOFF
+    const closeButton = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === '閉じる',
+    ) as HTMLElement
+    fireEvent.click(closeButton) // home へ戻る(聴覚スキャンOFFなので先頭読み上げは無い)
+
+    // メニューを閉じた時点で flush 判定の条件(メニュー表示中)は外れているので、
+    // ここで読まれないのは聴覚スキャン OFF の判定によるものだけになる
+    const callsBeforeEnd = [...calls]
+    transmission.onend?.()
+    expect(calls).toEqual(callsBeforeEnd) // 保留されていた緊急は読まれない
+  })
+
+  it('Issue #101: 介助者メニューを開いている間に伝達が終わっても、保留分は読まれない', () => {
+    const { container } = render(() => <App />)
+    enableAuditoryScanAndFullVoice(container)
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
+
+    const { calls, utterances } = captureSpeechCalls()
+    fireEvent.keyDown(window, { key: ' ' }) // はい選択(announce)。先頭項目(緊急)が保留される
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+    const transmission = utterances[utterances.length - 1]
+
+    // 介助者メニューを開いたまま伝達を終わらせる(メニュー表示中はスキャンの読み上げをしない)
+    const button = container.querySelector('.caregiver-button') as HTMLElement
+    fireEvent.pointerDown(button)
+    fireEvent.click(button)
+    vi.advanceTimersByTime(2000) // メニューが開く
+    expect(container.querySelector('.caregiver-panel')).not.toBeNull()
+
+    const callsBeforeEnd = [...calls]
+    transmission.onend?.()
+    expect(calls).toEqual(callsBeforeEnd) // 保留されていた緊急は読まれない
+  })
+
+  it('Issue #101: 保険の上限 transmissionGuardFallbackMs は 10秒+1秒/字、下限15秒・上限120秒', () => {
+    expect(transmissionGuardFallbackMs(0)).toBe(15_000) // 10秒+0字 では下限15秒に張り付く
+    expect(transmissionGuardFallbackMs(5)).toBe(15_000) // ちょうど下限(10秒+5秒)
+    expect(transmissionGuardFallbackMs(6)).toBe(16_000) // 公式どおり 10秒+6秒
+    expect(transmissionGuardFallbackMs(50)).toBe(60_000) // 公式どおり 10秒+50秒
+    expect(transmissionGuardFallbackMs(110)).toBe(120_000) // ちょうど上限(10秒+110秒)
+    expect(transmissionGuardFallbackMs(200)).toBe(120_000) // 上限120秒に張り付く
   })
 
   it('Issue #101: 保留中の2回目の伝達が優先され、古い伝達の終了イベントでは保留は解けない', () => {

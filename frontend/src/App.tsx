@@ -198,7 +198,9 @@ export const OFFLINE_READY_LABELS: Record<OfflineReadyStatus, string> = {
 }
 
 /**
- * 伝達の読み上げを始める。発話した utterance を返す(音声モードが off / tone のときは null)。
+ * 伝達の読み上げを始める。発話した utterance を返す(音声モードが off / tone のときと、
+ * 端末に speechSynthesis が無いときは null。無い環境で utterance だけ返すと、実際には
+ * 鳴らない発話のために伝達ガードが立ってしまうため)。
  * 先頭の cancel は従来どおりで、スキャン項目の読み上げや前の伝達を打ち切れるのは伝達側だけ
  * (Issue #101: 優先は伝達 → スキャンの一方向。逆方向の打ち切りは announceScanItem 側で防ぐ)
  */
@@ -216,11 +218,12 @@ function speak(
     if (legacyVibrate) navigator.vibrate?.(35)
     return null
   }
+  if (!window.speechSynthesis) return null
   const utterance = new SpeechSynthesisUtterance(mode === 'short' ? shortText : text)
   utterance.lang = 'ja-JP'
   utterance.rate = 0.85
   utterance.pitch = 0.9
-  window.speechSynthesis?.speak(utterance)
+  window.speechSynthesis.speak(utterance)
   return utterance
 }
 
@@ -711,8 +714,12 @@ export default function App() {
   const flushDeferredScanItem = () => {
     const label = deferredScanLabel
     deferredScanLabel = null
-    // 保留中に聴覚スキャンが OFF になったら、保留分は読まない
-    if (label === null || !settings().auditoryScan) return
+    // 読むかどうかは、切り替えた瞬間ではなく、この flush の時点で判定する。保留中に聴覚スキャンが
+    // OFF になっていれば読まないが、OFF → ON と戻っていれば読む(設定変更は介助者メニューを
+    // 開いている間に行われ、その間カーソルは止まっているので、保留中の項目名はまだ現在の項目と
+    // 一致する。害はない)。介助者メニューを開いている間も読まない(メニュー表示中はスキャンの
+    // 読み上げをしない原則と揃える)
+    if (label === null || !settings().auditoryScan || caregiverMenuOpen()) return
     speakScanItemNow(label)
   }
 

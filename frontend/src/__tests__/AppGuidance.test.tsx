@@ -44,7 +44,8 @@ class MockAudioContext {
 
 const VIBRATION_FRAGMENT = '3秒ごとに振動'
 const AWAIT_TOUCH = '画面に触れるかキーを押すと、振動を再開します。'
-const AUDITORY_FRAGMENT = '伝えたことの読み上げは、途中で切れません'
+const AUDITORY_FRAGMENT =
+  '伝えたことの読み上げは、途中で切れません。枠が移るたびの読み上げは、伝えたことの読み上げが終わってから始まります。ただし、読み上げがとても長く続くときは、安全のため、途中で終わることがあります。'
 const SCREEN_CHANGE = '押している間に画面やタイルの並びが変わると、その押し方は数えません。モールス入力には当てはまりません。'
 
 function tileLabels(container: HTMLElement): string[] {
