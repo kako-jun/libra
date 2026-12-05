@@ -129,20 +129,20 @@ describe('Issue #181: 積み欄は「画面を押したとき」と「枠が移�
   }, 30000)
 })
 
-describe('音と振動タブの3グループ(声・振動・効果音)', () => {
-  it('見出しは「声で知らせる」「振動で知らせる」「効果音で知らせる」の順で、各グループに担当の欄が入る', () => {
+describe('音と振動タブの3グループ(声・振動・知らせ方)', () => {
+  it('見出しは「声で知らせる」「振動で知らせる」「知らせ方」の順で、各グループに担当の欄が入る', () => {
     const { panel } = openTab('音と振動')
     const groups = Array.from(panel.querySelectorAll('.caregiver-group'))
     expect(
       groups.map((g) => g.querySelector('.caregiver-group-title')?.textContent),
-    ).toEqual(['声で知らせる', '振動で知らせる', '効果音で知らせる'])
+    ).toEqual(['声で知らせる', '振動で知らせる', '知らせ方'])
     // 声のグループには音声モードのラジオ
     expect(radioGroup(groups[0], '音声モード')).toBeTruthy()
     // 振動のグループには「振動を使う」チェックボックス
     const checkbox = groups[1].querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(checkbox).toBeTruthy()
     expect(checkbox.closest('label')?.textContent).toContain('振動を使う')
-    // 効果音のグループには知らせ方のラジオ(振動の ON/OFF の中には入れ子にしない)
+    // 知らせ方のグループには知らせ方のラジオ(振動の ON/OFF の中には入れ子にしない)
     expect(radioGroup(groups[2], '枠が移るときの知らせ方')).toBeTruthy()
   })
 

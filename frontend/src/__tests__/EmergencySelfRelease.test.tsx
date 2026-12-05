@@ -24,7 +24,6 @@ import {
   closeCaregiverMenu,
   isEmergency,
   isHome,
-  lastVibration,
   openCaregiverMenu,
   panelLabel,
   pressSwitch,
@@ -169,11 +168,11 @@ describe('Issue #108: 本人による緊急の解除', () => {
       expect(document.documentElement.dataset.messageTone).toBe('neutral')
     })
 
-    it('解除の振動(500ms の 1 回)が最後に出る', () => {
+    it('Issue #219: 本人の解除では、解除の振動(500ms)は出ない(自分で選んだ操作。介助者の帯の解除では出る)', () => {
       const { container } = openReleaseConfirm()
       vibrateMock().mockClear()
       tap(container, '解除する')
-      expect(lastVibration()).toEqual(HAPTIC_PATTERNS.cleared)
+      expect(vibrations()).not.toContainEqual(HAPTIC_PATTERNS.cleared)
       expect(HAPTIC_PATTERNS.cleared).toEqual([500])
     })
 
@@ -191,14 +190,14 @@ describe('Issue #108: 本人による緊急の解除', () => {
     it.each([
       ['OFF', 'off'],
       ['効果音だけ', 'tone'],
-    ])('音声モード「%s」では読み上げない(表示と振動で知らせる)', (_name, voiceMode) => {
+    ])('音声モード「%s」では読み上げない(表示だけで知らせる。振動も出さない)', (_name, voiceMode) => {
       setSettings({ voiceMode })
       const { container } = openReleaseConfirm()
       clearDeviceCalls()
       tap(container, '解除する')
       expect(spoken()).toEqual([])
       expect(shownMessage(container)).toBe(RELEASED_MESSAGE)
-      expect(vibrations()).toContainEqual(HAPTIC_PATTERNS.cleared)
+      expect(vibrations()).not.toContainEqual(HAPTIC_PATTERNS.cleared)
     })
 
     it('振動 OFF の設定では振動せず、表示だけで知らせる', () => {

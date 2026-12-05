@@ -197,13 +197,12 @@ export const OFFLINE_READY_LABELS: Record<OfflineReadyStatus, string> = {
     '通信なしで使える準備: できていません — 通信できる場所で、このページを開き直してください。',
 }
 
-function speak(mode: Settings['voiceMode'], text: string, shortText = text, legacyVibrate = false) {
+function speak(mode: Settings['voiceMode'], text: string, shortText = text) {
   window.speechSynthesis?.cancel()
   if (mode === 'off') return
   if (mode === 'tone') {
-    // 効果音だけ(バイブ)。振動を使う設定(#13)のときは、ここでは振動しない(伝達への合図は
-    // 出さない。Issue #219)。振動を使わないときだけ従来の短い振動を出す
-    if (legacyVibrate) navigator.vibrate?.(35)
+    // 効果音だけ: 読み上げはしない。伝達は自分で選んだ操作なので、読み上げの層からも
+    // 振動の合図は出さない(Issue #219。旧来の 35ms の振動は廃止した)
     return
   }
   const utterance = new SpeechSynthesisUtterance(mode === 'short' ? shortText : text)
@@ -663,7 +662,7 @@ export default function App() {
   let messageAnnounceGrace = false
 
   const announce = (text: string, shortText = text) => {
-    speak(settings().voiceMode, text, shortText, !settings().hapticsEnabled)
+    speak(settings().voiceMode, text, shortText)
     if (settings().auditoryScan) messageAnnounceGrace = true
   }
 
@@ -937,12 +936,15 @@ export default function App() {
     if (clearArmTimer !== undefined) window.clearTimeout(clearArmTimer)
   })
 
-  const clearEmergency = () => {
+  // 緊急を消す処理は経路共通。ただし解除の合図([500] の振動)は経路で分ける(Issue #219):
+  // 帯の解除ボタン(介助者)では出す(緊急の一生の一部)。本人が自分で解除したときは出さない
+  // (自分で選んだ操作への合図は出さない)
+  const clearEmergency = (withClearedFeedback = true) => {
     repeatTargetsEmergency = false
     setEmergencyActive(false)
     setEmergencyDetails([])
     setEmergencySub(null)
-    feedback('cleared')
+    if (withClearedFeedback) feedback('cleared')
     clearRepeatMarks()
     setHistoryBack(0)
     setMessage(DEFAULT_MESSAGE)
@@ -1018,7 +1020,8 @@ export default function App() {
       }
       case 'emergencyRelease': {
         // Issue #108: 本人による緊急の解除。緊急 → 緊急を解除 → 解除する の明示操作でだけ届く。
-        // 緊急の帯・保存状態・周期の振動を介助者の解除と同じ処理(clearEmergency)で止め、解除したことを
+        // 緊急の帯・保存状態・周期の振動を介助者の解除と同じ処理(clearEmergency)で止めるが、
+        // 自分で選んだ操作なので解除の合図([500] の振動)は出さない(Issue #219)。解除したことは
         // 伝達欄と読み上げで本人と周囲に知らせる(緊急に戻すには緊急を選び直す)
         if (!emergencyActive()) {
           goTo('home')
@@ -1026,7 +1029,7 @@ export default function App() {
         }
         // 解除の文に選んだ詳細を含める(帯が消えても、何の緊急だったかが伝達欄と履歴に残る)
         const releasedMessage = emergencyReleasedMessage(emergencyDetails())
-        clearEmergency()
+        clearEmergency(false)
         pushHistory(releasedMessage, 'neutral')
         setMessage(releasedMessage)
         announce(releasedMessage)
@@ -2591,7 +2594,7 @@ export default function App() {
                 </div>
 
                 <div class="caregiver-group">
-                  <h3 class="caregiver-group-title">効果音で知らせる</h3>
+                  <h3 class="caregiver-group-title">知らせ方</h3>
                   <ChoiceField
                     label="枠が移るときの知らせ方"
                     layout="stack"
@@ -2601,7 +2604,7 @@ export default function App() {
                     onSelect={(scanSignalMode) => updateSettings({ scanSignalMode })}
                   />
                   <p class="caregiver-hint">
-                    黄色い枠が次のパネルへ移るたびに、短い合図を出します。ふだんは音で知らせます。音が聞こえにくいときは『音の代わりに振動で知らせる』を選んでください。緊急のときは、どの選び方でも音は鳴らず、振動で知らせます。
+                    黄色い枠が次のパネルへ移るたびに、短い合図を出します。ふだんは音で知らせます。音が聞こえにくいときは『音の代わりに振動で知らせる』を選んでください。緊急のときは、どの選び方でも音は鳴らず、振動で知らせます。ただし『振動を使う』を切っているときは、緊急でも振動しません。
                   </p>
                 </div>
 

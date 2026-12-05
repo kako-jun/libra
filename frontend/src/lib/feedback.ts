@@ -17,7 +17,8 @@ export type FeedbackEvent =
   | 'emergency'
   /** 緊急の呼び出し中。一定周期で繰り返し、まだ続いていることを知らせる */
   | 'emergencyActive'
-  /** 緊急が解除された(帯の解除ボタン・本人による解除。§4.3) */
+  /** 緊急が解除された(帯の解除ボタン=介助者による解除だけ。本人による解除は自分で
+   * 選んだ操作なので合図は出さない。§4.3・Issue #219) */
   | 'cleared'
 
 /** 振動の強さ。パターンの「振動する長さ」だけを伸縮する(合間は変えない) */
@@ -88,7 +89,7 @@ function vibrate(pattern: number[]): void {
 /**
  * イベントに対応するフィードバックを出す。新しい呼び出しは直前の振動・効果音を置き換える。
  * - scanMove: 知らせ方に従う。音が主で、振動は音の代わり。振動を選んでも振動できない
- *   端末では、合図が消えないよう音で代替する
+ *   端末では、合図が消えないよう音で代替する(「振動を使う」が OFF のときは代替せず静かにする)
  * - emergency / emergencyActive / cleared: 音は出さず、振動だけ出す(緊急は警告音を
  *   鳴らさない。Issue #43。机の上の端末が震えると、近くの人が気づく)
  */
@@ -103,8 +104,10 @@ export function playFeedback(event: FeedbackEvent, options: FeedbackOptions): vo
   const wantsVibration = options.signal === 'vibration' || options.signal === 'both'
   const vibratable = canVibrate()
   if (wantsVibration && options.enabled && vibratable) vibrate(pattern)
-  // 振動できない端末で振動を選んだときは、音で代替する(合図が消えないように)
-  if (wantsSound || (wantsVibration && !vibratable)) {
+  // 振動できない端末で振動を選んだときは、音で代替する(合図が消えないように)。
+  // ただし「振動を使う」が OFF のときは代替しない(OFF は介助者が振動を止めた意思なので、
+  // 音でも出さず静かにする)
+  if (wantsSound || (wantsVibration && options.enabled && !vibratable)) {
     playTonePattern(pattern)
   }
 }

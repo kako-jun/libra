@@ -1215,14 +1215,15 @@ describe('App', () => {
     expect(vibrateMock()).not.toHaveBeenCalled()
   })
 
-  it('Issue #13: 触覚OFFで音声モードが「効果音だけ」のときは、従来の短い振動を出す', () => {
+  it('Issue #219: 触覚OFFで音声モードが「効果音だけ」でも、伝達では振動しない(旧来の 35ms の振動は廃止)', () => {
     window.localStorage.setItem(
       'libra',
       JSON.stringify({ hapticsEnabled: false, voiceMode: 'tone' }),
     )
     const { container } = render(() => <App />)
+    vibrateMock().mockClear()
     selectByLabel(container, 'はい')
-    expect(lastVibration()).toBe(35)
+    expect(vibrateMock()).not.toHaveBeenCalled()
   })
 
   it('Issue #219: 触覚ONでは、音声モード「効果音だけ」でもはい/いいえで振動しない', () => {

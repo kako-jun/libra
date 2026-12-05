@@ -156,6 +156,16 @@ describe('playFeedback', () => {
         playFeedback('scanMove', { ...base, signal: 'off' })
         expect(tone).not.toHaveBeenCalled()
       })
+
+      it('振動を選んでも「振動を使う」が OFF なら、音で代替せず静かにする', () => {
+        playFeedback('scanMove', { ...base, signal: 'vibration', enabled: false })
+        expect(tone).not.toHaveBeenCalled()
+      })
+
+      it('音と振動を選んで「振動を使う」が OFF なら、音だけ出る(代替ではなく音の選択分)', () => {
+        playFeedback('scanMove', { ...base, signal: 'both', enabled: false })
+        expect(tone).toHaveBeenCalledWith(HAPTIC_PATTERNS.scanMove)
+      })
     })
   })
 
