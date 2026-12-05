@@ -9,6 +9,9 @@
 //   現れたボタンへ同じ押下の click が届いても動かないこと、パネル・ボタンは自分の操作だけをすることを実描画で踏む
 // - idle-ring: 無操作で起きる動きの右下の円(#139)。ホームに無く、下位画面と介助者メニューでは画面内の右下に描かれ、
 //   パネル・案内の文・タブの中身に重ならない。偽の時計で、円が満ちる時刻に画面が動くことも確かめる
+// - no-periodic-audio: 意図しない周期音が無いことの回帰検査(#32「コンコン」)。AudioContext の oscillator・
+//   読み上げ・振動を実ブラウザで記録し、通常時の無操作ではどれも周期的に出ず、緊急中は音・読み上げが
+//   一切出ず振動だけが 3 秒周期で出て、解除後は振動も止まることを確かめる
 
 import { launchBrowser, runChecks, startServer } from './lib.mjs'
 
@@ -663,6 +666,116 @@ async function checkIdleRing(chromium, port) {
   return failures
 }
 
+// Issue #32: 周期的に「コンコン」という音がするという報告の回帰検査。
+// 現行版に周期音は無い(緊急警告音は #43 で廃止)。残る周期的な出力は緊急中の振動(3秒ごと)だけで、
+// 硬い面に置いた端末ではその振動が音として聞こえうる。ここでは音(oscillator)・読み上げ(speechSynthesis)・
+// 振動(navigator.vibrate)をすべて記録し、通常時・緊急中・解除後の3状態で想定外の周期出力が
+// 生まれていないことを実ブラウザで確かめる。
+async function checkNoPeriodicAudio(chromium, port) {
+  const server = await startServer('plain', port)
+  const browser = await launchBrowser(chromium)
+  const failures = []
+  const fail = (message) => failures.push(`[no-periodic-audio] ${message}`)
+  const instrument = () => {
+    window.__audioProbe = []
+    const push = (kind, detail) =>
+      window.__audioProbe.push({ at: performance.now(), kind, detail })
+    try {
+      Object.defineProperty(navigator, 'vibrate', {
+        configurable: true,
+        value: (pattern) => {
+          push('vibrate', JSON.stringify(pattern))
+          return true
+        },
+      })
+    } catch {
+      // 振動を差し替えられない環境では、音と読み上げだけでも検査する
+    }
+    const AC = window.AudioContext || window.webkitAudioContext
+    if (AC) {
+      const originalCreate = AC.prototype.createOscillator
+      AC.prototype.createOscillator = function (...args) {
+        const oscillator = originalCreate.apply(this, args)
+        const originalStart = oscillator.start.bind(oscillator)
+        oscillator.start = (...startArgs) => {
+          push('oscillator', '')
+          return originalStart(...startArgs)
+        }
+        return oscillator
+      }
+    }
+    if (window.speechSynthesis) {
+      const originalSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis)
+      window.speechSynthesis.speak = (utterance) => {
+        push('speech', utterance?.text ?? '')
+        return originalSpeak(utterance)
+      }
+    }
+  }
+  const probe = (page) => page.evaluate(() => window.__audioProbe)
+  try {
+    // 通常時: 無操作で 12 秒置いても、音・読み上げ・振動のどれも出ない
+    {
+      const context = await browser.newContext({ viewport: { width: 1024, height: 768 } })
+      const page = await context.newPage()
+      await page.addInitScript(instrument)
+      await page.goto(`http://localhost:${port}/`)
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForTimeout(12000)
+      const entries = await probe(page)
+      if (entries.length > 0) fail(`通常時の無操作で出力があった: ${JSON.stringify(entries)}`)
+      await context.close()
+    }
+    // 緊急中(保存状態からの復元): 音・読み上げは一切出ず、振動だけが 3 秒周期で出る。
+    // 解除(帯のボタンを 2 回押し)後は振動も止まる
+    {
+      const context = await browser.newContext({ viewport: { width: 1024, height: 768 } })
+      const page = await context.newPage()
+      await page.addInitScript(instrument)
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          'libra:emergency',
+          JSON.stringify({ active: true, details: [], sub: null }),
+        )
+      })
+      await page.goto(`http://localhost:${port}/`)
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForTimeout(10500)
+      const during = await probe(page)
+      const sounds = during.filter((entry) => entry.kind !== 'vibrate')
+      if (sounds.length > 0) fail(`緊急中に音・読み上げが出た: ${JSON.stringify(sounds)}`)
+      const vibrations = during.filter((entry) => entry.kind === 'vibrate')
+      if (vibrations.length < 2 || vibrations.length > 4) {
+        fail(`緊急中の周期振動が想定外の回数: ${vibrations.length}`)
+      }
+      for (let i = 1; i < vibrations.length; i += 1) {
+        const gap = vibrations[i].at - vibrations[i - 1].at
+        if (gap < 2500 || gap > 3500) fail(`緊急中の振動間隔が 3 秒でない: ${gap}ms`)
+      }
+      await page.click('.emergency-clear')
+      await page.waitForTimeout(600)
+      await page.click('.emergency-clear')
+      await page.waitForTimeout(500)
+      if (await page.locator('.emergency-status-message').count()) {
+        fail('介助者の解除で緊急表示が消えない')
+      }
+      await page.evaluate(() => {
+        window.__audioProbe = []
+      })
+      await page.waitForTimeout(7000)
+      const after = await probe(page)
+      if (after.length > 0) fail(`解除後も周期出力が続いた: ${JSON.stringify(after)}`)
+      await context.close()
+    }
+  } catch (error) {
+    failures.push(`[no-periodic-audio] ${error.message.split('\n')[0]}`)
+  } finally {
+    await browser.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
+  return failures
+}
+
 await runChecks(
   [
     {
@@ -673,6 +786,7 @@ await runChecks(
     { name: 'breadcrumb-not-truncated', fast: true, run: checkBreadcrumbNotTruncated },
     { name: 'press-anywhere', run: checkPressAnywhere },
     { name: 'idle-ring', run: checkIdleRing },
+    { name: 'no-periodic-audio', run: checkNoPeriodicAudio },
   ],
   { basePort: 4720 },
 )
