@@ -1197,7 +1197,7 @@ describe('App', () => {
         document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent === '効果音',
     ) as HTMLElement
     expect(soundGroup.querySelectorAll('input[type="radio"]')).toHaveLength(3)
-    // チェックボックスは「振動で知らせる」の 1 つだけ(旧い効果音のチェックボックスは無い)
+    // チェックボックスは「振動を使う」の 1 つだけ(旧い効果音のチェックボックスは無い)
     expect(panel.querySelectorAll('input[type="checkbox"]')).toHaveLength(1)
     expect(panel.textContent).not.toContain('振動に加えて、いつも短い効果音でも知らせる')
     expect(panel.textContent).not.toContain('音声モードが「読まない」でも短い効果音で知らせる')
@@ -2922,7 +2922,7 @@ describe('App', () => {
     it('音と振動タブの確認文言には、対象として効果音が含まれる', () => {
       const { panel } = openTab('音と振動', { hapticSoundMode: 'never' })
       fireEvent.click(resetButton(panel))
-      expect(panel.textContent).toContain('対象は音声モード・振動で知らせる・振動の強さ・効果音')
+      expect(panel.textContent).toContain('対象は音声モード・振動を使う・振動の強さ・効果音')
     })
 
     it('編集済みのフレーズも、フレーズタブのリセットで既定のプリセットへ戻る', () => {

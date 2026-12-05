@@ -1240,11 +1240,20 @@ h1[data-fit='wrap'] {
   padding-left: 1rem;
 }
 
-/* Issue #220: 幅 280px 以下では字下げを外す。明るさの欄は幅 240px で既に文字の下限
-   (12px。requirements.md の値を選ぶ欄の項)に達し、幅 280px では名前の間の空きが
-   下限(8px)に達していて、下げるとどちらかを割るため */
+/* Issue #220: 幅 280px 以下で字下げを外すのは、実測で下限を割る 2 種類の欄だけ
+   (明るさ .is-content-width と、積み欄 .is-stacked)。ほかの欄(等幅の欄)は例外に入れない。
+   - 明るさ: 幅 240px で文字が下限の 12px(実測 12.1px。requirements.md の値を選ぶ欄の項)に
+     達し、幅 280px では名前の間の空きが下限 8px 付近(実測 7.6〜7.8px)に達していて、
+     下げるとどちらかを割る
+   - 積み欄(画面を押したとき・効果音): 幅 240px で下げると、文字(13.5px で下限 12px は
+     守るのに)が欄の枠から 4px はみ出す(組の scrollWidth が clientWidth を 4px 超える)
+   ほかの欄は幅 240px・280px でも字下げしたまま、はみ出し・折り返し・44px 未満が無いことを
+   e2e(layout.e2e.mjs の caregiver-choices)で実測して確かめた(音声モードの文字は幅 240px で
+   字下げ無しでも 10px で、等幅の欄に 12px の下限が付くのは幅 320px 以上。そちらは下げても
+   9.2px で、はみ出し等は無い) */
 @media (max-width: 280px) {
-  .caregiver-radios {
+  .caregiver-radios.is-content-width,
+  .caregiver-radios.is-stacked {
     padding-left: 0;
   }
 }

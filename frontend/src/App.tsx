@@ -2568,7 +2568,7 @@ export default function App() {
                           updateSettings({ hapticsEnabled: event.currentTarget.checked })
                         }
                       />
-                      <span>振動で知らせる</span>
+                      <span>振動を使う</span>
                     </label>
                     <p class="caregiver-hint">
                       押したとき・はい/いいえを伝えたとき・緊急のときに振動します。
@@ -2605,7 +2605,7 @@ export default function App() {
 
                 <TabReset
                   tabLabel="音と振動"
-                  targets="音声モード・振動で知らせる・振動の強さ・効果音"
+                  targets="音声モード・振動を使う・振動の強さ・効果音"
                   onReset={() => resetSection('feedback')}
                 />
               </div>
