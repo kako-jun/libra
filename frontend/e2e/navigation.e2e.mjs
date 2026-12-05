@@ -512,10 +512,12 @@ async function checkPressAnywhere(chromium, port) {
             emergency: false,
             path: 'ホーム',
           })
-          // 受理と伝達の振動の 2 回だけ
+          // 自分で選んだ操作では振動しない(#219)。二重実行の検出は上の expectState と
+          // through-operation-flow の読み上げ回数が担い、ここでは「選択で振動が起きない」
+          // こと自体を新モデルの不変条件として確かめる
           const count = await page.evaluate(() => window.__vibrations)
-          if (count !== 2) {
-            failures.push(`[press-anywhere touch] 2 本の指(${name}): 振動 ${count} 回(期待 2)`)
+          if (count !== 0) {
+            failures.push(`[press-anywhere touch] 2 本の指(${name}): 振動 ${count} 回(期待 0。#219 で選択時の振動は廃止)`)
           }
         }
         // 全部離れた後の 1 本は効く
@@ -667,12 +669,17 @@ async function checkIdleRing(chromium, port) {
 }
 
 // Issue #32: 周期的に「コンコン」という音がするという報告の回帰検査。
-// 現行版に周期音は無い(緊急警告音は #43 で廃止)。残る周期的な出力は緊急中の振動(3秒ごと)だけで、
-// 硬い面に置いた端末ではその振動が音として聞こえうる。ここでは音(oscillator・AudioBufferSourceNode・
-// <audio> 要素の再生)・読み上げ(speechSynthesis)・振動(navigator.vibrate)をすべて記録し、
-// 通常時・緊急中・解除後の3状態で想定外の周期出力が生まれていないことを実ブラウザで確かめる。
-// 記録した種類のうち vibrate 以外はすべて「音・読み上げ」として扱い、緊急中はゼロ、通常時と
-// 解除後は全種類ゼロを要求するので、oscillator 以外の経路で音が出てもこの検査で拾える。
+// #219 以降、通常時に周期的に出る出力は「黄色い枠が移るたびの合図」だけが意図したもので、
+// それ以外に周期音は無い(緊急警告音は #43 で廃止)。残る周期的な出力は、枠の合図(知らせ方で
+// 選んだ音または振動)と、緊急中の振動(3秒ごと)だけで、硬い面に置いた端末ではその振動が
+// 音として聞こえうる。ここでは音(oscillator・AudioBufferSourceNode・<audio> 要素の再生)・
+// 読み上げ(speechSynthesis)・振動(navigator.vibrate)をすべて記録し、次の3局面を確かめる:
+//   - 知らせ方「知らせない」での通常時: 音・読み上げ・振動のどれも出ない
+//   - 知らせ方「音の代わりに振動」での通常時: 出るのは枠の合図の振動([40])だけで、
+//     音・読み上げは出ない(意図しない周期音があればここで拾える)
+//   - 緊急中・解除後: 音・読み上げは一切出ず、振動だけが 3 秒周期で出て、解除で止まる
+// 記録した種類のうち vibrate 以外はすべて「音・読み上げ」として扱うので、oscillator 以外の
+// 経路で音が出てもこの検査で拾える。
 async function checkNoPeriodicAudio(chromium, port) {
   const server = await startServer('plain', port)
   const browser = await launchBrowser(chromium)
@@ -732,16 +739,46 @@ async function checkNoPeriodicAudio(chromium, port) {
   }
   const probe = (page) => page.evaluate(() => window.__audioProbe)
   try {
-    // 通常時: 無操作で 12 秒置いても、音・読み上げ・振動のどれも出ない
+    // 通常時(知らせ方「知らせない」): 無操作で 12 秒置いても、音・読み上げ・振動のどれも出ない。
+    // 枠の合図を止めた状態では、周期的な出力の経路そのものが残っていないことを確かめる
     {
       const context = await browser.newContext({ viewport: { width: 1024, height: 768 } })
       const page = await context.newPage()
       await page.addInitScript(instrument)
+      await page.addInitScript(() => {
+        localStorage.setItem('libra', JSON.stringify({ scanSignalMode: 'off' }))
+      })
       await page.goto(`http://localhost:${port}/`)
       await page.evaluate(() => document.fonts.ready)
       await page.waitForTimeout(12000)
       const entries = await probe(page)
-      if (entries.length > 0) fail(`通常時の無操作で出力があった: ${JSON.stringify(entries)}`)
+      if (entries.length > 0) fail(`通常時(合図なし)の無操作で出力があった: ${JSON.stringify(entries)}`)
+      await context.close()
+    }
+    // 通常時(知らせ方「音の代わりに振動」): 周期的に出るのは枠の合図の振動([40])だけ。
+    // 音・読み上げが混ざれば、意図しない周期音として検出する
+    {
+      const context = await browser.newContext({ viewport: { width: 1024, height: 768 } })
+      const page = await context.newPage()
+      await page.addInitScript(instrument)
+      await page.addInitScript(() => {
+        localStorage.setItem('libra', JSON.stringify({ scanSignalMode: 'vibration' }))
+      })
+      await page.goto(`http://localhost:${port}/`)
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForTimeout(12000)
+      const entries = await probe(page)
+      const sounds = entries.filter((entry) => entry.kind !== 'vibrate')
+      if (sounds.length > 0) fail(`通常時(振動の合図)に音・読み上げが出た: ${JSON.stringify(sounds)}`)
+      const signals = entries.filter((entry) => entry.kind === 'vibrate')
+      if (signals.length < 4) fail(`枠の合図の振動が少なすぎる: ${signals.length} 回`)
+      for (const entry of signals) {
+        if (entry.detail !== '[40]') fail(`枠の合図でない振動が出た: ${entry.detail}`)
+      }
+      for (let i = 1; i < signals.length; i += 1) {
+        const gap = signals[i].at - signals[i - 1].at
+        if (gap < 1000 || gap > 2500) fail(`枠の合図の間隔がスキャン周期(1.5 秒)でない: ${gap}ms`)
+      }
       await context.close()
     }
     // 緊急中(保存状態からの復元): 音・読み上げは一切出ず、振動だけが 3 秒周期で出る。
@@ -751,10 +788,10 @@ async function checkNoPeriodicAudio(chromium, port) {
       const page = await context.newPage()
       await page.addInitScript(instrument)
       await page.addInitScript(() => {
-        // 効果音モードを 'always' にしておく。既定の 'fallback' では、上の計測で差し替えた
-        // navigator.vibrate が「振動できる」と判定され、緊急イベントが SILENT_TONE_EVENTS から
-        // 外れる変異があっても効果音の経路に入らず、検査が変異に鈍感になるため
-        localStorage.setItem('libra', JSON.stringify({ hapticSoundMode: 'always' }))
+        // 知らせ方は既定の 'sound'(音で知らせる)にしておく。緊急中は枠の合図を止める決まり
+        // (#219)なので、止め忘れる変異があると、再開した AudioContext 経由で枠の合図の音が
+        // 記録され、この検査で拾える。緊急の振動そのものは知らせ方の選び方に左右されない
+        localStorage.setItem('libra', JSON.stringify({ scanSignalMode: 'sound' }))
         localStorage.setItem(
           'libra:emergency',
           JSON.stringify({ active: true, details: [], sub: null }),
@@ -810,7 +847,11 @@ async function checkNoPeriodicAudio(chromium, port) {
 // Issue #35: 「操作が成立しないように見える」の通し検証。起動→スキャン→はい/いいえ(キー入力・
 // 背景の押下・タイルの直接クリック)→不快・要望の言葉→緊急→本人の解除→介助者メニューで
 // 設定変更→閉じる→本人画面へ反映、までを 1 本の実フローで踏み、次の不変条件を明示的に assert する:
-//   (1) 1 回の入力が 2 回実行されない(振動の回数で数える)。実行経路は経路ごとに別物なので分けて確かめる:
+//   (1) 1 回の入力が 2 回実行されない(伝達の読み上げ回数で数える)。#219 で自分で選んだ操作への
+//       振動は無くなったため、旧来の「受理+伝達の振動 2 回」という物差しは使えない。代わりに
+//       伝達文の読み上げ(speechSynthesis.speak に渡った回数)を数える: 二重実行されれば同じ文が
+//       2 回読まれる。あわせて、選択で振動が 0 回であることも新モデルの不変条件として確かめる。
+//       実行経路は経路ごとに別物なので分けて確かめる:
 //       - キー経路: Space の keydown でスキャン位置の項目を実行する
 //       - 背景経路: 背景は pointerdown だけで実行する(click には実行ハンドラが無い。実行は pointerdown のみ)
 //       - タイル直接経路: タイルは pointerdown で押したタイルを実行し、続く click は onTileClick の
@@ -834,22 +875,33 @@ async function checkThroughOperationFlow(chromium, port) {
     await page.addInitScript(() => {
       localStorage.setItem(
         'libra',
-        // debounceMs: 100 はタイル直接クリックの二重実行を見えるようにするための設定(手順 3b 参照)
-        JSON.stringify({ intervalMs: 500, headHoldMultiplier: 1, morseEnabled: true, debounceMs: 100 }),
+        // debounceMs: 100 はタイル直接クリックの二重実行を見えるようにするための設定(手順 3b 参照)。
+        // voiceMode: 'full' は伝達の読み上げ回数を二重実行の物差しにするために要る(既定は 'off')
+        JSON.stringify({ intervalMs: 500, headHoldMultiplier: 1, morseEnabled: true, debounceMs: 100, voiceMode: 'full' }),
       )
     })
     await page.goto(`http://localhost:${port}/`)
     await page.evaluate(() => document.fonts.ready)
     await page.waitForTimeout(800)
-    // 振動の回数で「受理された操作の数」を数える(press-anywhere と同じ物差し: 選択 1 回 = 受理+伝達の 2 回)
+    // 伝達の読み上げ回数で「実行された伝達の数」を数え、振動は「選択では出ない」ことを数える
     await page.evaluate(() => {
       window.__vibrations = 0
       navigator.vibrate = () => {
         window.__vibrations += 1
         return true
       }
+      window.__speakCounts = {}
+      if (window.speechSynthesis) {
+        const originalSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis)
+        window.speechSynthesis.speak = (utterance) => {
+          const text = utterance?.text ?? ''
+          window.__speakCounts[text] = (window.__speakCounts[text] ?? 0) + 1
+          return originalSpeak(utterance)
+        }
+      }
     })
     const vibrations = () => page.evaluate(() => window.__vibrations)
+    const speakCount = (text) => page.evaluate((t) => window.__speakCounts?.[t] ?? 0, text)
     const labels = () => page.locator('.grid-board .tile-label').allTextContents()
     const scanningLabel = () =>
       page.evaluate(() => document.querySelector('.tile.scanning .tile-label')?.textContent)
@@ -886,25 +938,41 @@ async function checkThroughOperationFlow(chromium, port) {
       { timeout: 3000, polling: 20 },
     )
 
-    // 2. キー入力(Space)でスキャン選択: はい → いいえ。各 1 回の押下で振動は 2 回だけ(不変条件 1)
+    // 2. キー入力(Space)でスキャン選択: はい → いいえ。各 1 回の押下で、その伝達の読み上げは
+    //    1 回だけ・振動は 0 回(不変条件 1)
     let before = await vibrations()
+    let speaksBefore = await speakCount('はい。')
     await selectByKeyboard('はい')
     if ((await message()) !== 'はい。') fail('keyboard-hai', `伝達が「はい。」でない: ${await message()}`)
-    if ((await vibrations()) - before !== 2) {
-      fail('keyboard-hai', `Space 1 回で振動 ${(await vibrations()) - before} 回(二重実行の疑い)`)
+    if ((await speakCount('はい。')) - speaksBefore !== 1) {
+      fail(
+        'keyboard-hai',
+        `Space 1 回で「はい。」の読み上げ ${(await speakCount('はい。')) - speaksBefore} 回(二重実行の疑い)`,
+      )
+    }
+    if ((await vibrations()) - before !== 0) {
+      fail('keyboard-hai', `Space 1 回で振動 ${(await vibrations()) - before} 回(#219 では選択で振動しない)`)
     }
     before = await vibrations()
+    speaksBefore = await speakCount('いいえ。')
     await selectByKeyboard('いいえ')
     if ((await message()) !== 'いいえ。') {
       fail('keyboard-iie', `伝達が「いいえ。」でない: ${await message()}`)
     }
-    if ((await vibrations()) - before !== 2) {
-      fail('keyboard-iie', `Space 1 回で振動 ${(await vibrations()) - before} 回(二重実行の疑い)`)
+    if ((await speakCount('いいえ。')) - speaksBefore !== 1) {
+      fail(
+        'keyboard-iie',
+        `Space 1 回で「いいえ。」の読み上げ ${(await speakCount('いいえ。')) - speaksBefore} 回(二重実行の疑い)`,
+      )
+    }
+    if ((await vibrations()) - before !== 0) {
+      fail('keyboard-iie', `Space 1 回で振動 ${(await vibrations()) - before} 回(#219 では選択で振動しない)`)
     }
 
     // 3. 背景経路: 背景の 1 クリックで はい を 1 回だけ選ぶ。背景の実行は pointerdown のみで、
     //    click には実行ハンドラが無い(不変条件 1 のうち背景の分。タイルの click の重複排除は 3b で確かめる)
     before = await vibrations()
+    speaksBefore = await speakCount('はい。')
     await waitForCursor('はい')
     const guide = await page.locator('.screen-guide h2').boundingBox()
     await page.mouse.click(guide.x + guide.width * 0.2, guide.y + guide.height / 2)
@@ -912,15 +980,22 @@ async function checkThroughOperationFlow(chromium, port) {
     if ((await message()) !== 'はい。') {
       fail('pointer-hai', `背景クリックで「はい。」にならない: ${await message()}`)
     }
-    if ((await vibrations()) - before !== 2) {
-      fail('pointer-hai', `背景 1 クリックで振動 ${(await vibrations()) - before} 回(二重実行の疑い)`)
+    if ((await speakCount('はい。')) - speaksBefore !== 1) {
+      fail(
+        'pointer-hai',
+        `背景 1 クリックで「はい。」の読み上げ ${(await speakCount('はい。')) - speaksBefore} 回(二重実行の疑い)`,
+      )
+    }
+    if ((await vibrations()) - before !== 0) {
+      fail('pointer-hai', `背景 1 クリックで振動 ${(await vibrations()) - before} 回(#219 では選択で振動しない)`)
     }
 
     // 3b. タイル直接経路: タイルを直接押すと pointerdown でそのタイルを実行し、続く click は
     //     onTileClick の clickBackedByPointer ガードが捨てる。連打無視(100ms)より長く押し続けて
     //     から離すことで、ガードが壊れた場合は click 側の実行が連打無視をすり抜けて二重実行に
-    //     なり、振動回数(正しくは 2 回)に出るようにする
+    //     なり、読み上げ回数(正しくは 1 回)に出るようにする
     before = await vibrations()
+    speaksBefore = await speakCount('いいえ。')
     const tileBox = await page.locator('.grid-board .tile[aria-label="いいえ"]').boundingBox()
     await page.mouse.move(tileBox.x + tileBox.width / 2, tileBox.y + tileBox.height / 2)
     await page.mouse.down()
@@ -930,11 +1005,14 @@ async function checkThroughOperationFlow(chromium, port) {
     if ((await message()) !== 'いいえ。') {
       fail('tile-click', `タイル直接クリックで「いいえ。」にならない: ${await message()}`)
     }
-    if ((await vibrations()) - before !== 2) {
+    if ((await speakCount('いいえ。')) - speaksBefore !== 1) {
       fail(
         'tile-click',
-        `タイル 1 クリックで振動 ${(await vibrations()) - before} 回(pointerdown と click の二重実行の疑い)`,
+        `タイル 1 クリックで「いいえ。」の読み上げ ${(await speakCount('いいえ。')) - speaksBefore} 回(pointerdown と click の二重実行の疑い)`,
       )
+    }
+    if ((await vibrations()) - before !== 0) {
+      fail('tile-click', `タイル 1 クリックで振動 ${(await vibrations()) - before} 回(#219 では選択で振動しない)`)
     }
 
     // 4. 不快フロー: 入って言葉(痰を取ってほしい)を選び、伝達される(不変条件 3)。
