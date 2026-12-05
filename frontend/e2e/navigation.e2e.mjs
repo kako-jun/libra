@@ -832,7 +832,26 @@ async function checkNoPeriodicAudio(chromium, port) {
       })
       await page.waitForTimeout(7000)
       const after = await probe(page)
-      if (after.length > 0) fail(`解除後も周期出力が続いた: ${JSON.stringify(after)}`)
+      // 解除後に残ってよいのは、ホーム画面のスキャンが再開して枠が移るたびの
+      // scanMove 音(scanSignalMode='sound' の正規の挙動)だけ。緊急の周期振動が
+      // 止まったことは「振動が 1 件も無い」ことで、音がスキャン間隔(約 1.5 秒)
+      // 以上に密でないことで確かめる(旧モデルでは解除後は完全な無音だったが、
+      // 新モデルでは枠移動音が正規に出るため、無音そのものは前提にできない)
+      const vibrationsAfter = after.filter((entry) => entry.kind === 'vibrate')
+      if (vibrationsAfter.length > 0) {
+        fail(`解除後も緊急の周期振動が続いた: ${JSON.stringify(vibrationsAfter)}`)
+      }
+      const othersAfter = after.filter(
+        (entry) => entry.kind !== 'vibrate' && entry.kind !== 'oscillator'
+      )
+      if (othersAfter.length > 0) {
+        fail(`解除後に音・読み上げが出た: ${JSON.stringify(othersAfter)}`)
+      }
+      const tonesAfter = after.filter((entry) => entry.kind === 'oscillator')
+      for (let i = 1; i < tonesAfter.length; i += 1) {
+        const gap = tonesAfter[i].at - tonesAfter[i - 1].at
+        if (gap < 900) fail(`解除後の音がスキャン間隔より密に出た: ${gap}ms`)
+      }
       await context.close()
     }
   } catch (error) {
