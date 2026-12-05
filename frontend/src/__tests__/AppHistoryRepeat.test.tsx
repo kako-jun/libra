@@ -412,30 +412,29 @@ describe('Issue #123: もう一度', () => {
       expect(repeatTile(container).getAttribute('aria-disabled')).toBe('true')
     })
 
-    it('起動直後に選んでも何も伝えない(伝達パターンの振動・読み上げ・伝達欄の変化なし)', () => {
+    it('起動直後に選んでも何も伝えない(振動・読み上げ・伝達欄の変化なし)', () => {
       const { container } = render(() => <App />)
       clearDeviceCalls()
       tap(container, 'もう一度')
       expect(spoken()).toEqual([])
-      for (const event of ['message', 'yes', 'no', 'emergency'] as const) {
-        expect(vibrations()).not.toContainEqual(HAPTIC_PATTERNS[event])
-      }
+      expect(vibrations()).not.toContainEqual(HAPTIC_PATTERNS.emergency)
       expect(shownMessage(container)).toBeNull()
       expect(noneText(container)).toBe('まだ伝えたことはありません。')
       expect(container.querySelectorAll('.history-nav')).toHaveLength(0)
       expect(isHome(container)).toBe(true)
     })
 
-    it('押せない「もう一度」では、受け付けの軽い振動も出さない(受け付けたと誤解させない)', () => {
+    it('「もう一度」では、押せる・押せないにかかわらず振動は出さない(自分の操作への合図は無い。#219)', () => {
       const { container } = render(() => <App />)
       clearDeviceCalls()
       tap(container, 'もう一度')
-      expect(vibrations()).not.toContainEqual(HAPTIC_PATTERNS.accepted)
-      // 押せるようになれば受け付けの振動は出る
+      expect(vibrations()).toEqual([])
+      // 伝えるものがある状態で押しても、振動は出ない(読み上げだけを出し直す)
       tap(container, 'はい')
       clearDeviceCalls()
       tap(container, 'もう一度')
-      expect(vibrations()).toContainEqual(HAPTIC_PATTERNS.accepted)
+      expect(vibrations()).toEqual([])
+      expect(spoken()).toEqual(['はい。'])
     })
 
     it('介助者が緊急を解除したあとも、何も伝えない', () => {
@@ -453,23 +452,23 @@ describe('Issue #123: もう一度', () => {
 
   describe('直前の伝達があるとき', () => {
     it.each([
-      ['はい', 'はい。', 'yes'],
-      ['いいえ', 'いいえ。', 'no'],
-    ] as const)('「%s」のあと: 同じ振動パターンと読み上げを出し直す', (label, text, event) => {
+      ['はい', 'はい。'],
+      ['いいえ', 'いいえ。'],
+    ] as const)('「%s」のあと: 振動は出さず、読み上げだけを出し直す(#219)', (label, text) => {
       const { container } = render(() => <App />)
       tap(container, label)
       expect(repeatTile(container).classList.contains('tile-unavailable')).toBe(false)
       expect(repeatTile(container).getAttribute('aria-disabled')).toBeNull()
       clearDeviceCalls()
       tap(container, 'もう一度')
-      expect(lastVibration()).toEqual(HAPTIC_PATTERNS[event])
+      expect(vibrations()).toEqual([])
       expect(spoken()).toEqual([text])
       expect(shownMessage(container)).toBe(text)
       expect(panelLabel(container)).toBe('直前に伝えたこと　もう一度')
       expect(isHome(container)).toBe(true)
     })
 
-    it('フレーズ(通常の伝達)のあとは、通常の伝達の振動を出し直す', () => {
+    it('フレーズ(通常の伝達)のあとは、振動は出さず読み上げだけを出し直す', () => {
       const { container } = render(() => <App />)
       tap(container, '返事')
       tap(container, '続けて')
@@ -477,7 +476,7 @@ describe('Issue #123: もう一度', () => {
       expect(text).toBeTruthy()
       clearDeviceCalls()
       tap(container, 'もう一度')
-      expect(lastVibration()).toEqual(HAPTIC_PATTERNS.message)
+      expect(vibrations()).toEqual([])
       expect(spoken()).toEqual([text])
     })
 
@@ -551,7 +550,7 @@ describe('Issue #123: もう一度', () => {
       tap(container, 'はい')
       clearDeviceCalls()
       tap(container, 'もう一度')
-      expect(lastVibration()).toEqual(HAPTIC_PATTERNS.yes)
+      // 直前の伝達の出し直しは振動なし(緊急の呼び出しの出し直しともしない。#219)
       expect(vibrations()).not.toContainEqual(HAPTIC_PATTERNS.emergency)
       expect(spoken()).toEqual(['はい。'])
       expect(emergencyBand(container)?.classList.contains('repeat-pulse-a')).toBe(false)

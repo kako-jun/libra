@@ -63,12 +63,12 @@ const FIELDS = [
   },
   {
     tab: '音と振動',
-    label: '効果音',
-    options: ['振動の代わりにだけ鳴らす', 'いつも鳴らす', '鳴らさない'],
-    initial: '振動の代わりにだけ鳴らす',
-    pick: 'いつも鳴らす',
-    key: 'hapticSoundMode',
-    saved: 'always',
+    label: '枠が移るときの知らせ方',
+    options: ['音で知らせる', '音と振動で知らせる', '音の代わりに振動で知らせる', '知らせない'],
+    initial: '音で知らせる',
+    pick: '音の代わりに振動で知らせる',
+    key: 'scanSignalMode',
+    saved: 'vibration',
   },
   {
     tab: '表示',
@@ -113,10 +113,10 @@ beforeEach(() => {
 })
 afterEach(teardownApp)
 
-describe('Issue #181: 積み欄は「画面を押したとき」と「効果音」だけ', () => {
+describe('Issue #181: 積み欄は「画面を押したとき」と「枠が移るときの知らせ方」だけ', () => {
   // タブを 3 つ開いて全欄を確かめるので、遅い環境でも切れないよう制限を長めにする
-  it('is-stacked は「画面を押したとき」「効果音」の欄にだけ付き、ほかの欄には付かない', () => {
-    const stacked = new Set(['画面を押したとき', '効果音'])
+  it('is-stacked は「画面を押したとき」「枠が移るときの知らせ方」の欄にだけ付き、ほかの欄には付かない', () => {
+    const stacked = new Set(['画面を押したとき', '枠が移るときの知らせ方'])
     // タブごとに 1 回だけ開き、そのタブの欄をまとめて確かめる
     for (const tab of [...new Set(FIELDS.map((f) => f.tab))]) {
       const { panel, unmount } = openTab(tab)
@@ -129,31 +129,87 @@ describe('Issue #181: 積み欄は「画面を押したとき」と「効果音�
   }, 30000)
 })
 
-describe('音と振動タブの3グループ(声・振動・効果音)', () => {
-  it('見出しは「声で知らせる」「振動で知らせる」「効果音で知らせる」の順で、各グループに担当の欄が入る', () => {
+describe('音と振動タブの3グループ(声・振動・知らせ方)', () => {
+  it('見出しは「声で知らせる」「振動で知らせる」「知らせ方」の順で、各グループに担当の欄が入る', () => {
     const { panel } = openTab('音と振動')
     const groups = Array.from(panel.querySelectorAll('.caregiver-group'))
     expect(
       groups.map((g) => g.querySelector('.caregiver-group-title')?.textContent),
-    ).toEqual(['声で知らせる', '振動で知らせる', '効果音で知らせる'])
+    ).toEqual(['声で知らせる', '振動で知らせる', '知らせ方'])
     // 声のグループには音声モードのラジオ
     expect(radioGroup(groups[0], '音声モード')).toBeTruthy()
-    // 振動のグループには「本人に振動で知らせる」チェックボックス
+    // 振動のグループには「振動を使う」チェックボックス(見出し「振動で知らせる」とは別の文言にする。Issue #220)
     const checkbox = groups[1].querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(checkbox).toBeTruthy()
-    expect(checkbox.closest('label')?.textContent).toContain('本人に振動で知らせる')
-    // 効果音のグループには効果音のラジオ(振動の ON/OFF の中には入れ子にしない)
-    expect(radioGroup(groups[2], '効果音')).toBeTruthy()
+    expect(checkbox.closest('label')?.textContent).toContain('振動を使う')
+    // 知らせ方のグループには知らせ方のラジオ(振動の ON/OFF の中には入れ子にしない)
+    expect(radioGroup(groups[2], '枠が移るときの知らせ方')).toBeTruthy()
   })
 
-  it('保存済みの効果音「鳴らさない」がチェックされる', () => {
-    setSettings({ hapticSoundMode: 'never' })
+  it('保存済みの知らせ方「知らせない」がチェックされる', () => {
+    setSettings({ scanSignalMode: 'off' })
     const { panel } = openTab('音と振動')
-    const group = radioGroup(panel, '効果音')
+    const group = radioGroup(panel, '枠が移るときの知らせ方')
     const checked = Array.from(group.querySelectorAll<HTMLInputElement>('input[type="radio"]'))
       .filter((r) => r.checked)
       .map((r) => r.closest('label')?.textContent)
-    expect(checked).toEqual(['鳴らさない'])
+    expect(checked).toEqual(['知らせない'])
+  })
+})
+
+describe('Issue #220: 介助者メニューの文言(「本人」と書かない)と選択肢の字下げ', () => {
+  it('全タブの表示文に「本人」は出ない(使うのは本人だけなので、本人向けの言い方にしない)', () => {
+    const view = render(() => <App />)
+    openCaregiverMenu(view.container)
+    for (const tab of [
+      '使用準備',
+      '選び方',
+      '音と振動',
+      '表示',
+      'フレーズ',
+      'モールス',
+      '入力テスト',
+      'データ',
+      'クレジット',
+      'このアプリ',
+    ]) {
+      const panel = selectCaregiverTab(view.container, tab)
+      expect(panel.textContent, tab).not.toContain('本人')
+    }
+  }, 30000)
+
+  it('選択肢(.caregiver-radios)は項目名より 1rem 下げる(全タブ共通の規則で)', async () => {
+    // @ts-expect-error node:fs の型定義は無い(実行時には存在する)
+    const fs = (await import('node:fs')) as { readFileSync: (path: string, enc: string) => string }
+    const cwd = (globalThis as unknown as { process: { cwd: () => string } }).process.cwd()
+    const css = fs
+      .readFileSync(`${cwd}/src/styles/globals.css`, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+    const rule = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map((m) => ({ selectors: m[1].split(',').map((s) => s.trim()), body: m[2] }))
+      .find((r) => r.selectors.join() === '.caregiver-radios')
+    expect(rule?.body).toMatch(/padding-left:\s*1rem/)
+  })
+
+  it('幅 280px 以下の字下げ例外は、明るさ(.is-content-width)と積み欄(.is-stacked)だけに限る', async () => {
+    // @ts-expect-error node:fs の型定義は無い(実行時には存在する)
+    const fs = (await import('node:fs')) as { readFileSync: (path: string, enc: string) => string }
+    const cwd = (globalThis as unknown as { process: { cwd: () => string } }).process.cwd()
+    const css = fs
+      .readFileSync(`${cwd}/src/styles/globals.css`, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+    // 例外の @media ブロックを取り出し、その中の規則だけを見る(素の .caregiver-radios への
+    // 全欄一律の例外に戻っていないこと = ほかの欄は狭い幅でも字下げが残ること)
+    const media = css.match(/@media \(max-width: 280px\)\s*\{([\s\S]*?)\n\}/)
+    expect(media, '幅 280px 以下の例外が globals.css にある').toBeTruthy()
+    const rule = /([^{}]+)\{([^{}]*)\}/.exec((media as RegExpMatchArray)[1])
+    expect(rule).toBeTruthy()
+    const selectors = (rule as RegExpExecArray)[1].split(',').map((s) => s.trim())
+    expect(selectors).toEqual([
+      '.caregiver-radios.is-content-width',
+      '.caregiver-radios.is-stacked',
+    ])
+    expect((rule as RegExpExecArray)[2]).toMatch(/padding-left:\s*0/)
   })
 })
 
@@ -182,15 +238,15 @@ describe('Issue #148: 値を選ぶ欄はラジオボタン', () => {
       ).find((r) => r.checked)?.closest('label')?.textContent
     chooseRadio(radioGroup(panel, '音声モード'), '全部読む')
     chooseRadio(radioGroup(panel, '振動の強さ'), '弱')
-    // 効果音の組は、ほかを選んでも既定のまま外れない
+    // 知らせ方の組は、ほかを選んでも既定のまま外れない
     expect(checkedIn('音声モード')).toBe('全部読む')
     expect(checkedIn('振動の強さ')).toBe('弱')
-    expect(checkedIn('効果音')).toBe('振動の代わりにだけ鳴らす')
-    chooseRadio(radioGroup(panel, '効果音'), 'いつも鳴らす')
-    expect(checkedIn('効果音')).toBe('いつも鳴らす')
+    expect(checkedIn('枠が移るときの知らせ方')).toBe('音で知らせる')
+    chooseRadio(radioGroup(panel, '枠が移るときの知らせ方'), '音と振動で知らせる')
+    expect(checkedIn('枠が移るときの知らせ方')).toBe('音と振動で知らせる')
     expect(checkedIn('音声モード')).toBe('全部読む')
     expect(panel.querySelectorAll('input[type="radio"]:checked')).toHaveLength(3)
-    const names = ['音声モード', '振動の強さ', '効果音'].map((label) => {
+    const names = ['音声モード', '振動の強さ', '枠が移るときの知らせ方'].map((label) => {
       const radios = Array.from(
         radioGroup(panel, label).querySelectorAll<HTMLInputElement>('input[type="radio"]'),
       )

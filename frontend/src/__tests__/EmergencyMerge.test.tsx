@@ -7,7 +7,7 @@
 //   帯の文言         | 主文は固定。押した言葉は「伝えた状態:」へ。痛みは「です」を除いた形（胸がとても痛い）
 //   二重に積まない   | 同じ言葉は 1 回だけ。緊急の詳細の画面の候補からも消える
 //   保存・復元       | 固定の詳細に限らず、赤い定型文のラベル・編集後のラベルも再読み込みの後に帯へ残る
-//   振動             | 新しく緊急 = emergency、すでに緊急で詳細を足す = urgentMessage、その後 3 秒ごとに emergencyActive
+//   振動             | 新しく緊急 = emergency、すでに緊急で詳細を足す = 振動なし(読み上げだけ。#219)、その後 3 秒ごとに emergencyActive
 //   もう一度         | 詳細を足したあとは、古い通常の伝達ではなく帯（緊急＋詳細）を伝え直す
 //   全部集めて押す   | 全画面から赤い定型文を機械的に集め、全部押すと緊急になる
 //
@@ -74,13 +74,19 @@ describe('#203 段階 2: 赤いパネルは緊急に合流する', () => {
       expect(spoken()).toEqual([EMERGENCY_MESSAGE])
     })
 
-    it('緊急の詳細: 帯に足され、ホームへ戻る（振動は新しい緊急なら emergency、すでに緊急なら urgentMessage）', () => {
+    it('緊急の詳細: 帯に足され、ホームへ戻る（すでに緊急なら、詳細を足しても振動は出さない。#219）', () => {
       const { container } = render(() => <App />)
       tap(container, '緊急')
+      clearDeviceCalls()
       tap(container, '管が抜けた')
       expect(bandDetails(container)).toEqual(['管が抜けた'])
       expect(isHome(container)).toBe(true)
-      expect(lastVibration()).toEqual(HAPTIC_PATTERNS.urgentMessage)
+      // 詳細を足すのは自分の操作なので合図は出さない。出るのは緊急まわりの振動だけ
+      for (const pattern of vibrations()) {
+        expect([HAPTIC_PATTERNS.emergency, HAPTIC_PATTERNS.emergencyActive]).toContainEqual(
+          pattern,
+        )
+      }
     })
 
     it('赤い定型文: 帯が立ち、ホームへ戻る。伝達欄は変わらない。履歴に呼び出しと詳細が積まれる', () => {
