@@ -2124,7 +2124,8 @@ async function openCaregiverTab(page, label) {
  * 名前の長さに合わせた列で、名前(と丸)の間が 8px 以上(#174 の決定)。丸が上の配置では間の空きがそろい、
  * 丸が左の配置ではいちばん長い名前以外の列が等幅で、1280px では全部の列が等幅(ほかの欄と丸がそろう)。
  * 文字は入る幅では 16px で、320px の 4 択(音声モード)だけが小さくなる。幅 240px と 280px は明るさの欄だけを確かめ、
- * 12px 以上。選択中は太字で丸が塗られる。フレーズの編集先は 44px 以上の字下げした一覧
+ * 12px 以上。選択中は太字で丸が塗られる。フレーズの編集先は 44px 以上の字下げした一覧。
+ * Issue #220: 選択肢は項目名より 16px 字下げされていることも全欄で確かめる
  */
 async function checkCaregiverChoices(chromium, port) {
   const server = await startServer('plain', port)
@@ -2157,6 +2158,12 @@ async function checkCaregiverChoices(chromium, port) {
                 contentWidth: group.classList.contains('is-content-width'),
                 stacked: group.classList.contains('is-stacked'),
                 overflow: group.scrollWidth - group.clientWidth,
+                // Issue #220: 項目名(欄の直下の見出し span)の左端。選択肢はここより下がっていること
+                labelLeft:
+                  group
+                    .closest('.caregiver-field')
+                    ?.querySelector(':scope > span')
+                    ?.getBoundingClientRect().left ?? null,
                 options: Array.from(group.querySelectorAll('.caregiver-radio'), (label) => {
                   const box = label.getBoundingClientRect()
                   const input = label.querySelector('input')
@@ -2196,6 +2203,16 @@ async function checkCaregiverChoices(chromium, port) {
               const id = `${name} ${tab} ${group.options.map((o) => o.name).join('/')}`
               if (group.overflow > 0) failures.push(`${id}: 横にはみ出す(${group.overflow}px)`)
               const [first] = group.options
+              // Issue #220: 選択肢は項目名より 1rem(16px)字下げする(全タブ・積み欄も共通)。
+              // 幅 280px 以下は、明るさの欄の 12px・名前の間の 8px の下限を守るため字下げしない(CSS の例外)
+              if (
+                viewport.width > 280 &&
+                (group.labelLeft === null || first.left - group.labelLeft < 16 - 0.5)
+              ) {
+                failures.push(
+                  `${id}: 選択肢の字下げが 16px 未満(項目名 ${group.labelLeft} / 選択肢 ${first.left})`,
+                )
+              }
               // 積み欄は「画面を押したとき」と「効果音」だけ。layout="stack" が外れたら、240・280px でも落ちる
               if (
                 group.stacked !==

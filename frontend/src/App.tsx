@@ -2568,7 +2568,7 @@ export default function App() {
                           updateSettings({ hapticsEnabled: event.currentTarget.checked })
                         }
                       />
-                      <span>本人に振動で知らせる</span>
+                      <span>振動で知らせる</span>
                     </label>
                     <p class="caregiver-hint">
                       押したとき・はい/いいえを伝えたとき・緊急のときに振動します。
@@ -2605,7 +2605,7 @@ export default function App() {
 
                 <TabReset
                   tabLabel="音と振動"
-                  targets="音声モード・本人に振動で知らせる・振動の強さ・効果音"
+                  targets="音声モード・振動で知らせる・振動の強さ・効果音"
                   onReset={() => resetSection('feedback')}
                 />
               </div>
@@ -2690,7 +2690,7 @@ export default function App() {
                     {(src) => <img class="photo-preview" src={src()} alt="いまの画像" />}
                   </Show>
                   <p class="caregiver-hint">
-                    本人画面の案内欄に、「介助者用」ボタンの左へ壁紙のように敷かれます（左側は透けて消え、枠に合わせて切り抜かれます）。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。
+                    いつも使う画面の上の案内欄に、「介助者用」ボタンの左へ壁紙のように敷かれます（左側は透けて消え、枠に合わせて切り抜かれます）。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。
                   </p>
                   <Show when={photoStatus()}>
                     <p class="caregiver-status" role="status">

@@ -1235,6 +1235,18 @@ h1[data-fit='wrap'] {
   grid-auto-columns: minmax(0, 1fr);
   /* 広い画面で選択肢が離れすぎないようにする */
   max-width: 40rem;
+  /* Issue #220: 選択肢は項目名より 1 文字分下げ、どの項目の選択肢か分かるようにする
+     (介助者メニューの全タブで共通。縦に積む欄も同じ) */
+  padding-left: 1rem;
+}
+
+/* Issue #220: 幅 280px 以下では字下げを外す。明るさの欄は幅 240px で既に文字の下限
+   (12px。requirements.md の値を選ぶ欄の項)に達し、幅 280px では名前の間の空きが
+   下限(8px)に達していて、下げるとどちらかを割るため */
+@media (max-width: 280px) {
+  .caregiver-radios {
+    padding-left: 0;
+  }
 }
 
 /* 名前の長さがそろわない欄(ChoiceField の columns="content"。明るさ)。丸が名前の上にある狭い幅では、
