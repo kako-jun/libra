@@ -702,7 +702,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                     {(src) => <img class="photo-preview" src={src()} alt="いまの画像" />}
                   </Show>
                   <p class="caregiver-hint">
-                    本人画面の案内欄に、「介助者用」ボタンの左へ壁紙のように敷かれます（左側は透けて消え、枠に合わせて切り抜かれます）。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。
+                    いつも使う画面の上の案内欄に、「介助者用」ボタンの左へ壁紙のように敷かれます（左側は透けて消え、枠に合わせて切り抜かれます）。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。
                   </p>
                   <Show when={props.photoStatus()}>
                     <p class="caregiver-status" role="status">

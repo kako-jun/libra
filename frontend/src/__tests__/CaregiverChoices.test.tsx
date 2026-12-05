@@ -138,7 +138,7 @@ describe('音と振動タブの3グループ(声・振動・知らせ方)', () =
     ).toEqual(['声で知らせる', '振動で知らせる', '知らせ方'])
     // 声のグループには音声モードのラジオ
     expect(radioGroup(groups[0], '音声モード')).toBeTruthy()
-    // 振動のグループには「振動を使う」チェックボックス
+    // 振動のグループには「振動を使う」チェックボックス(見出し「振動で知らせる」とは別の文言にする。Issue #220)
     const checkbox = groups[1].querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(checkbox).toBeTruthy()
     expect(checkbox.closest('label')?.textContent).toContain('振動を使う')
@@ -154,6 +154,62 @@ describe('音と振動タブの3グループ(声・振動・知らせ方)', () =
       .filter((r) => r.checked)
       .map((r) => r.closest('label')?.textContent)
     expect(checked).toEqual(['知らせない'])
+  })
+})
+
+describe('Issue #220: 介助者メニューの文言(「本人」と書かない)と選択肢の字下げ', () => {
+  it('全タブの表示文に「本人」は出ない(使うのは本人だけなので、本人向けの言い方にしない)', () => {
+    const view = render(() => <App />)
+    openCaregiverMenu(view.container)
+    for (const tab of [
+      '使用準備',
+      '選び方',
+      '音と振動',
+      '表示',
+      'フレーズ',
+      'モールス',
+      '入力テスト',
+      'データ',
+      'クレジット',
+      'このアプリ',
+    ]) {
+      const panel = selectCaregiverTab(view.container, tab)
+      expect(panel.textContent, tab).not.toContain('本人')
+    }
+  }, 30000)
+
+  it('選択肢(.caregiver-radios)は項目名より 1rem 下げる(全タブ共通の規則で)', async () => {
+    // @ts-expect-error node:fs の型定義は無い(実行時には存在する)
+    const fs = (await import('node:fs')) as { readFileSync: (path: string, enc: string) => string }
+    const cwd = (globalThis as unknown as { process: { cwd: () => string } }).process.cwd()
+    const css = fs
+      .readFileSync(`${cwd}/src/styles/globals.css`, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+    const rule = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map((m) => ({ selectors: m[1].split(',').map((s) => s.trim()), body: m[2] }))
+      .find((r) => r.selectors.join() === '.caregiver-radios')
+    expect(rule?.body).toMatch(/padding-left:\s*1rem/)
+  })
+
+  it('幅 280px 以下の字下げ例外は、明るさ(.is-content-width)と積み欄(.is-stacked)だけに限る', async () => {
+    // @ts-expect-error node:fs の型定義は無い(実行時には存在する)
+    const fs = (await import('node:fs')) as { readFileSync: (path: string, enc: string) => string }
+    const cwd = (globalThis as unknown as { process: { cwd: () => string } }).process.cwd()
+    const css = fs
+      .readFileSync(`${cwd}/src/styles/globals.css`, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+    // 例外の @media ブロックを取り出し、その中の規則だけを見る(素の .caregiver-radios への
+    // 全欄一律の例外に戻っていないこと = ほかの欄は狭い幅でも字下げが残ること)
+    const media = css.match(/@media \(max-width: 280px\)\s*\{([\s\S]*?)\n\}/)
+    expect(media, '幅 280px 以下の例外が globals.css にある').toBeTruthy()
+    const rule = /([^{}]+)\{([^{}]*)\}/.exec((media as RegExpMatchArray)[1])
+    expect(rule).toBeTruthy()
+    const selectors = (rule as RegExpExecArray)[1].split(',').map((s) => s.trim())
+    expect(selectors).toEqual([
+      '.caregiver-radios.is-content-width',
+      '.caregiver-radios.is-stacked',
+    ])
+    expect((rule as RegExpExecArray)[2]).toMatch(/padding-left:\s*0/)
   })
 })
 
