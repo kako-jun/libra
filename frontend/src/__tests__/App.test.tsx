@@ -1711,7 +1711,7 @@ describe('App', () => {
     expect(lastUtterance.text).not.toContain('・')
   })
 
-  it('S-new-1/nit: 伝達の読み上げは画面遷移直後の読み上げ1回だけ打ち切られず、その次のカーソル移動は通常どおりcancelされる', () => {
+  it('Issue #101: 伝達の読み上げはスキャン読み上げに一切打ち切られず、保留分は伝達の終了後に読まれる', () => {
     const { container } = render(() => <App />)
     const button = container.querySelector('.caregiver-button') as HTMLElement
     fireEvent.pointerDown(button)
@@ -1734,22 +1734,98 @@ describe('App', () => {
     const cancel = (window as unknown as { speechSynthesis: { cancel: ReturnType<typeof vi.fn> } })
       .speechSynthesis.cancel as ReturnType<typeof vi.fn>
     const calls: string[] = []
-    speak.mockImplementation((utterance: { text: string }) => calls.push(`speak:${utterance.text}`))
+    const utterances: { text: string; onend?: () => void }[] = []
+    speak.mockImplementation((utterance: { text: string; onend?: () => void }) => {
+      calls.push(`speak:${utterance.text}`)
+      utterances.push(utterance)
+    })
     cancel.mockImplementation(() => calls.push('cancel'))
 
     fireEvent.keyDown(window, { key: ' ' }) // はい選択(announce) → home先頭(緊急)へ遷移(goTo)
 
-    // announce('はい') が cancel してから speak し、goTo直後の先頭読み上げ(緊急)は
-    // それを打ち切らずに(cancel を挟まず)後ろに積まれる
-    const yesIndex = calls.indexOf('speak:はい。')
-    expect(yesIndex).toBeGreaterThanOrEqual(0)
-    expect(calls[yesIndex + 1]).toBe('speak:緊急')
+    // announce('はい') 自身の cancel + speak だけ。goTo 直後の先頭読み上げ(緊急)は
+    // 伝達の発話中なので、cancel されず speak もされず保留される
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+    const transmission = utterances[utterances.length - 1]
+    expect(transmission.text).toBe('はい。')
 
-    // nit: 素通しは1回だけ。その次の通常のカーソル移動の読み上げは従来どおり cancel される
-    // (この時点の home は伝達直後の1周なので、先頭の緊急の次は index1=もう一度)
+    // 先頭待機が明けてカーソルが進んでも(もう一度 → はい)、伝達の発話中は一切割り込まない。
+    // カーソル自体の進行(タイミング)は従来どおり
     vi.advanceTimersByTime(HEAD_HOLD_MS)
+    expect(scanningLabel(container)).toBe('もう一度')
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(scanningLabel(container)).toBe('はい')
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+
+    // 伝達が終わると、保留されていた最新の項目(はい)が読まれる
+    transmission.onend?.()
+    expect(calls[calls.length - 2]).toBe('cancel')
+    expect(calls[calls.length - 1]).toBe('speak:はい')
+
+    // その後は通常のスキャン読み上げに戻る(次のカーソル移動は cancel + speak)
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(calls[calls.length - 2]).toBe('cancel')
+    expect(calls[calls.length - 1]).toBe('speak:いいえ')
+  })
+
+  it('Issue #101: 伝達の終了イベントが来なくても、保険の上限でスキャン読み上げが再開する(デッドロックしない)', () => {
+    const { container } = render(() => <App />)
+    enableAuditoryScanAndFullVoice(container)
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
+
+    const { calls } = captureSpeechCalls()
+    fireEvent.keyDown(window, { key: ' ' }) // はい選択(announce)。この utterance の onend は発火させない
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+
+    // 上限(「はい。」= 3字 → 15秒の下限)を超えると保留が解け、スキャン読み上げが再開する
+    vi.advanceTimersByTime(16_000)
+    expect(calls.length).toBeGreaterThan(2)
+    const callsAfterFallback = calls.length
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(calls.length).toBeGreaterThan(callsAfterFallback)
+    expect(calls[calls.length - 2]).toBe('cancel')
+  })
+
+  it('Issue #101: 保留中の2回目の伝達が優先され、古い伝達の終了イベントでは保留は解けない', () => {
+    const { container } = render(() => <App />)
+    enableAuditoryScanAndFullVoice(container)
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
+
+    const { calls, utterances } = captureSpeechCalls()
+    fireEvent.keyDown(window, { key: ' ' }) // はい選択(1回目の伝達)
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+    const firstTransmission = utterances[utterances.length - 1]
+
+    // 保留中に、先頭の「緊急」を選ぶ(2回目の伝達=緊急)。伝達側は前の伝達を cancel してよい
+    vi.advanceTimersByTime(600) // 連打無視を超える。カーソルはまだ先頭(緊急)
+    fireEvent.keyDown(window, { key: ' ' })
+    const emergencyIndex = calls.indexOf('speak:緊急です。来てください。')
+    expect(emergencyIndex).toBeGreaterThanOrEqual(0)
+    expect(calls[emergencyIndex - 1]).toBe('cancel')
+    const secondTransmission = utterances[utterances.length - 1]
+    expect(secondTransmission.text).toBe('緊急です。来てください。')
+
+    // 古い伝達の onend が遅れて来ても、新しい伝達のガードは解けない(何も読まれない)
+    const callsBeforeStaleEnd = calls.length
+    firstTransmission.onend?.()
+    expect(calls.length).toBe(callsBeforeStaleEnd)
+
+    // 新しい伝達が終わると、保留されていた最新の項目(緊急詳細の先頭=戻る)が読まれる
+    secondTransmission.onend?.()
+    expect(calls[calls.length - 1]).toBe('speak:戻る')
+  })
+
+  it('Issue #101: 伝達が無いときのスキャン読み上げは従来どおり(進むたびに cancel + speak)', () => {
+    const { container } = render(() => <App />)
+    enableAuditoryScanAndFullVoice(container)
+
+    const { calls } = captureSpeechCalls()
+    vi.advanceTimersByTime(HEAD_HOLD_MS) // 先頭待機明け: index1=もう一度
     expect(calls[calls.length - 2]).toBe('cancel')
     expect(calls[calls.length - 1]).toBe('speak:もう一度')
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(calls[calls.length - 2]).toBe('cancel')
+    expect(calls[calls.length - 1]).toBe('speak:はい')
   })
 
   // 聴覚スキャンON + 音声モード全部読む にして介助者メニューを閉じるところまでの共通セットアップ
@@ -1769,18 +1845,24 @@ describe('App', () => {
     fireEvent.click(closeButton) // home へ戻る(この goTo は検証対象外)
   }
 
-  function captureSpeechCalls(): string[] {
+  type CapturedUtterance = { text: string; onend?: () => void; onerror?: () => void }
+
+  function captureSpeechCalls(): { calls: string[]; utterances: CapturedUtterance[] } {
     const speak = (window as unknown as { speechSynthesis: { speak: ReturnType<typeof vi.fn> } })
       .speechSynthesis.speak as ReturnType<typeof vi.fn>
     const cancel = (window as unknown as { speechSynthesis: { cancel: ReturnType<typeof vi.fn> } })
       .speechSynthesis.cancel as ReturnType<typeof vi.fn>
     const calls: string[] = []
-    speak.mockImplementation((utterance: { text: string }) => calls.push(`speak:${utterance.text}`))
+    const utterances: CapturedUtterance[] = []
+    speak.mockImplementation((utterance: CapturedUtterance) => {
+      calls.push(`speak:${utterance.text}`)
+      utterances.push(utterance)
+    })
     cancel.mockImplementation(() => calls.push('cancel'))
-    return calls
+    return { calls, utterances }
   }
 
-  it('S-new-6: 緊急詳細の読み上げが遷移直後の先頭読み上げで打ち切られない', () => {
+  it('S-new-6 / Issue #101: 緊急詳細の読み上げは先頭読み上げに打ち切られず、先頭項目は伝達の終了後に読まれる', () => {
     const { container } = render(() => <App />)
     enableAuditoryScanAndFullVoice(container)
 
@@ -1789,16 +1871,19 @@ describe('App', () => {
     // urgentDetail: 0戻る,1息ができない（成立済みの緊急タイルは重複させない）
     vi.advanceTimersByTime(HEAD_HOLD_MS) // index1=息ができない
 
-    const calls = captureSpeechCalls()
+    const { calls, utterances } = captureSpeechCalls()
     fireEvent.keyDown(window, { key: ' ' }) // 息ができない選択(announce) → home先頭(緊急)へ遷移(goTo)
 
     const detailIndex = calls.findIndex((c) => c === 'speak:緊急です。来てください。息ができない')
     expect(detailIndex).toBeGreaterThanOrEqual(0)
-    // cancel を挟まずに後ろへ積まれる
-    expect(calls[detailIndex + 1]).toBe('speak:緊急')
+    // 伝達の発話中は先頭項目(緊急)はまだ読まれない(保留)
+    expect(calls[detailIndex + 1]).toBeUndefined()
+    // 伝達が終わってから先頭項目が読まれる
+    utterances.find((u) => u.text === '緊急です。来てください。息ができない')?.onend?.()
+    expect(calls[calls.length - 1]).toBe('speak:緊急')
   })
 
-  it('S-new-6: 緊急中の伝達(はい等)の読み上げも遷移直後の先頭読み上げで打ち切られない', () => {
+  it('S-new-6 / Issue #101: 緊急中の伝達(はい等)の読み上げも先頭読み上げに打ち切られない', () => {
     const { container } = render(() => <App />)
     enableAuditoryScanAndFullVoice(container)
 
@@ -1809,12 +1894,14 @@ describe('App', () => {
     // home: 0緊急,1もう一度,2はい,3いいえ,...
     vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // index2=はい
 
-    const calls = captureSpeechCalls()
+    const { calls, utterances } = captureSpeechCalls()
     fireEvent.keyDown(window, { key: ' ' }) // はい選択(emergencyActive分岐のannounce) → home先頭(緊急)へ
 
     const yesIndex = calls.indexOf('speak:はい。')
     expect(yesIndex).toBeGreaterThanOrEqual(0)
-    expect(calls[yesIndex + 1]).toBe('speak:緊急')
+    expect(calls[yesIndex + 1]).toBeUndefined()
+    utterances.find((u) => u.text === 'はい。')?.onend?.()
+    expect(calls[calls.length - 1]).toBe('speak:緊急')
   })
 
   it('S1: 緊急詳細は積み上げ式で表示され、緊急の再選択でも消えない', () => {

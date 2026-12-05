@@ -102,11 +102,11 @@ export function buildBehaviorNoteMap(context: BehaviorNotesContext): BehaviorNot
   } else if (settings.activateOn === 'release') {
     map.hold = `押して離すと決まります。押した瞬間は決まりません。${SCREEN_CHANGE_NOTE_FULL}`
   }
-  // 伝達の読み上げは、直後の1回だけ次のスキャン読み上げに割り込まれない(App.tsx の messageAnnounceGrace)。
-  // 読み上げ自体が出るのは音声モードが「短く/全部」のときだけ
+  // 伝達の読み上げは、スキャン読み上げに割り込まれて途中で切れることはない(Issue #101。
+  // App.tsx の伝達ガード)。読み上げ自体が出るのは音声モードが「短く/全部」のときだけ
   if (settings.auditoryScan && (settings.voiceMode === 'short' || settings.voiceMode === 'full')) {
     map.speech =
-      '伝えたことの読み上げは、直後の1回分は途中で切れません。その後は、次の読み上げで途中で切れることがあります。'
+      '伝えたことの読み上げは、途中で切れません。枠が移るたびの読み上げは、伝えたことの読み上げが終わってから始まります。'
   }
   return map
 }
