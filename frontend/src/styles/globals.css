@@ -1290,8 +1290,11 @@ h1[data-fit='wrap'] {
 
 /* 縦に積む欄(ChoiceField の layout="stack"。Issue #181「画面を押したとき」)。名前が 12 文字あり、
    幅 320px 以下では 1 段に入らないので、1 つずつ縦に並べる。各選択肢は丸が左で 1 行・44px 以上。
-   文字は 1rem、入らない幅だけ縮める(丸と間隔の 28px と、丸め誤差の 2px を引く)。下限は 12px で、
-   それ以下の幅では枠からはみ出す */
+   文字は 1rem、入らない幅だけ縮める(丸と間隔の 28px と、丸め誤差の 2px を引く)。
+   丸め誤差は全体で 2px とは限らない: Chromium は全角 1 文字の送りを整数 px に丸めるため、
+   1 文字ごとに最大 0.5px 大きくなる。文字数分を見込まないと、13 文字の「音の代わりに振動で
+   知らせる」(Issue #219)が幅 240px で 2px はみ出したので、1 文字あたり 0.5px を引いておく。
+   下限は 12px で、それ以下の幅では枠からはみ出す */
 .caregiver-radios.is-stacked {
   display: flex;
   flex-direction: column;
@@ -1301,7 +1304,7 @@ h1[data-fit='wrap'] {
   flex-direction: row;
   justify-content: flex-start;
   gap: 8px;
-  font-size: max(12px, min(1rem, calc((100cqi - 30px) / var(--choice-chars))));
+  font-size: max(12px, min(1rem, calc((100cqi - 30px) / var(--choice-chars) - 0.5px)));
 }
 
 /* ラジオの丸(値の選択肢と、フレーズの編集先で共通)。選択中は丸を塗り、名前を太字にする(色だけに頼らない)。
