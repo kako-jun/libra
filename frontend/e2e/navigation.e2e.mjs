@@ -10,8 +10,8 @@
 // - idle-ring: 無操作で起きる動きの右下の円(#139)。ホームに無く、下位画面と介助者メニューでは画面内の右下に描かれ、
 //   パネル・案内の文・タブの中身に重ならない。偽の時計で、円が満ちる時刻に画面が動くことも確かめる
 // - no-periodic-audio: 意図しない周期音が無いことの回帰検査(#32「コンコン」)。AudioContext の oscillator・
-//   読み上げ・振動を実ブラウザで記録し、通常時の無操作ではどれも周期的に出ず、緊急中は音・読み上げが
-//   一切出ず振動だけが 3 秒周期で出て、解除後は振動も止まることを確かめる
+//   AudioBufferSourceNode・<audio> の再生・読み上げ・振動を実ブラウザで記録し、通常時の無操作ではどれも
+//   周期的に出ず、緊急中は音・読み上げが一切出ず振動だけが 3 秒周期で出て、解除後は振動も止まることを確かめる
 
 import { launchBrowser, runChecks, startServer } from './lib.mjs'
 
@@ -668,9 +668,11 @@ async function checkIdleRing(chromium, port) {
 
 // Issue #32: 周期的に「コンコン」という音がするという報告の回帰検査。
 // 現行版に周期音は無い(緊急警告音は #43 で廃止)。残る周期的な出力は緊急中の振動(3秒ごと)だけで、
-// 硬い面に置いた端末ではその振動が音として聞こえうる。ここでは音(oscillator)・読み上げ(speechSynthesis)・
-// 振動(navigator.vibrate)をすべて記録し、通常時・緊急中・解除後の3状態で想定外の周期出力が
-// 生まれていないことを実ブラウザで確かめる。
+// 硬い面に置いた端末ではその振動が音として聞こえうる。ここでは音(oscillator・AudioBufferSourceNode・
+// <audio> 要素の再生)・読み上げ(speechSynthesis)・振動(navigator.vibrate)をすべて記録し、
+// 通常時・緊急中・解除後の3状態で想定外の周期出力が生まれていないことを実ブラウザで確かめる。
+// 記録した種類のうち vibrate 以外はすべて「音・読み上げ」として扱い、緊急中はゼロ、通常時と
+// 解除後は全種類ゼロを要求するので、oscillator 以外の経路で音が出てもこの検査で拾える。
 async function checkNoPeriodicAudio(chromium, port) {
   const server = await startServer('plain', port)
   const browser = await launchBrowser(chromium)
@@ -704,6 +706,22 @@ async function checkNoPeriodicAudio(chromium, port) {
         return oscillator
       }
     }
+    // oscillator 以外の音の経路も記録する: <audio> 要素(new Audio() を含む)の再生と、
+    // AudioBufferSourceNode の再生開始。どちらも「音」として、無音であるべき局面ではゼロを要求する
+    if (window.HTMLAudioElement) {
+      const originalPlay = window.HTMLAudioElement.prototype.play
+      window.HTMLAudioElement.prototype.play = function (...args) {
+        push('audio-element', '')
+        return originalPlay.apply(this, args)
+      }
+    }
+    if (window.AudioBufferSourceNode) {
+      const originalBufferStart = window.AudioBufferSourceNode.prototype.start
+      window.AudioBufferSourceNode.prototype.start = function (...args) {
+        push('buffer-source', '')
+        return originalBufferStart.apply(this, args)
+      }
+    }
     if (window.speechSynthesis) {
       const originalSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis)
       window.speechSynthesis.speak = (utterance) => {
@@ -733,6 +751,10 @@ async function checkNoPeriodicAudio(chromium, port) {
       const page = await context.newPage()
       await page.addInitScript(instrument)
       await page.addInitScript(() => {
+        // 効果音モードを 'always' にしておく。既定の 'fallback' では、上の計測で差し替えた
+        // navigator.vibrate が「振動できる」と判定され、緊急イベントが SILENT_TONE_EVENTS から
+        // 外れる変異があっても効果音の経路に入らず、検査が変異に鈍感になるため
+        localStorage.setItem('libra', JSON.stringify({ hapticSoundMode: 'always' }))
         localStorage.setItem(
           'libra:emergency',
           JSON.stringify({ active: true, details: [], sub: null }),
@@ -740,6 +762,15 @@ async function checkNoPeriodicAudio(chromium, port) {
       })
       await page.goto(`http://localhost:${port}/`)
       await page.evaluate(() => document.fonts.ready)
+      // 緊急フェーズの測定前に実クリックを 1 回入れる。AudioContext はユーザー操作が無いと
+      // 作られない/resume されないため、操作ゼロのままだと playTonePattern が早期 return し、
+      // やはり変異に鈍感になる。解除ボタンの 1 回押しは「もう一度押すと解除」の構えに入るだけで
+      // 音・振動・読み上げを出さず(構えは 5 秒で自動的に解ける)、AudioContext だけが resume される
+      await page.click('.emergency-clear')
+      // クリック自体に由来する記録は測定対象外として捨て、ここからを緊急フェーズとする
+      await page.evaluate(() => {
+        window.__audioProbe = []
+      })
       await page.waitForTimeout(10500)
       const during = await probe(page)
       const sounds = during.filter((entry) => entry.kind !== 'vibrate')
