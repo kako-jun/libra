@@ -2219,15 +2219,15 @@ async function checkCaregiverChoices(chromium, port) {
                   `${id}: 選択肢の字下げが ${expectedIndent}px でない(項目名 ${group.labelLeft} / 選択肢 ${first.left})`,
                 )
               }
-              // 積み欄は「画面を押したとき」と「効果音」だけ。layout="stack" が外れたら、240・280px でも落ちる
+              // 積み欄は「画面を押したとき」と「枠が移るときの知らせ方」だけ。layout="stack" が外れたら、240・280px でも落ちる
               if (
                 group.stacked !==
-                ['押した場所のパネルを選ぶ', '振動の代わりにだけ鳴らす'].includes(first.name)
+                ['押した場所のパネルを選ぶ', '音で知らせる'].includes(first.name)
               ) {
                 failures.push(`${id}: 積み欄の指定が違う(stacked=${group.stacked})`)
               }
               if (group.stacked) {
-                // Issue #181: 縦に積む欄(画面を押したとき・効果音)。名前が長いので 1 つずつ縦に並べ、全幅で 1 行・44px 以上。
+                // Issue #181: 縦に積む欄(画面を押したとき・枠が移るときの知らせ方)。名前が長いので 1 つずつ縦に並べ、全幅で 1 行・44px 以上。
                 // 文字は幅 320px 以上では 16px、それより狭い幅では 12px 以上 16px 以下(縮めるのは入らない幅だけ)
                 group.options.forEach((o, i) => {
                   const prev = group.options[i - 1]

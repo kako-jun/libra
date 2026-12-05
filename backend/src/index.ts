@@ -3,6 +3,13 @@
  * 病棟ベッドサイド向けコミュニケーション補助アプリのバックエンド
  *
  * Hono on Cloudflare Workers
+ *
+ * Issue #67 で確定: 現在のすべての機能はバックエンドを必要とせず、
+ * この scaffold は Issue #9（画面外の緊急通知のための Web Push）の
+ * 実装場所としてだけ残す。それまではデプロイしない。
+ * かつてあった GET /api/presets と POST /api/log は、フロントエンドが
+ * 一度も呼ばない死んだコードとして #67 で削除した（定型フレーズの
+ * 正本は frontend/src/lib/phrases.ts、ログはどこにも保存されていなかった）。
  */
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -34,31 +41,6 @@ app.get("/", (c) => {
 
 app.get("/health", (c) => {
   return c.json({ status: "healthy" });
-});
-
-app.get("/api/presets", (c) => {
-  return c.json({
-    urgent: ["来てください。", "苦しいです。", "痛いです。", "水がほしいです。", "体の向きを変えたいです。", "はい。", "いいえ。"],
-    slow: {
-      pain: ["頭", "胸", "お腹", "背中", "足", "少し", "かなり", "とても"],
-      discomfort: ["暑い", "寒い", "眠れない", "痰", "トイレ", "向きを変えたい"],
-      mood: ["不安", "さみしい", "落ち着かない", "大丈夫", "疲れた", "ありがとう"],
-    },
-    voiceModes: ["off", "tone", "short", "full"],
-  });
-});
-
-app.post("/api/log", async (c) => {
-  try {
-    const body = await c.req.json();
-    const message = typeof body.message === "string" ? body.message.slice(0, 1000) : "";
-    const page = typeof body.page === "string" ? body.page.slice(0, 100) : "";
-    const userAgent = typeof body.user_agent === "string" ? body.user_agent.slice(0, 500) : "";
-    console.log(`Frontend Event: ${message} | Page: ${page} | UA: ${userAgent}`);
-    return c.json({ status: "logged" });
-  } catch {
-    return c.json({ error: "Invalid request body" }, 400);
-  }
 });
 
 export default app;
