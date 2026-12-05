@@ -23,8 +23,6 @@ import {
 import { computeBusy, registerAppBusy } from './lib/appBusy'
 import { press, resync, startScan, tick, type ScanConfig, type ScanState } from './lib/scan'
 import {
-  DEBOUNCE_MS_MIN,
-  MORSE_WORD_GAP_MARGIN_MS,
   loadSettings,
   resetSettingsSection,
   saveSettings,
@@ -39,30 +37,19 @@ import {
 } from './lib/offlineReady'
 import { computeGridLayout } from './lib/gridLayout'
 import { applyHeadingFit } from './lib/fitHeading'
-import PhraseEditor from './PhraseEditor'
-import { DataSection } from './DataSection'
 import TileIcon from './TileIcon'
+import CaregiverMenu, { type CaregiverTabId } from './CaregiverMenu'
+
+export { OFFLINE_READY_LABELS, WAKE_LOCK_LABELS } from './CaregiverMenu'
 import TilePreview from './TilePreview'
-import RangeField from './RangeField'
-import ChoiceField from './ChoiceField'
-import InstallSection from './InstallSection'
 import IdleRing from './IdleRing'
 import { lapProgress, timeProgress } from './lib/idleProgress'
 import { clearPhoto, fileToPhotoDataUrl, loadPhoto, savePhoto } from './lib/photo'
-import {
-  APP_RELEASE_DATE,
-  AUTHOR_SITE_URL,
-  FEEDBACK_BBS_URL,
-  FONT_LICENSE_URL,
-  USER_GUIDE_URL,
-  fetchUsageCount,
-} from './lib/appInfo'
+import { fetchUsageCount } from './lib/appInfo'
 import { createSwitchInput } from './lib/switchInput'
-import { EMERGENCY_MESSAGE, PHRASE_GROUPS, PHRASE_GROUP_LABELS } from './lib/phrases'
+import { EMERGENCY_MESSAGE } from './lib/phrases'
 import {
   EMERGENCY_REPEAT_MS,
-  HAPTIC_SOUND_MODES,
-  HAPTIC_STRENGTHS,
   canVibrate,
   playFeedback,
   type FeedbackEvent,
@@ -79,7 +66,6 @@ import {
 import { buildBehaviorNoteMap, buildScreenNotes } from './lib/guidance'
 import { INITIAL_INPUT_TEST, INITIAL_POINTER_TEST } from './lib/inputTest'
 import { createInputDispatch, isCaregiverTabNavKey } from './lib/inputDispatch'
-import CaregiverInputTestPanel from './CaregiverInputTestPanel'
 import { clearEmergencyState, loadEmergencyState, saveEmergencyState } from './lib/emergencyState'
 import {
   DEFAULT_MESSAGE,
@@ -110,24 +96,6 @@ const CLEAR_BUTTON_LABEL = '解除'
 const CLEAR_BUTTON_ARMED_LABEL = 'もう一度押すと解除します'
 export const CLEAR_CONFIRM_MIN_MS = 500
 export const CLEAR_CONFIRM_MAX_MS = 5000
-/** 語の区切りのスライダーで選べる下限。文字の確定より余白ぶん長い値を、100ms の目盛りへ切り上げる */
-const wordGapFloor = (letterGapMs: number) =>
-  Math.max(1500, Math.ceil((letterGapMs + MORSE_WORD_GAP_MARGIN_MS) / 100) * 100)
-/** 介助者メニューのカテゴリタブ(Issue #31)。重要なものほど左、関係の近いものは隣(Issue #140)。矢印キーの移動順もこの並び */
-const CAREGIVER_TABS = [
-  { id: 'status', label: '使用準備' },
-  { id: 'scan', label: '選び方' },
-  { id: 'feedback', label: '音と振動' },
-  { id: 'display', label: '表示' },
-  { id: 'phrases', label: 'フレーズ' },
-  { id: 'input', label: 'モールス' },
-  { id: 'inputtest', label: '入力テスト' },
-  { id: 'backup', label: 'データ' },
-  { id: 'credits', label: 'クレジット' },
-  { id: 'about', label: 'このアプリ' },
-] as const
-type CaregiverTabId = (typeof CAREGIVER_TABS)[number]['id']
-
 /** 本人画面の指示文の近くに常に出す、パネル以外の押し方の案内(Issue #134) */
 const PRESS_ANYWHERE_HINT = 'ボタン以外を押すと、黄色を選びます'
 /** モールス画面には黄色のパネルが無く、同じ押し方は符号になる */
@@ -139,34 +107,6 @@ const MORSE_PRESS_ANYWHERE_MODE_HINT = 'どこを押しても、符号を入力�
 /** 介助者メニュー内の操作が途絶えたときに自動で閉じるまでの時間(requirements.md §6) */
 const CAREGIVER_MENU_IDLE_TIMEOUT_MS = 60000
 
-const VOICE_LABELS: Record<Settings['voiceMode'], string> = {
-  off: '読まない',
-  tone: '効果音だけ',
-  short: '短く読む',
-  full: '全部読む',
-}
-
-const VOICE_MODES: Settings['voiceMode'][] = ['off', 'tone', 'short', 'full']
-
-// Issue #5: 画面スリープ防止(Wake Lock)の状態を介助者メニューに表示する文言。
-// 'active' 以外は本人の入力が届かなくなる恐れがあるため、端末側の自動ロック解除を促す。
-export const WAKE_LOCK_LABELS: Record<WakeLockStatus, string> = {
-  active: '画面を消さない設定: できています',
-  unsupported:
-    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
-  error:
-    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
-  released:
-    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
-}
-
-// PR #11 レビュー対応(should-1): オフラインで動く準備(Service Worker がこのページを
-// 制御しているか)を Wake Lock と同じ扱いで介助者メニューに表示する。
-export const OFFLINE_READY_LABELS: Record<OfflineReadyStatus, string> = {
-  ready: '通信なしで使える準備: できています',
-  'not-ready':
-    '通信なしで使える準備: できていません — 通信できる場所で、このページを開き直してください。',
-}
 
 function speak(mode: Settings['voiceMode'], text: string, shortText = text, legacyVibrate = false) {
   window.speechSynthesis?.cancel()
@@ -184,49 +124,7 @@ function speak(mode: Settings['voiceMode'], text: string, shortText = text, lega
   window.speechSynthesis?.speak(utterance)
 }
 
-const HAPTIC_STRENGTH_LABELS: Record<Settings['hapticsStrength'], string> = {
-  light: '弱',
-  standard: '標準',
-  strong: '強',
-}
-
-const HAPTIC_SOUND_LABELS: Record<Settings['hapticSoundMode'], string> = {
-  fallback: '振動の代わりにだけ鳴らす',
-  always: 'いつも鳴らす',
-  never: '鳴らさない',
-}
-
-const FONT_SIZE_LABELS: Record<Settings['fontSize'], string> = {
-  standard: '標準',
-  large: '大',
-  xlarge: '特大',
-}
-
-const FONT_SIZES: Settings['fontSize'][] = ['standard', 'large', 'xlarge']
-
-const THEME_LABELS: Record<Settings['theme'], string> = {
-  light: '明るい',
-  dark: '暗い',
-  auto: '端末の設定に合わせる',
-}
-
 const LETTER_SCREENS: ScreenId[] = ['letters', 'lettersRow']
-
-const ACTIVATE_ON_LABELS: Record<Settings['activateOn'], string> = {
-  press: '押した瞬間',
-  release: '離した瞬間',
-}
-
-const ACTIVATE_ONS: Settings['activateOn'][] = ['press', 'release']
-
-const PRESS_MODE_LABELS: Record<Settings['pressMode'], string> = {
-  tile: '押した場所のパネルを選ぶ',
-  anywhere: 'どこを押しても黄色を選ぶ',
-}
-
-const PRESS_MODES: Settings['pressMode'][] = ['tile', 'anywhere']
-
-const THEMES: Settings['theme'][] = ['light', 'dark', 'auto']
 
 // PR#16 Opus レビュー nit: <meta name="theme-color"> をテーマに追従させる。
 // 正本は globals.css の --message-bg(通常時)。実行時に computed style から読み、
@@ -793,7 +691,6 @@ export default function App() {
   // Issue #122/#192: 案内欄の壁紙として「介助者用」ボタンの左に敷く、利用者の好きな画像。端末内だけに保存する
   const [photo, setPhoto] = createSignal<string | null>(loadPhoto())
   const [photoStatus, setPhotoStatus] = createSignal('')
-  let photoInputEl: HTMLInputElement | undefined
   const choosePhoto = async (file: File | undefined) => {
     if (!file) return
     try {
@@ -1113,83 +1010,6 @@ export default function App() {
   })
   const heldInputs = dispatch.heldInputs
 
-  // ARIA tablist: フォーカスを動かすと同時に選択する(自動アクティベーション)
-  const onCaregiverTabKeyDown = (event: KeyboardEvent) => {
-    if (!isCaregiverTabNavKey(event)) return
-    if (caregiverTab() === 'inputtest') return // 入力テストでは矢印も記録する(window の keydown 側)
-    const last = CAREGIVER_TABS.length - 1
-    const current = CAREGIVER_TABS.findIndex((tab) => tab.id === caregiverTab())
-    let next = current
-    if (event.key === 'ArrowRight') next = current >= last ? 0 : current + 1
-    else if (event.key === 'ArrowLeft') next = current <= 0 ? last : current - 1
-    else if (event.key === 'Home') next = 0
-    else if (event.key === 'End') next = last
-    event.preventDefault()
-    dispatch.setTabNavKeyCode(event.code)
-    selectCaregiverTab(CAREGIVER_TABS[next].id)
-    // フォーカスによるブラウザ任せのスクロールはさせず、見える位置への移動は revealSelectedTab だけが行う
-    document
-      .getElementById(`caregiver-tab-${CAREGIVER_TABS[next].id}`)
-      ?.focus({ preventScroll: true })
-  }
-
-  // Issue #111: タブ列が横に続くとき、続きがある側の矢印だけを出す
-  let tablistEl: HTMLDivElement | undefined
-  const [tabScroll, setTabScroll] = createSignal({ left: false, right: false })
-  const updateTabScroll = () => {
-    const el = tablistEl
-    if (!el) return
-    const max = el.scrollWidth - el.clientWidth
-    // 端数(DPR・小数スクロール)で矢印が残らないよう 2px の余裕を見る
-    setTabScroll({ left: el.scrollLeft > 2, right: el.scrollLeft < max - 2 })
-  }
-  /** タブ列の表示範囲を、選択中のタブ全体が入る位置へ動かす */
-  const scrollSelectedTabIntoList = () => {
-    const el = tablistEl
-    const tab = el?.querySelector('[aria-selected="true"]')
-    if (!el || !tab) return
-    const list = el.getBoundingClientRect()
-    const box = tab.getBoundingClientRect()
-    // 端数で 1px 欠けないよう、外側へ切り上げて動かす
-    if (box.left < list.left) el.scrollLeft -= Math.ceil(list.left - box.left)
-    else if (box.right > list.right) el.scrollLeft += Math.ceil(box.right - list.right)
-  }
-  /**
-   * 選択中のタブを全部見せる。矢印は出入りするとタブ列の幅が変わる(出た矢印の分だけ右端が欠ける)ので、
-   * 矢印の出し分けを反映してからもう一度合わせる。矢印は左右の 2 つなので、3 回で落ち着く。
-   * 矢印で表示範囲を動かす操作からは呼ばない(呼ぶと選択中のタブへ引き戻される)
-   */
-  const revealSelectedTab = () => {
-    for (let pass = 0; pass < 3; pass += 1) {
-      scrollSelectedTabIntoList()
-      updateTabScroll()
-    }
-  }
-  /** タブを選ぶ。選択済みのタブ(矢印で一部だけ見えている状態)を押したときも全部見せる */
-  const selectCaregiverTab = (id: CaregiverTabId) => {
-    // 入力テストを離れたら初期状態に戻す。古い結果を残さない
-    if (caregiverTab() === 'inputtest' && id !== 'inputtest') {
-      setInputTest(INITIAL_INPUT_TEST)
-      setPointerTest(INITIAL_POINTER_TEST)
-    }
-    setCaregiverTab(id)
-    revealSelectedTab()
-  }
-  const scrollCaregiverTabs = (direction: -1 | 1) => {
-    const el = tablistEl
-    if (!el) return
-    const left = el.scrollLeft + direction * Math.max(120, el.clientWidth * 0.7)
-    if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: 'smooth' })
-    else el.scrollLeft = left
-    updateTabScroll()
-  }
-  createEffect(() => {
-    if (!caregiverMenuOpen()) return
-    viewportSize() // 画面の大きさ・向きが変わると、タブ列の幅が変わる
-    // 開いた直後は DOM がまだ無いので、描画の後に合わせる
-    queueMicrotask(revealSelectedTab)
-  })
-
   // Issue #139: 右下の円。自動で起きる動きの判定と同じ状態から進み具合を出す
   const lapIdleProgress = () =>
     caregiverMenuOpen()
@@ -1211,6 +1031,16 @@ export default function App() {
   }
   const caregiverIdleProgress = () =>
     timeProgress(caregiverIdleSince, CAREGIVER_MENU_IDLE_TIMEOUT_MS, Date.now())
+
+  /** タブを選ぶときの App 側の処理。入力テストを離れたら初期状態に戻す(表示範囲の調整は CaregiverMenu 側) */
+  const handleCaregiverTabSelect = (id: CaregiverTabId) => {
+    // 入力テストを離れたら初期状態に戻す。古い結果を残さない
+    if (caregiverTab() === 'inputtest' && id !== 'inputtest') {
+      setInputTest(INITIAL_INPUT_TEST)
+      setPointerTest(INITIAL_POINTER_TEST)
+    }
+    setCaregiverTab(id)
+  }
 
   const openCaregiverMenu = () => {
     if (caregiverMenuOpen()) return
@@ -1627,678 +1457,42 @@ export default function App() {
       </Show>
 
       <Show when={caregiverMenuOpen()}>
-        <div class="caregiver-overlay" data-caregiver-control>
-          <div class="caregiver-panel">
-            <div class="caregiver-header">
-              <div class="caregiver-header-grid">
-                <h2>介助者メニュー</h2>
-                <button
-                  type="button"
-                  class="caregiver-action caregiver-close"
-                  onClick={closeCaregiverMenu}
-                >
-                  閉じる
-                </button>
-              </div>
-            </div>
-
-            {/* Issue #111: タブが横に続くときは、続きがある側にだけ矢印を出す。タップで表示範囲を動かす */}
-            <div class="caregiver-tabs">
-              <button
-                type="button"
-                class="caregiver-tab-scroll"
-                aria-label="前のタブを表示"
-                hidden={!tabScroll().left}
-                onClick={() => scrollCaregiverTabs(-1)}
-              >
-                <svg viewBox="0 0 20 24" aria-hidden="true">
-                  <path d="M15 3 L5 12 L15 21" />
-                </svg>
-              </button>
-              <div
-                class="caregiver-tablist"
-                role="tablist"
-                aria-label="設定カテゴリ"
-                ref={(el) => {
-                  tablistEl = el
-                }}
-                onScroll={updateTabScroll}
-              >
-                <For each={CAREGIVER_TABS}>
-                  {(tab) => (
-                    <button
-                      type="button"
-                      role="tab"
-                      class="caregiver-tab"
-                      id={`caregiver-tab-${tab.id}`}
-                      aria-selected={caregiverTab() === tab.id}
-                      aria-controls="caregiver-tabpanel"
-                      tabindex={caregiverTab() === tab.id ? 0 : -1}
-                      classList={{ active: caregiverTab() === tab.id }}
-                      onClick={() => selectCaregiverTab(tab.id)}
-                      onKeyDown={onCaregiverTabKeyDown}
-                    >
-                      {tab.label}
-                    </button>
-                  )}
-                </For>
-              </div>
-              <button
-                type="button"
-                class="caregiver-tab-scroll"
-                aria-label="次のタブを表示"
-                hidden={!tabScroll().right}
-                onClick={() => scrollCaregiverTabs(1)}
-              >
-                <svg viewBox="0 0 20 24" aria-hidden="true">
-                  <path d="M5 3 L15 12 L5 21" />
-                </svg>
-              </button>
-            </div>
-
-            <Show when={caregiverTab() === 'status'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-status"
-                tabindex="0"
-              >
-                {/* Issue #111: 状態の表示は、ボタンに見える囲みにしない。変えられる設定は無い。
-                    このタブの操作はインストール(Issue #158)だけ */}
-                <p class="caregiver-lead">
-                  この端末で使う準備ができているかを表示します。ここで変える設定はありません。
-                </p>
-                <StatusRow
-                  label={WAKE_LOCK_LABELS[wakeLockStatus()]}
-                  ok={wakeLockStatus() === 'active'}
-                />
-                <StatusRow
-                  label={OFFLINE_READY_LABELS[offlineReadyStatus()]}
-                  ok={offlineReadyStatus() === 'ready'}
-                />
-                <InstallSection />
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'scan'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-scan"
-                tabindex="0"
-              >
-                <RangeField
-                  name="枠が移る間隔"
-                  min={500}
-                  max={5000}
-                  step={100}
-                  value={settings().intervalMs}
-                  onValue={(intervalMs) => updateSettings({ intervalMs })}
-                >
-                  枠が移る間隔: {(settings().intervalMs / 1000).toFixed(1)} 秒
-                </RangeField>
-
-                {/* 倍率は 1/3 刻み（既定 4/3 を丸めずに選べる）。値は整数（3倍した値）で扱う */}
-                <RangeField
-                  name="最初のタイルの長さ"
-                  min={3}
-                  max={15}
-                  step={1}
-                  value={Math.round(settings().headHoldMultiplier * 3)}
-                  onValue={(thirds) => updateSettings({ headHoldMultiplier: thirds / 3 })}
-                >
-                  最初のタイルの長さ: 間隔の {Number(settings().headHoldMultiplier.toFixed(1))}{' '}
-                  倍（約
-                  {((settings().intervalMs * settings().headHoldMultiplier) / 1000).toFixed(1)}
-                  秒）
-                </RangeField>
-
-                <div class="caregiver-item">
-                  <RangeField
-                    name="連打を数えない時間"
-                    min={DEBOUNCE_MS_MIN}
-                    max={3000}
-                    step={100}
-                    value={settings().debounceMs}
-                    onValue={(debounceMs) => updateSettings({ debounceMs })}
-                  >
-                    連打を数えない時間: {(settings().debounceMs / 1000).toFixed(1)} 秒
-                  </RangeField>
-                  <Show when={behaviorNotes().debounce}>
-                    {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
-                  </Show>
-                </div>
-
-                <div class="caregiver-item">
-                  <RangeField
-                    name="押したと数える長さ"
-                    min={0}
-                    max={2000}
-                    step={100}
-                    value={settings().minHoldMs}
-                    onValue={(minHoldMs) => updateSettings({ minHoldMs })}
-                  >
-                    押したと数える長さ: {(settings().minHoldMs / 1000).toFixed(1)} 秒
-                  </RangeField>
-
-                  <ChoiceField
-                    label="決まるタイミング"
-                    options={ACTIVATE_ONS}
-                    labels={ACTIVATE_ON_LABELS}
-                    value={settings().activateOn}
-                    onSelect={(activateOn) => updateSettings({ activateOn })}
-                  />
-                  <Show when={behaviorNotes().hold}>
-                    {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
-                  </Show>
-                </div>
-
-                <div class="caregiver-item">
-                  <ChoiceField
-                    label="画面を押したとき"
-                    layout="stack"
-                    options={PRESS_MODES}
-                    labels={PRESS_MODE_LABELS}
-                    value={settings().pressMode}
-                    onSelect={(pressMode) => updateSettings({ pressMode })}
-                  />
-                  <p class="caregiver-hint">
-                    マウス・ペンは、どのボタンでも押したことになります。「どこを押しても黄色を選ぶ」では、パネルの上を押しても黄色を選びます。ボタン(介助者用・前へ・次へ・パンくず)は別で、押した場所の操作をします。
-                  </p>
-                </div>
-
-                <div class="caregiver-item">
-                  <label class="caregiver-field caregiver-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={settings().auditoryScan}
-                      onChange={(event) =>
-                        updateSettings({ auditoryScan: event.currentTarget.checked })
-                      }
-                    />
-                    <span>枠が移るたびに読み上げる</span>
-                  </label>
-                  <p class="caregiver-hint">
-                    黄色の枠が次のタイルへ移るたびに、そのタイルの名前を読み上げます。
-                  </p>
-                  <Show when={behaviorNotes().speech}>
-                    {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
-                  </Show>
-                </div>
-
-                <TabReset
-                  tabLabel="選び方"
-                  targets="枠が移る間隔・最初のタイルの長さ・連打を数えない時間・押したと数える長さ・決まるタイミング・画面を押したとき・枠が移るたびに読み上げる"
-                  onReset={() => resetSection('scan')}
-                />
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'input'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-input"
-                tabindex="0"
-              >
-                <div class="caregiver-item">
-                  <label class="caregiver-field caregiver-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={settings().morseEnabled}
-                      onChange={(event) =>
-                        updateSettings({ morseEnabled: event.currentTarget.checked })
-                      }
-                    />
-                    <span>モールス入力を使う</span>
-                  </label>
-                  <p class="caregiver-hint">
-                    短く押す・長く押すの組み合わせで、文字を伝える方法です。
-                  </p>
-                  <p class="caregiver-hint">
-                    押すことと離すことを同時に送るシャッターでは、長押しが使えず、緊急のSOSも出せません。
-                  </p>
-                </div>
-
-                <Show when={settings().morseEnabled}>
-                  <div class="caregiver-sub">
-                    <RangeField
-                      name="長押しの境目"
-                      min={150}
-                      max={1500}
-                      step={50}
-                      value={settings().morseDashMs}
-                      onValue={(morseDashMs) => updateSettings({ morseDashMs })}
-                    >
-                      長押しの境目: {(settings().morseDashMs / 1000).toFixed(1)} 秒
-                    </RangeField>
-                    <Show
-                      when={
-                        effectiveDashMs(settings().morseDashMs, settings().minHoldMs) >
-                        settings().morseDashMs
-                      }
-                    >
-                      <p class="caregiver-hint">
-                        押したと数える長さが設定されているため、実際は{' '}
-                        {(
-                          effectiveDashMs(settings().morseDashMs, settings().minHoldMs) / 1000
-                        ).toFixed(1)}{' '}
-                        秒です。
-                      </p>
-                    </Show>
-                    <RangeField
-                      name="文字が決まるまでの間隔"
-                      min={500}
-                      max={3000}
-                      step={100}
-                      value={settings().morseLetterGapMs}
-                      onValue={(letterGap) =>
-                        // 語の区切りは文字の確定より常に長くする。足りなければ一緒に延ばす
-                        updateSettings({
-                          morseLetterGapMs: letterGap,
-                          morseWordGapMs: Math.max(
-                            settings().morseWordGapMs,
-                            letterGap + MORSE_WORD_GAP_MARGIN_MS,
-                          ),
-                        })
-                      }
-                    >
-                      文字が決まるまでの間隔: {(settings().morseLetterGapMs / 1000).toFixed(1)} 秒
-                    </RangeField>
-                    <RangeField
-                      name="語の区切りまでの間隔"
-                      min={1500}
-                      max={8000}
-                      step={100}
-                      floor={wordGapFloor(settings().morseLetterGapMs)}
-                      value={settings().morseWordGapMs}
-                      onValue={(morseWordGapMs) => updateSettings({ morseWordGapMs })}
-                    >
-                      語の区切りまでの間隔: {(settings().morseWordGapMs / 1000).toFixed(1)} 秒
-                    </RangeField>
-                  </div>
-                </Show>
-
-                <TabReset
-                  tabLabel="モールス"
-                  targets="モールス入力・長押しの境目・文字が決まるまでの間隔・語の区切りまでの間隔"
-                  onReset={() => resetSection('input')}
-                />
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'inputtest'}>
-              <CaregiverInputTestPanel
-                state={inputTest()}
-                pointerState={pointerTest()}
-                onClear={() => {
-                  setInputTest(INITIAL_INPUT_TEST)
-                  setPointerTest(INITIAL_POINTER_TEST)
-                }}
-              />
-            </Show>
-
-            <Show when={caregiverTab() === 'feedback'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-feedback"
-                tabindex="0"
-              >
-                <div class="caregiver-group">
-                  <h3 class="caregiver-group-title">声で知らせる</h3>
-                  <ChoiceField
-                    label="音声モード"
-                    options={VOICE_MODES}
-                    labels={VOICE_LABELS}
-                    value={settings().voiceMode}
-                    onSelect={(voiceMode) => updateSettings({ voiceMode })}
-                  />
-                </div>
-
-                <div class="caregiver-group">
-                  <h3 class="caregiver-group-title">振動で知らせる</h3>
-                  <div class="caregiver-item">
-                    <label class="caregiver-field caregiver-checkbox">
-                      <input
-                        type="checkbox"
-                        checked={settings().hapticsEnabled}
-                        onChange={(event) =>
-                          updateSettings({ hapticsEnabled: event.currentTarget.checked })
-                        }
-                      />
-                      <span>本人に振動で知らせる</span>
-                    </label>
-                    <p class="caregiver-hint">
-                      押したとき・はい/いいえを伝えたとき・緊急のときに振動します。
-                    </p>
-                  </div>
-
-                  <Show when={settings().hapticsEnabled}>
-                    <div class="caregiver-sub">
-                      <ChoiceField
-                        label="振動の強さ"
-                        options={HAPTIC_STRENGTHS}
-                        labels={HAPTIC_STRENGTH_LABELS}
-                        value={settings().hapticsStrength}
-                        onSelect={(hapticsStrength) => updateSettings({ hapticsStrength })}
-                      />
-                    </div>
-                  </Show>
-                </div>
-
-                <div class="caregiver-group">
-                  <h3 class="caregiver-group-title">効果音で知らせる</h3>
-                  <ChoiceField
-                    label="効果音"
-                    layout="stack"
-                    options={HAPTIC_SOUND_MODES}
-                    labels={HAPTIC_SOUND_LABELS}
-                    value={settings().hapticSoundMode}
-                    onSelect={(hapticSoundMode) => updateSettings({ hapticSoundMode })}
-                  />
-                  <p class="caregiver-hint">
-                    『振動の代わりにだけ鳴らす』では、振動できない端末で、振動の代わりに短い音が鳴ります。『いつも鳴らす』では、振動できる端末でも振動と一緒に音が鳴ります。『鳴らさない』では音は鳴りません。緊急のときは、どの選び方でも音は鳴りません。
-                  </p>
-                </div>
-
-                <TabReset
-                  tabLabel="音と振動"
-                  targets="音声モード・本人に振動で知らせる・振動の強さ・効果音"
-                  onReset={() => resetSection('feedback')}
-                />
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'display'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-display"
-                tabindex="0"
-              >
-                <div class="caregiver-item">
-                  <ChoiceField
-                    label="文字サイズ"
-                    options={FONT_SIZES}
-                    labels={FONT_SIZE_LABELS}
-                    value={settings().fontSize}
-                    onSelect={(fontSize) => updateSettings({ fontSize })}
-                  />
-                  {/* Issue #111: 文字サイズも明るさと同じくその場で分かるよう、本人画面のタイルと同じ式で描くサンプル */}
-                  <div class="font-size-sample" role="img" aria-label="文字サイズのサンプル">
-                    <span class="tile-label">はい</span>
-                  </div>
-                </div>
-
-                <ChoiceField
-                  label="明るさ"
-                  options={THEMES}
-                  labels={THEME_LABELS}
-                  columns="content"
-                  value={settings().theme}
-                  onSelect={(theme) => updateSettings({ theme })}
-                />
-
-                <label class="caregiver-field caregiver-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={settings().highContrast}
-                    onChange={(event) =>
-                      updateSettings({ highContrast: event.currentTarget.checked })
-                    }
-                  />
-                  <span>色をはっきりさせる</span>
-                </label>
-
-                <div class="caregiver-item">
-                  <div class="caregiver-field">
-                    <span>好きな画像</span>
-                    <div class="phrase-actions">
-                      <button
-                        type="button"
-                        class="caregiver-action"
-                        onClick={() => photoInputEl?.click()}
-                      >
-                        {photo() ? '画像を変える' : '画像を選ぶ'}
-                      </button>
-                      <Show when={photo()}>
-                        <button type="button" class="caregiver-action" onClick={removePhoto}>
-                          画像を消す
-                        </button>
-                      </Show>
-                    </div>
-                  </div>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    class="photo-input"
-                    hidden
-                    ref={(el) => {
-                      photoInputEl = el
-                    }}
-                    onChange={(event) => {
-                      const input = event.currentTarget
-                      void choosePhoto(input.files?.[0])
-                      // 同じファイルを選び直しても change が出るようにする
-                      input.value = ''
-                    }}
-                  />
-                  <Show when={photo()}>
-                    {(src) => <img class="photo-preview" src={src()} alt="いまの画像" />}
-                  </Show>
-                  <p class="caregiver-hint">
-                    本人画面の案内欄に、「介助者用」ボタンの左へ壁紙のように敷かれます（左側は透けて消え、枠に合わせて切り抜かれます）。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。
-                  </p>
-                  <Show when={photoStatus()}>
-                    <p class="caregiver-status" role="status">
-                      <span class="caregiver-status-text">{photoStatus()}</span>
-                    </p>
-                  </Show>
-                </div>
-
-                <TabReset
-                  tabLabel="表示"
-                  targets="文字サイズ・明るさ・色をはっきりさせる・好きな画像"
-                  onReset={() => {
-                    resetSection('display')
-                    clearPhoto()
-                    setPhoto(null)
-                    setPhotoStatus('')
-                  }}
-                />
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'phrases'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-phrases"
-                tabindex="0"
-              >
-                <PhraseEditor settings={settings()} updateSettings={updateSettings} />
-
-                <TabReset
-                  tabLabel="フレーズ"
-                  targets={`${PHRASE_GROUPS.map((g) => PHRASE_GROUP_LABELS[g]).join('、')} のフレーズ`}
-                  onReset={() => resetSection('phrases')}
-                />
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'backup'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-backup"
-                tabindex="0"
-              >
-                <DataSection settings={settings()} applySettings={replaceSettings} />
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'credits'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-credits"
-                tabindex="0"
-              >
-                {/* Issue #191: フォントのライセンスなどクレジット類を置く、「このアプリ」から分けた専用タブ。オフラインでも開ける */}
-                <dl class="app-info">
-                  <div>
-                    <dt>
-                      <a href={FONT_LICENSE_URL} target="_blank" rel="noopener noreferrer">
-                        フォントのライセンス
-                      </a>
-                    </dt>
-                    <dd>画面に使っているフォントのライセンスを開きます。</dd>
-                  </div>
-                </dl>
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'about'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-about"
-                tabindex="0"
-              >
-                {/* Issue #118・#149: 利用ガイド・掲示板・作者サイト・利用回数・バージョン(フォントのライセンスは「クレジット」タブ)。
-                    使い方の本文は置かず、利用ガイドへのリンクだけにする。外部リンクはオフラインでは開けないだけで、
-                    伝達機能には影響しない */}
-                {/* Issue #191: 各項目は「見出し + 一段インデントした説明文」の縦並び(枠・背景・右寄せなし) */}
-                <dl class="app-info">
-                  <div>
-                    <dt>
-                      <a href={USER_GUIDE_URL} target="_blank" rel="noopener noreferrer">
-                        利用ガイド
-                      </a>
-                    </dt>
-                    <dd>使い方を説明したページを開きます。</dd>
-                  </div>
-                  <div>
-                    <dt>
-                      <a href={FEEDBACK_BBS_URL} target="_blank" rel="noopener noreferrer">
-                        ご意見・ご感想の掲示板
-                      </a>
-                    </dt>
-                    <dd>ご意見やご感想を書き込める掲示板を開きます。</dd>
-                  </div>
-                  <div>
-                    <dt>
-                      <a href={AUTHOR_SITE_URL} target="_blank" rel="noopener noreferrer">
-                        作者サイト
-                      </a>
-                    </dt>
-                    <dd>作者の公式サイトを開きます。</dd>
-                  </div>
-                  <div class="app-facts-start">
-                    <dt>利用回数</dt>
-                    <dd class="app-usage-count">
-                      {usageCount() === null
-                        ? '取得できませんでした'
-                        : `${usageCount()?.toLocaleString('ja-JP')} 回`}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>バージョン</dt>
-                    <dd class="app-version">{APP_RELEASE_DATE}</dd>
-                  </div>
-                </dl>
-              </div>
-            </Show>
-            {/* Issue #139: 自動で閉じるまでの円。パネルの中なので、ここのタップでも数え直す */}
-            <IdleRing
-              progress={caregiverIdleProgress}
-              caption={['操作しないまま', '60秒たつと、', 'ホームに戻ります。']}
-            />
-          </div>
-        </div>
+        <CaregiverMenu
+          settings={settings}
+          updateSettings={updateSettings}
+          resetSection={resetSection}
+          replaceSettings={replaceSettings}
+          behaviorNotes={behaviorNotes}
+          wakeLockStatus={wakeLockStatus}
+          offlineReadyStatus={offlineReadyStatus}
+          usageCount={usageCount}
+          photo={photo}
+          photoStatus={photoStatus}
+          onPhotoFile={(file) => {
+            void choosePhoto(file)
+          }}
+          onRemovePhoto={removePhoto}
+          onResetDisplayTab={() => {
+            resetSection('display')
+            clearPhoto()
+            setPhoto(null)
+            setPhotoStatus('')
+          }}
+          inputTest={inputTest}
+          pointerTest={pointerTest}
+          onClearInputTest={() => {
+            setInputTest(INITIAL_INPUT_TEST)
+            setPointerTest(INITIAL_POINTER_TEST)
+          }}
+          caregiverTab={caregiverTab}
+          onSelectTab={handleCaregiverTabSelect}
+          onTabNavKey={(code) => dispatch.setTabNavKeyCode(code)}
+          caregiverIdleProgress={caregiverIdleProgress}
+          viewportSize={viewportSize}
+          onClose={closeCaregiverMenu}
+        />
       </Show>
     </main>
-  )
-}
-
-/** 介助者メニュー「使用準備」の1行。操作できない状態表示なので、ボタンに見える囲みにしない(Issue #111) */
-function StatusRow(props: { label: string; ok: boolean }) {
-  // 「項目: 値 — 必要な対応」を、状態と対応に分けて出す
-  const parts = () => props.label.split(' — ')
-  return (
-    <p class="caregiver-status" classList={{ warn: !props.ok }}>
-      <span class="caregiver-status-mark" aria-hidden="true">
-        {props.ok ? '✓' : '!'}
-      </span>
-      <span class="caregiver-status-text">
-        <span>{parts()[0]}</span>
-        <Show when={parts()[1]}>
-          <span class="caregiver-status-todo">{parts()[1]}</span>
-        </Show>
-      </span>
-    </p>
-  )
-}
-
-/**
- * タブごとの「初期値に戻す」(Issue #117)。2 回押しで実行する。1 回目は、どのタブの何が戻るかを表示するだけ。
- * タブ切替・メニューを閉じるとこのコンポーネントごと消えるので、確認状態も解除される。
- */
-function TabReset(props: { tabLabel: string; targets: string; onReset: () => void }) {
-  const [armed, setArmed] = createSignal(false)
-  const [done, setDone] = createSignal(false)
-  const press = () => {
-    if (!armed()) {
-      setDone(false)
-      setArmed(true)
-      return
-    }
-    setArmed(false)
-    props.onReset()
-    setDone(true)
-  }
-  return (
-    <div class="caregiver-reset">
-      <Show when={armed()}>
-        <p class="caregiver-status warn" role="status">
-          <span class="caregiver-status-text">
-            「{props.tabLabel}」タブの設定が初期値に戻ります。対象は{props.targets}
-            です。元に戻せません。ほかのタブの設定は変わりません。よければもう一度押してください。
-          </span>
-        </p>
-      </Show>
-      <Show when={done()}>
-        <p class="caregiver-status" role="status">
-          <span class="caregiver-status-text">
-            「{props.tabLabel}」タブの設定を初期値に戻しました。
-          </span>
-        </p>
-      </Show>
-      <div class="phrase-actions">
-        <Show when={armed()}>
-          <button
-            type="button"
-            class="caregiver-action caregiver-reset-cancel"
-            onClick={() => setArmed(false)}
-          >
-            やめる
-          </button>
-        </Show>
-        <button type="button" class="caregiver-action caregiver-reset-button" onClick={press}>
-          {armed() ? 'もう一度押すと初期値に戻す' : `「${props.tabLabel}」タブの設定を初期値に戻す`}
-        </button>
-      </div>
-    </div>
   )
 }
 
