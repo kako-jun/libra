@@ -2,6 +2,8 @@
 
 Historical measurement logs moved out of `DESIGN.md` by Issue #105. This file is a **record, not the canon**: values here were measured at the time of the issues noted and may describe screens, names or layouts that have since changed (for example the pre-#203 home and the 「快・要望」 screen). For current tokens, rules and rationale, see `DESIGN.md`; for current requirements, see `docs/requirements.md`.
 
+Note on section numbers: the section numbers used in this file (§2, §4, §9, §10, §11, and this file's own §10/§11 headings) are the section numbers of `DESIGN.md` as they stood when the measurements were recorded; they are kept so the records stay traceable to the text they were measured against.
+
 ## 10. Guidance band measurements (Issue #58)
 
 **Not re-measured after Issues #109, #110, #113-#115, #120, #121, #123 (2026-11), except the tile label sizes and cell sizes of the home and the letter board (current values in §4, "Three grid kinds").** Those changes alter the message panel (arrows, a taller label row), the guidance spacing, the home grid and the tile content (icons). The other figures in §10 and §11 below were measured before them and are kept as a record, not as the current value. The only checks done after them were in Chromium on a production build (no measurement tables); real touch devices and real switches have not been verified.
