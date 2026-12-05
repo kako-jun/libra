@@ -38,7 +38,7 @@ const AWAIT_TOUCH = '画面に触れるかキーを押すと、振動を再開�
 const DEBOUNCE_DEFAULT =
   '0.5秒以内に続けて押しても数えません。うっかり二度押しするのを防ぐためです。画面が切り替わった直後も同じです。モールス入力には当てはまりません。'
 const AUDITORY =
-  '伝えたことの読み上げは、直後の1回分は途中で切れません。その後は、次の読み上げで途中で切れることがあります。'
+  '伝えたことの読み上げは、途中で切れません。枠が移るたびの読み上げは、伝えたことの読み上げが終わってから始まります。ただし、読み上げがとても長く続くときは、安全のため、途中で終わることがあります。'
 const SCREEN_CHANGE = '押している間に画面やパネルの並びが変わると、その押し方は数えません。モールス入力には当てはまりません。'
 
 type SettingsOverride = Partial<ScreenNotesContext['settings'] & BehaviorNotesContext['settings']>

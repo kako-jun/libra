@@ -4,9 +4,9 @@
 import { PHRASES_VERSION, PHRASE_GROUPS, normalizePhraseSets, type PhraseSets } from './phrases'
 import type { ActivateOn } from './switchInput'
 import {
-  HAPTIC_SOUND_MODES,
+  SCAN_SIGNAL_MODES,
   HAPTIC_STRENGTHS,
-  type HapticSoundMode,
+  type ScanSignalMode,
   type HapticStrength,
 } from './feedback'
 
@@ -38,8 +38,8 @@ export interface Settings {
   hapticsEnabled: boolean
   /** 振動の強さ(パターンの振動する長さ)。既定 standard */
   hapticsStrength: HapticStrength
-  /** 効果音の鳴らし方。既定 fallback(振動の代わりにだけ鳴らす) */
-  hapticSoundMode: HapticSoundMode
+  /** Issue #219: 黄色い枠が移るときの知らせ方。既定 sound(音で知らせる)。振動は音の代わり */
+  scanSignalMode: ScanSignalMode
   /** Issue #14: モールス入力を使うか。既定 OFF(上級者向け。ホームに入口が出るのは ON のときだけ) */
   morseEnabled: boolean
   /** モールス: 長押し(－)とみなす押下時間(ms)。既定 500、範囲 150〜1500 */
@@ -76,7 +76,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pressMode: 'tile',
   hapticsEnabled: true,
   hapticsStrength: 'standard',
-  hapticSoundMode: 'fallback',
+  scanSignalMode: 'sound',
   morseEnabled: false,
   morseDashMs: 500,
   morseLetterGapMs: 1500,
@@ -111,7 +111,7 @@ export const SETTINGS_SECTION_KEYS: Record<SettingsSection, readonly (keyof Sett
     'voiceMode',
     'hapticsEnabled',
     'hapticsStrength',
-    'hapticSoundMode',
+    'scanSignalMode',
   ],
   display: ['fontSize', 'theme', 'highContrast'],
   phrases: ['phrases', 'phrasesVersion'],
@@ -144,7 +144,7 @@ type EnumKey =
   | 'activateOn'
   | 'pressMode'
   | 'hapticsStrength'
-  | 'hapticSoundMode'
+  | 'scanSignalMode'
   | 'voiceMode'
   | 'fontSize'
   | 'theme'
@@ -173,7 +173,7 @@ export const ENUM_OPTIONS: Record<EnumKey, readonly string[]> = {
   activateOn: ['press', 'release'] satisfies ActivateOn[],
   pressMode: ['tile', 'anywhere'] satisfies PressMode[],
   hapticsStrength: HAPTIC_STRENGTHS,
-  hapticSoundMode: HAPTIC_SOUND_MODES,
+  scanSignalMode: SCAN_SIGNAL_MODES,
   voiceMode: ['off', 'tone', 'short', 'full'] satisfies VoiceMode[],
   fontSize: ['standard', 'large', 'xlarge'] satisfies FontSize[],
   theme: ['light', 'dark', 'auto'] satisfies Theme[],
@@ -219,7 +219,7 @@ export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTI
     pressMode: choice('pressMode'),
     hapticsEnabled: bool('hapticsEnabled'),
     hapticsStrength: choice('hapticsStrength'),
-    hapticSoundMode: choice('hapticSoundMode'),
+    scanSignalMode: choice('scanSignalMode'),
     morseEnabled: bool('morseEnabled'),
     morseDashMs: num('morseDashMs'),
     morseLetterGapMs: num('morseLetterGapMs'),

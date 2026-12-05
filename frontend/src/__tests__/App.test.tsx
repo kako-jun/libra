@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
-import App from '../App'
+import App, { transmissionGuardFallbackMs } from '../App'
 import * as wakeLockModule from '../lib/wakeLock'
 import * as offlineReadyModule from '../lib/offlineReady'
 import { chooseRadio, radioByName } from './appTestKit'
@@ -1104,21 +1104,70 @@ describe('App', () => {
     return calls[calls.length - 1]?.[0]
   }
 
-  it('Issue #13: はい(長め1回)といいえ(長め2回)を別パターンで返す', () => {
+  it('Issue #219: はい・いいえを選んでも振動しない(自分の操作への合図は出さない)', () => {
     const { container } = render(() => <App />)
+    vibrateMock().mockClear()
     selectByLabel(container, 'はい')
-    expect(lastVibration()).toEqual(HAPTIC_PATTERNS.yes)
+    expect(vibrateMock()).not.toHaveBeenCalled()
     vi.advanceTimersByTime(HEAD_HOLD_MS)
     selectByLabel(container, 'いいえ')
-    expect(lastVibration()).toEqual(HAPTIC_PATTERNS.no)
+    expect(vibrateMock()).not.toHaveBeenCalled()
   })
 
-  it('Issue #13: 画面遷移(受理)は軽い短い振動、緊急は専用パターン', () => {
+  it('Issue #219: 画面遷移(受理)では振動せず、緊急は専用パターン', () => {
     const { container } = render(() => <App />)
+    vibrateMock().mockClear()
     selectByLabel(container, '不快')
-    expect(lastVibration()).toEqual(HAPTIC_PATTERNS.accepted)
+    expect(vibrateMock()).not.toHaveBeenCalled()
     selectByLabel(container, '緊急')
     expect(lastVibration()).toEqual(HAPTIC_PATTERNS.emergency)
+  })
+
+  it('Issue #219: 黄色い枠が移るたびに合図が出る(既定は音だけ。振動は出ない)', () => {
+    const { container } = render(() => <App />)
+    resumeToneAudioContext() // 実アプリは最初の pointerdown で呼ぶ
+    oscillatorStartCount = 0
+    vibrateMock().mockClear()
+    vi.advanceTimersByTime(HEAD_HOLD_MS) // 緊急 → もう一度
+    expect(oscillatorStartCount).toBeGreaterThan(0)
+    expect(vibrateMock()).not.toHaveBeenCalled()
+    expect(scanningLabel(container)).toBe('もう一度')
+  })
+
+  it('Issue #219: 知らせ方「音の代わりに振動」では、枠が移るたびに振動し、音は出ない', () => {
+    window.localStorage.setItem('libra', JSON.stringify({ scanSignalMode: 'vibration' }))
+    const { container } = render(() => <App />)
+    resumeToneAudioContext()
+    oscillatorStartCount = 0
+    vibrateMock().mockClear()
+    vi.advanceTimersByTime(HEAD_HOLD_MS) // 緊急 → もう一度
+    expect(lastVibration()).toEqual(HAPTIC_PATTERNS.scanMove)
+    expect(oscillatorStartCount).toBe(0)
+    expect(scanningLabel(container)).toBe('もう一度')
+  })
+
+  it('Issue #219: 知らせ方「知らせない」では、枠が移っても音も振動も出ない', () => {
+    window.localStorage.setItem('libra', JSON.stringify({ scanSignalMode: 'off' }))
+    render(() => <App />)
+    resumeToneAudioContext()
+    oscillatorStartCount = 0
+    vibrateMock().mockClear()
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS)
+    expect(oscillatorStartCount).toBe(0)
+    expect(vibrateMock()).not.toHaveBeenCalled()
+  })
+
+  it('Issue #219: 緊急の間は、枠が移っても合図を出さない(周期の振動だけ)', () => {
+    window.localStorage.setItem('libra', JSON.stringify({ scanSignalMode: 'both' }))
+    const { container } = render(() => <App />)
+    resumeToneAudioContext()
+    fireEvent.keyDown(window, { key: ' ' }) // 緊急
+    oscillatorStartCount = 0
+    vibrateMock().mockClear()
+    vi.advanceTimersByTime(HEAD_HOLD_MS) // 枠は移るが、合図は出ない
+    expect(oscillatorStartCount).toBe(0)
+    expect(vibrateMock()).not.toHaveBeenCalled()
+    expect(scanningLabel(container)).not.toBe('戻る')
   })
 
   it('Issue #13: 緊急の呼び出し中は警告音と同じ周期で振動し、解除で専用パターンが出て止まる', () => {
@@ -1135,51 +1184,57 @@ describe('App', () => {
     expect(vibrateMock()).not.toHaveBeenCalled()
   })
 
-  it('Issue #13: 緊急中に本人が「はい」を選んだ直後は、周期の振動が重なって打ち消さない', () => {
+  it('Issue #13・#219: 緊急中に本人が「はい」を選んでも振動は出ず、入力の直後は周期の振動も重ならない', () => {
     const { container } = render(() => <App />)
     fireEvent.keyDown(window, { key: ' ' }) // 緊急 → urgentDetail
     selectByLabel(container, '戻る') // home へ
+    vibrateMock().mockClear()
     selectByLabel(container, 'はい')
-    expect(lastVibration()).toEqual(HAPTIC_PATTERNS.yes)
-    vi.advanceTimersByTime(2900) // 周期(3秒)が来ても、直前の本人の振動を打ち消さない
-    expect(lastVibration()).toEqual(HAPTIC_PATTERNS.yes)
+    // はいを選んでも振動は出ない(自分の操作への合図は無い)。出るのは緊急まわりの振動だけ
+    for (const call of vibrateMock().mock.calls) {
+      expect([HAPTIC_PATTERNS.emergency, HAPTIC_PATTERNS.emergencyActive]).toContainEqual(call[0])
+    }
+    vi.advanceTimersByTime(2900) // 周期(3秒)が来ても、本人の入力の直後には出さない
+    expect(lastVibration()).not.toEqual(HAPTIC_PATTERNS.emergencyActive)
     vi.advanceTimersByTime(3200)
     expect(lastVibration()).toEqual(HAPTIC_PATTERNS.emergencyActive) // その後は周期の振動に戻る
   })
 
-  it('Issue #13: 設定の強さが振動パターンに反映され、OFF なら振動しない', () => {
+  it('Issue #13: 設定の強さが緊急の振動パターンに反映され、OFF なら緊急でも振動しない', () => {
     window.localStorage.setItem('libra', JSON.stringify({ hapticsStrength: 'strong' }))
     const strong = render(() => <App />)
-    selectByLabel(strong.container, 'はい')
-    expect(lastVibration()).toEqual(feedbackPattern('yes', 'strong'))
+    selectByLabel(strong.container, '緊急')
+    expect(lastVibration()).toEqual(feedbackPattern('emergency', 'strong'))
     strong.unmount()
     cleanup()
 
     window.localStorage.setItem('libra', JSON.stringify({ hapticsEnabled: false }))
     vibrateMock().mockClear()
     const off = render(() => <App />)
-    selectByLabel(off.container, 'はい')
+    selectByLabel(off.container, '緊急')
     expect(vibrateMock()).not.toHaveBeenCalled()
   })
 
-  it('Issue #13: 触覚OFFで音声モードが「効果音だけ」のときは、従来の短い振動を出す', () => {
+  it('Issue #219: 触覚OFFで音声モードが「効果音だけ」でも、伝達では振動しない(旧来の 35ms の振動は廃止)', () => {
     window.localStorage.setItem(
       'libra',
       JSON.stringify({ hapticsEnabled: false, voiceMode: 'tone' }),
     )
     const { container } = render(() => <App />)
+    vibrateMock().mockClear()
     selectByLabel(container, 'はい')
-    expect(lastVibration()).toBe(35)
+    expect(vibrateMock()).not.toHaveBeenCalled()
   })
 
-  it('Issue #13: 触覚ONでは、音声モード「効果音だけ」の短い振動がはい/いいえのパターンを打ち消さない', () => {
+  it('Issue #219: 触覚ONでは、音声モード「効果音だけ」でもはい/いいえで振動しない', () => {
     window.localStorage.setItem('libra', JSON.stringify({ voiceMode: 'tone' }))
     const { container } = render(() => <App />)
+    vibrateMock().mockClear()
     selectByLabel(container, 'はい')
-    expect(lastVibration()).toEqual(HAPTIC_PATTERNS.yes)
+    expect(vibrateMock()).not.toHaveBeenCalled()
   })
 
-  it('効果音: 振動 OFF でも「音と振動」タブに効果音の欄が出て、隠れるのは振動の強さだけ', () => {
+  it('知らせ方: 振動 OFF でも「音と振動」タブに知らせ方の欄が出て、隠れるのは振動の強さだけ', () => {
     window.localStorage.setItem('libra', JSON.stringify({ hapticsEnabled: false }))
     const { container } = render(() => <App />)
     openCaregiverMenu(container)
@@ -1190,54 +1245,39 @@ describe('App', () => {
       (g) => document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent,
     )
     expect(groupLabels).toContain('音声モード')
-    expect(groupLabels).toContain('効果音')
+    expect(groupLabels).toContain('枠が移るときの知らせ方')
     expect(groupLabels).not.toContain('振動の強さ')
-    const soundGroup = groups.find(
+    const signalGroup = groups.find(
       (g) =>
-        document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent === '効果音',
+        document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent ===
+        '枠が移るときの知らせ方',
     ) as HTMLElement
-    expect(soundGroup.querySelectorAll('input[type="radio"]')).toHaveLength(3)
-    // チェックボックスは「本人に振動で知らせる」の 1 つだけ(旧い効果音のチェックボックスは無い)
+    expect(signalGroup.querySelectorAll('input[type="radio"]')).toHaveLength(4)
+    // チェックボックスは「振動を使う」の 1 つだけ
     expect(panel.querySelectorAll('input[type="checkbox"]')).toHaveLength(1)
-    expect(panel.textContent).not.toContain('振動に加えて、いつも短い効果音でも知らせる')
-    expect(panel.textContent).not.toContain('音声モードが「読まない」でも短い効果音で知らせる')
-    chooseRadio(soundGroup, '鳴らさない')
+    chooseRadio(signalGroup, '知らせない')
     const s = JSON.parse(window.localStorage.getItem('libra') ?? '{}')
-    expect(s.hapticSoundMode).toBe('never')
+    expect(s.scanSignalMode).toBe('off')
     expect(s.hapticsEnabled).toBe(false)
   })
 
-  it('効果音「いつも鳴らす」: 振動 OFF でも「はい」で音が鳴り、振動はしない', () => {
+  it('知らせ方「音の代わりに振動」: 振動できない端末では、枠が移ると音で代替する', () => {
     window.localStorage.setItem(
       'libra',
-      JSON.stringify({ hapticsEnabled: false, hapticSoundMode: 'always' }),
-    )
-    resumeToneAudioContext() // 実アプリは最初の pointerdown で呼ぶ
-    const { container } = render(() => <App />)
-    oscillatorStartCount = 0
-    vibrateMock().mockClear()
-    selectByLabel(container, 'はい')
-    expect(vibrateMock()).not.toHaveBeenCalled()
-    expect(oscillatorStartCount).toBeGreaterThan(0)
-  })
-
-  it('効果音 fallback: 振動できない端末では、音声モード OFF でも「はい」で音が鳴る', () => {
-    window.localStorage.setItem(
-      'libra',
-      JSON.stringify({ voiceMode: 'off', hapticSoundMode: 'fallback' }),
+      JSON.stringify({ voiceMode: 'off', scanSignalMode: 'vibration' }),
     )
     delete (navigator as unknown as { vibrate?: unknown }).vibrate
     resumeToneAudioContext()
-    const { container } = render(() => <App />)
+    render(() => <App />)
     oscillatorStartCount = 0
-    selectByLabel(container, 'はい')
+    vi.advanceTimersByTime(HEAD_HOLD_MS) // 枠が移る
     expect(oscillatorStartCount).toBeGreaterThan(0)
   })
 
-  it('効果音「鳴らさない」: 振動できない端末でも音は鳴らず、読み上げはされる', () => {
+  it('知らせ方「知らせない」: 振動できない端末でも枠の移動で音は鳴らず、伝達の読み上げはされる', () => {
     window.localStorage.setItem(
       'libra',
-      JSON.stringify({ voiceMode: 'full', hapticSoundMode: 'never' }),
+      JSON.stringify({ voiceMode: 'full', scanSignalMode: 'off' }),
     )
     delete (navigator as unknown as { vibrate?: unknown }).vibrate
     resumeToneAudioContext()
@@ -1251,25 +1291,10 @@ describe('App', () => {
     expect(speak).toHaveBeenCalled()
   })
 
-  it('音声モードが「効果音だけ」でも、効果音を「鳴らさない」にすると合図の音は出ない（振動は出る）', () => {
-    window.localStorage.setItem(
-      'libra',
-      JSON.stringify({ voiceMode: 'tone', hapticSoundMode: 'never' }),
-    )
-    resumeToneAudioContext() // 実アプリは最初の pointerdown で呼ぶ
-    const { container } = render(() => <App />)
-    oscillatorStartCount = 0
-    vibrateMock().mockClear()
-    selectByLabel(container, 'はい')
-    expect(oscillatorStartCount).toBe(0)
-    expect(vibrateMock()).toHaveBeenCalled()
-    expect(lastVibration()).toEqual(HAPTIC_PATTERNS.yes)
-  })
-
   it('旧キーだけの保存値で設定を変えると、保存される JSON に旧キーが残らない', () => {
     window.localStorage.setItem(
       'libra',
-      JSON.stringify({ hapticSoundAlso: true, hapticSoundWhenVoiceOff: true }),
+      JSON.stringify({ hapticSoundMode: 'never', hapticSoundAlso: true, hapticSoundWhenVoiceOff: true }),
     )
     const { container } = render(() => <App />)
     openCaregiverMenu(container)
@@ -1277,7 +1302,9 @@ describe('App', () => {
     const panel = container.querySelector('.caregiver-tabpanel') as HTMLElement
     chooseRadio(panel, '全部読む')
     const s = JSON.parse(window.localStorage.getItem('libra') ?? '{}')
-    expect(s.hapticSoundMode).toBe('fallback')
+    // Issue #219: 旧 hapticSoundMode は引き継がない(後方互換なし)。既定の sound から始める
+    expect(s.scanSignalMode).toBe('sound')
+    expect(s).not.toHaveProperty('hapticSoundMode')
     expect(s).not.toHaveProperty('hapticSoundAlso')
     expect(s).not.toHaveProperty('hapticSoundWhenVoiceOff')
   })
@@ -1711,7 +1738,7 @@ describe('App', () => {
     expect(lastUtterance.text).not.toContain('・')
   })
 
-  it('S-new-1/nit: 伝達の読み上げは画面遷移直後の読み上げ1回だけ打ち切られず、その次のカーソル移動は通常どおりcancelされる', () => {
+  it('Issue #101: 伝達の読み上げはスキャン読み上げに一切打ち切られず、保留分は伝達の終了後に読まれる', () => {
     const { container } = render(() => <App />)
     const button = container.querySelector('.caregiver-button') as HTMLElement
     fireEvent.pointerDown(button)
@@ -1734,22 +1761,247 @@ describe('App', () => {
     const cancel = (window as unknown as { speechSynthesis: { cancel: ReturnType<typeof vi.fn> } })
       .speechSynthesis.cancel as ReturnType<typeof vi.fn>
     const calls: string[] = []
-    speak.mockImplementation((utterance: { text: string }) => calls.push(`speak:${utterance.text}`))
+    const utterances: { text: string; onend?: () => void }[] = []
+    speak.mockImplementation((utterance: { text: string; onend?: () => void }) => {
+      calls.push(`speak:${utterance.text}`)
+      utterances.push(utterance)
+    })
     cancel.mockImplementation(() => calls.push('cancel'))
 
     fireEvent.keyDown(window, { key: ' ' }) // はい選択(announce) → home先頭(緊急)へ遷移(goTo)
 
-    // announce('はい') が cancel してから speak し、goTo直後の先頭読み上げ(緊急)は
-    // それを打ち切らずに(cancel を挟まず)後ろに積まれる
-    const yesIndex = calls.indexOf('speak:はい。')
-    expect(yesIndex).toBeGreaterThanOrEqual(0)
-    expect(calls[yesIndex + 1]).toBe('speak:緊急')
+    // announce('はい') 自身の cancel + speak だけ。goTo 直後の先頭読み上げ(緊急)は
+    // 伝達の発話中なので、cancel されず speak もされず保留される
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+    const transmission = utterances[utterances.length - 1]
+    expect(transmission.text).toBe('はい。')
 
-    // nit: 素通しは1回だけ。その次の通常のカーソル移動の読み上げは従来どおり cancel される
-    // (この時点の home は伝達直後の1周なので、先頭の緊急の次は index1=もう一度)
+    // 先頭待機が明けてカーソルが進んでも(もう一度 → はい)、伝達の発話中は一切割り込まない。
+    // カーソル自体の進行(タイミング)は従来どおり
     vi.advanceTimersByTime(HEAD_HOLD_MS)
+    expect(scanningLabel(container)).toBe('もう一度')
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(scanningLabel(container)).toBe('はい')
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+
+    // 伝達が終わると、保留されていた最新の項目(はい)が読まれる
+    transmission.onend?.()
+    expect(calls[calls.length - 2]).toBe('cancel')
+    expect(calls[calls.length - 1]).toBe('speak:はい')
+
+    // その後は通常のスキャン読み上げに戻る(次のカーソル移動は cancel + speak)
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(calls[calls.length - 2]).toBe('cancel')
+    expect(calls[calls.length - 1]).toBe('speak:いいえ')
+  })
+
+  it('Issue #101: 伝達の終了イベントが来なくても、保険の上限でスキャン読み上げが再開する(デッドロックしない)', () => {
+    const { container } = render(() => <App />)
+    enableAuditoryScanAndFullVoice(container)
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
+
+    const { calls } = captureSpeechCalls()
+    fireEvent.keyDown(window, { key: ' ' }) // はい選択(announce)。この utterance の onend は発火させない
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+
+    // 上限(「はい。」= 3字 → 15秒の下限)を超えると保留が解け、スキャン読み上げが再開する
+    vi.advanceTimersByTime(16_000)
+    expect(calls.length).toBeGreaterThan(2)
+    const callsAfterFallback = calls.length
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(calls.length).toBeGreaterThan(callsAfterFallback)
+    expect(calls[calls.length - 2]).toBe('cancel')
+  })
+
+  it('Issue #101: 保険でガードが解除された後に遅れて来た伝達の onend/onerror では、保留分は二度読まれない', () => {
+    const { container } = render(() => <App />)
+    enableAuditoryScanAndFullVoice(container)
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
+
+    const { calls, utterances } = captureSpeechCalls()
+    fireEvent.keyDown(window, { key: ' ' }) // はい選択(announce)。先頭項目(緊急)が保留される
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+    const transmission = utterances[utterances.length - 1]
+    expect(transmission.text).toBe('はい。')
+
+    // 伝達の発話中はカーソルが進んでも一切割り込まず、最新の項目(はい)まで保留が差し替わる
+    vi.advanceTimersByTime(HEAD_HOLD_MS)
+    expect(scanningLabel(container)).toBe('もう一度')
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(scanningLabel(container)).toBe('はい')
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+
+    // 終了イベントを発火させないまま保険の上限(「はい。」= 3字 → 15秒)まで進めると、
+    // ガードが解除され、その時点の最新の保留項目(もう一度)がちょうど1回だけ読まれる。
+    // (上限までの残り時間の間にカーソルは いいえ→返事→不快→要望→その他→緊急→もう一度 と進む)
+    vi.advanceTimersByTime(transmissionGuardFallbackMs(3) - (HEAD_HOLD_MS + INTERVAL_MS))
+    expect(calls).toEqual(['cancel', 'speak:はい。', 'cancel', 'speak:もう一度'])
+    expect(calls.filter((c) => c === 'speak:もう一度')).toHaveLength(1)
+
+    // ここへ遅れて伝達の onend / onerror が来ても、保留分は二度読まれない。
+    // 呼び出し列そのもの(順序と回数)が変わらないことを見る
+    const callsAfterFallback = [...calls]
+    transmission.onend?.()
+    expect(calls).toEqual(callsAfterFallback)
+    transmission.onerror?.()
+    expect(calls).toEqual(callsAfterFallback)
+    expect(calls.filter((c) => c === 'speak:もう一度')).toHaveLength(1)
+
+    // identity check(releaseTransmissionGuard が自分の伝達でない終了イベントを弾くこと)自体を
+    // 固定する部分: 保留の消費だけなら上の検証は通ってしまうので、新しい伝達の保留中に
+    // 古い伝達の終了イベントが再び遅れて来ても、新しい保留が解けないことを確かめる。
+    // カーソルは「もう一度」にいるので、そのまま押すと「はい。」がもう一度伝達される
+    fireEvent.keyDown(window, { key: ' ' }) // 2回目の伝達(もう一度)
+    expect(calls).toEqual([...callsAfterFallback, 'cancel', 'speak:はい。'])
+    const secondTransmission = utterances[utterances.length - 1]
+    expect(secondTransmission.text).toBe('はい。')
+    expect(secondTransmission).not.toBe(transmission)
+
+    vi.advanceTimersByTime(HEAD_HOLD_MS)
+    expect(scanningLabel(container)).toBe('もう一度')
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(scanningLabel(container)).toBe('はい')
+    const callsDuringSecond = [...calls]
+    transmission.onend?.() // 古い伝達の終了イベント(遅延・重複)
+    expect(calls).toEqual(callsDuringSecond) // 新しい保留(はい)はまだ読まれない
+    transmission.onerror?.()
+    expect(calls).toEqual(callsDuringSecond)
+
+    // 新しい伝達自身が終わると、保留されていた最新の項目(はい)が1回だけ読まれる
+    secondTransmission.onend?.()
+    expect(calls).toEqual([...callsDuringSecond, 'cancel', 'speak:はい'])
+  })
+
+  it('Issue #101: 伝達の onerror でもガードが解除され、保留されていた最新の項目が読まれる', () => {
+    const { container } = render(() => <App />)
+    enableAuditoryScanAndFullVoice(container)
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
+
+    const { calls, utterances } = captureSpeechCalls()
+    fireEvent.keyDown(window, { key: ' ' }) // はい選択(announce) → home先頭(緊急)へ遷移(goTo)
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+    const transmission = utterances[utterances.length - 1]
+    expect(transmission.text).toBe('はい。')
+
+    // 伝達の発話中はカーソルが進んでも一切割り込まない(onend のテストと同じ前提)
+    vi.advanceTimersByTime(HEAD_HOLD_MS)
+    expect(scanningLabel(container)).toBe('もう一度')
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(scanningLabel(container)).toBe('はい')
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+
+    // onend ではなく onerror が来ても、ガードは解けて保留されていた最新の項目(はい)が読まれる
+    transmission.onerror?.()
+    expect(calls[calls.length - 2]).toBe('cancel')
+    expect(calls[calls.length - 1]).toBe('speak:はい')
+
+    // その後は通常のスキャン読み上げに戻る
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(calls[calls.length - 2]).toBe('cancel')
+    expect(calls[calls.length - 1]).toBe('speak:いいえ')
+  })
+
+  it('Issue #101: 保留中に聴覚スキャンを OFF にすると、保留分は伝達の終了時に読まれない', () => {
+    const { container } = render(() => <App />)
+    enableAuditoryScanAndFullVoice(container)
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
+
+    const { calls, utterances } = captureSpeechCalls()
+    fireEvent.keyDown(window, { key: ' ' }) // はい選択(announce)。先頭項目(緊急)が保留される
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+    const transmission = utterances[utterances.length - 1]
+
+    // 伝達の発話中に介助者メニューを開き、聴覚スキャンを OFF にして閉じる
+    const button = container.querySelector('.caregiver-button') as HTMLElement
+    fireEvent.pointerDown(button)
+    fireEvent.click(button) // 開いたタップの click は、開いた直後のパネルへは届かない(Issue #112)
+    vi.advanceTimersByTime(2000) // メニューが開く
+    selectCaregiverTab(container, '選び方')
+    const checkbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement
+    fireEvent.click(checkbox) // 聴覚スキャンOFF
+    const closeButton = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === '閉じる',
+    ) as HTMLElement
+    fireEvent.click(closeButton) // home へ戻る(聴覚スキャンOFFなので先頭読み上げは無い)
+
+    // メニューを閉じた時点で flush 判定の条件(メニュー表示中)は外れているので、
+    // ここで読まれないのは聴覚スキャン OFF の判定によるものだけになる
+    const callsBeforeEnd = [...calls]
+    transmission.onend?.()
+    expect(calls).toEqual(callsBeforeEnd) // 保留されていた緊急は読まれない
+  })
+
+  it('Issue #101: 介助者メニューを開いている間に伝達が終わっても、保留分は読まれない', () => {
+    const { container } = render(() => <App />)
+    enableAuditoryScanAndFullVoice(container)
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
+
+    const { calls, utterances } = captureSpeechCalls()
+    fireEvent.keyDown(window, { key: ' ' }) // はい選択(announce)。先頭項目(緊急)が保留される
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+    const transmission = utterances[utterances.length - 1]
+
+    // 介助者メニューを開いたまま伝達を終わらせる(メニュー表示中はスキャンの読み上げをしない)
+    const button = container.querySelector('.caregiver-button') as HTMLElement
+    fireEvent.pointerDown(button)
+    fireEvent.click(button)
+    vi.advanceTimersByTime(2000) // メニューが開く
+    expect(container.querySelector('.caregiver-panel')).not.toBeNull()
+
+    const callsBeforeEnd = [...calls]
+    transmission.onend?.()
+    expect(calls).toEqual(callsBeforeEnd) // 保留されていた緊急は読まれない
+  })
+
+  it('Issue #101: 保険の上限 transmissionGuardFallbackMs は 10秒+1秒/字、下限15秒・上限120秒', () => {
+    expect(transmissionGuardFallbackMs(0)).toBe(15_000) // 10秒+0字 では下限15秒に張り付く
+    expect(transmissionGuardFallbackMs(5)).toBe(15_000) // ちょうど下限(10秒+5秒)
+    expect(transmissionGuardFallbackMs(6)).toBe(16_000) // 公式どおり 10秒+6秒
+    expect(transmissionGuardFallbackMs(50)).toBe(60_000) // 公式どおり 10秒+50秒
+    expect(transmissionGuardFallbackMs(110)).toBe(120_000) // ちょうど上限(10秒+110秒)
+    expect(transmissionGuardFallbackMs(200)).toBe(120_000) // 上限120秒に張り付く
+  })
+
+  it('Issue #101: 保留中の2回目の伝達が優先され、古い伝達の終了イベントでは保留は解けない', () => {
+    const { container } = render(() => <App />)
+    enableAuditoryScanAndFullVoice(container)
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // home index2=はい
+
+    const { calls, utterances } = captureSpeechCalls()
+    fireEvent.keyDown(window, { key: ' ' }) // はい選択(1回目の伝達)
+    expect(calls).toEqual(['cancel', 'speak:はい。'])
+    const firstTransmission = utterances[utterances.length - 1]
+
+    // 保留中に、先頭の「緊急」を選ぶ(2回目の伝達=緊急)。伝達側は前の伝達を cancel してよい
+    vi.advanceTimersByTime(600) // 連打無視を超える。カーソルはまだ先頭(緊急)
+    fireEvent.keyDown(window, { key: ' ' })
+    const emergencyIndex = calls.indexOf('speak:緊急です。来てください。')
+    expect(emergencyIndex).toBeGreaterThanOrEqual(0)
+    expect(calls[emergencyIndex - 1]).toBe('cancel')
+    const secondTransmission = utterances[utterances.length - 1]
+    expect(secondTransmission.text).toBe('緊急です。来てください。')
+
+    // 古い伝達の onend が遅れて来ても、新しい伝達のガードは解けない(何も読まれない)
+    const callsBeforeStaleEnd = calls.length
+    firstTransmission.onend?.()
+    expect(calls.length).toBe(callsBeforeStaleEnd)
+
+    // 新しい伝達が終わると、保留されていた最新の項目(緊急詳細の先頭=戻る)が読まれる
+    secondTransmission.onend?.()
+    expect(calls[calls.length - 1]).toBe('speak:戻る')
+  })
+
+  it('Issue #101: 伝達が無いときのスキャン読み上げは従来どおり(進むたびに cancel + speak)', () => {
+    const { container } = render(() => <App />)
+    enableAuditoryScanAndFullVoice(container)
+
+    const { calls } = captureSpeechCalls()
+    vi.advanceTimersByTime(HEAD_HOLD_MS) // 先頭待機明け: index1=もう一度
     expect(calls[calls.length - 2]).toBe('cancel')
     expect(calls[calls.length - 1]).toBe('speak:もう一度')
+    vi.advanceTimersByTime(INTERVAL_MS)
+    expect(calls[calls.length - 2]).toBe('cancel')
+    expect(calls[calls.length - 1]).toBe('speak:はい')
   })
 
   // 聴覚スキャンON + 音声モード全部読む にして介助者メニューを閉じるところまでの共通セットアップ
@@ -1769,18 +2021,24 @@ describe('App', () => {
     fireEvent.click(closeButton) // home へ戻る(この goTo は検証対象外)
   }
 
-  function captureSpeechCalls(): string[] {
+  type CapturedUtterance = { text: string; onend?: () => void; onerror?: () => void }
+
+  function captureSpeechCalls(): { calls: string[]; utterances: CapturedUtterance[] } {
     const speak = (window as unknown as { speechSynthesis: { speak: ReturnType<typeof vi.fn> } })
       .speechSynthesis.speak as ReturnType<typeof vi.fn>
     const cancel = (window as unknown as { speechSynthesis: { cancel: ReturnType<typeof vi.fn> } })
       .speechSynthesis.cancel as ReturnType<typeof vi.fn>
     const calls: string[] = []
-    speak.mockImplementation((utterance: { text: string }) => calls.push(`speak:${utterance.text}`))
+    const utterances: CapturedUtterance[] = []
+    speak.mockImplementation((utterance: CapturedUtterance) => {
+      calls.push(`speak:${utterance.text}`)
+      utterances.push(utterance)
+    })
     cancel.mockImplementation(() => calls.push('cancel'))
-    return calls
+    return { calls, utterances }
   }
 
-  it('S-new-6: 緊急詳細の読み上げが遷移直後の先頭読み上げで打ち切られない', () => {
+  it('S-new-6 / Issue #101: 緊急詳細の読み上げは先頭読み上げに打ち切られず、先頭項目は伝達の終了後に読まれる', () => {
     const { container } = render(() => <App />)
     enableAuditoryScanAndFullVoice(container)
 
@@ -1789,16 +2047,19 @@ describe('App', () => {
     // urgentDetail: 0戻る,1息ができない（成立済みの緊急タイルは重複させない）
     vi.advanceTimersByTime(HEAD_HOLD_MS) // index1=息ができない
 
-    const calls = captureSpeechCalls()
+    const { calls, utterances } = captureSpeechCalls()
     fireEvent.keyDown(window, { key: ' ' }) // 息ができない選択(announce) → home先頭(緊急)へ遷移(goTo)
 
     const detailIndex = calls.findIndex((c) => c === 'speak:緊急です。来てください。息ができない')
     expect(detailIndex).toBeGreaterThanOrEqual(0)
-    // cancel を挟まずに後ろへ積まれる
-    expect(calls[detailIndex + 1]).toBe('speak:緊急')
+    // 伝達の発話中は先頭項目(緊急)はまだ読まれない(保留)
+    expect(calls[detailIndex + 1]).toBeUndefined()
+    // 伝達が終わってから先頭項目が読まれる
+    utterances.find((u) => u.text === '緊急です。来てください。息ができない')?.onend?.()
+    expect(calls[calls.length - 1]).toBe('speak:緊急')
   })
 
-  it('S-new-6: 緊急中の伝達(はい等)の読み上げも遷移直後の先頭読み上げで打ち切られない', () => {
+  it('S-new-6 / Issue #101: 緊急中の伝達(はい等)の読み上げも先頭読み上げに打ち切られない', () => {
     const { container } = render(() => <App />)
     enableAuditoryScanAndFullVoice(container)
 
@@ -1809,12 +2070,14 @@ describe('App', () => {
     // home: 0緊急,1もう一度,2はい,3いいえ,...
     vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // index2=はい
 
-    const calls = captureSpeechCalls()
+    const { calls, utterances } = captureSpeechCalls()
     fireEvent.keyDown(window, { key: ' ' }) // はい選択(emergencyActive分岐のannounce) → home先頭(緊急)へ
 
     const yesIndex = calls.indexOf('speak:はい。')
     expect(yesIndex).toBeGreaterThanOrEqual(0)
-    expect(calls[yesIndex + 1]).toBe('speak:緊急')
+    expect(calls[yesIndex + 1]).toBeUndefined()
+    utterances.find((u) => u.text === 'はい。')?.onend?.()
+    expect(calls[calls.length - 1]).toBe('speak:緊急')
   })
 
   it('S1: 緊急詳細は積み上げ式で表示され、緊急の再選択でも消えない', () => {
@@ -1844,6 +2107,8 @@ describe('App', () => {
   })
 
   it('Issue #43: 緊急選択・緊急中の周期経過・解除のどれでも音(oscillator)が鳴らない', () => {
+    // 枠の移動の合図は切っておく(このテストは緊急が音を出さないことの確認。#219)
+    window.localStorage.setItem('libra', JSON.stringify({ scanSignalMode: 'off' }))
     const { container } = render(() => <App />)
     expect(oscillatorStartCount).toBe(0)
     fireEvent.keyDown(window, { key: ' ' }) // 緊急選択
@@ -2132,6 +2397,8 @@ describe('App', () => {
       cleanup()
 
       oscillatorStartCount = 0
+      // 枠の移動の合図は切っておく(このテストは警告音が無いことの確認。#219)
+      window.localStorage.setItem('libra', JSON.stringify({ scanSignalMode: 'off' }))
       const second = render(() => <App />)
       expect(h1Text(second.container)).toBe('選んだ内容がここに大きく出ます。')
       expect(second.container.querySelector('.emergency-details')).toBeNull()
@@ -2909,7 +3176,7 @@ describe('App', () => {
     it.each([
       ['モールス', { morseEnabled: true, morseDashMs: 900 }, 'morseEnabled', false],
       ['音と振動', { hapticsStrength: 'strong', intervalMs: 3000 }, 'hapticsStrength', 'standard'],
-      ['音と振動', { hapticSoundMode: 'never', intervalMs: 3000 }, 'hapticSoundMode', 'fallback'],
+      ['音と振動', { scanSignalMode: 'off', intervalMs: 3000 }, 'scanSignalMode', 'sound'],
     ] as const)('「%s」タブも、そのタブの設定だけを初期値に戻す', (tab, stored, key, expected) => {
       const { panel } = openTab(tab, stored)
       fireEvent.click(resetButton(panel))
@@ -2919,10 +3186,10 @@ describe('App', () => {
       if ('intervalMs' in stored) expect(s.intervalMs).toBe(3000)
     })
 
-    it('音と振動タブの確認文言には、対象として効果音が含まれる', () => {
-      const { panel } = openTab('音と振動', { hapticSoundMode: 'never' })
+    it('音と振動タブの確認文言には、対象として知らせ方が含まれる', () => {
+      const { panel } = openTab('音と振動', { scanSignalMode: 'off' })
       fireEvent.click(resetButton(panel))
-      expect(panel.textContent).toContain('対象は音声モード・本人に振動で知らせる・振動の強さ・効果音')
+      expect(panel.textContent).toContain('対象は音声モード・振動を使う・振動の強さ・枠が移るときの知らせ方')
     })
 
     it('編集済みのフレーズも、フレーズタブのリセットで既定のプリセットへ戻る', () => {

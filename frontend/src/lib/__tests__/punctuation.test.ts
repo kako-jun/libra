@@ -28,6 +28,7 @@
 //   句点の有無・種類で結果が変わらない / 通常文 | 許可
 import { describe, expect, it } from 'vitest'
 import appSrc from '../../App.tsx?raw'
+import caregiverMenuSrc from '../../CaregiverMenu.tsx?raw'
 import phraseEditorSrc from '../../PhraseEditor.tsx?raw'
 import dataSectionSrc from '../../DataSection.tsx?raw'
 import menusSrc from '../menus.ts?raw'
@@ -64,6 +65,7 @@ import { DEFAULT_SETTINGS, parseSettingsJson } from '../settings'
 
 const SOURCES: Record<string, string> = {
   'App.tsx': appSrc,
+  'CaregiverMenu.tsx': caregiverMenuSrc,
   'PhraseEditor.tsx': phraseEditorSrc,
   'DataSection.tsx': dataSectionSrc,
   'lib/menus.ts': menusSrc,
@@ -440,7 +442,8 @@ describe('Issue #46 文言の規則(静的検査)', () => {
   })
 
   it('「項目名: 値」で値が語の行は句点なし、値が文の行だけ句点あり(スリープ防止の表示)', () => {
-    const app = read('App.tsx')
+    // Issue #103: WAKE_LOCK_LABELS は介助者メニューと一緒に CaregiverMenu.tsx へ分離した
+    const app = read('CaregiverMenu.tsx')
     expect(app).toMatch(/active: '画面を消さない設定: できています',/)
     const bad = [...app.matchAll(/'画面を消さない設定: できていません — ([^']*)'/g)].map((m) => m[1])
     expect(bad.length).toBe(3)

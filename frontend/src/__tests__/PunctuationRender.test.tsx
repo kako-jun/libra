@@ -19,6 +19,7 @@ import { describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import ts from 'typescript'
 import appSrc from '../App.tsx?raw'
+import caregiverMenuSrc from '../CaregiverMenu.tsx?raw'
 import phraseEditorSrc from '../PhraseEditor.tsx?raw'
 import { chooseRadio } from './appTestKit'
 import PhraseEditor from '../PhraseEditor'
@@ -184,7 +185,12 @@ describe('Issue #46 状態値の規則(WAKE/OFFLINE)', () => {
 })
 
 describe('Issue #46 JSX テキストの静的走査(本文は句点・ラベルは句読点なし)', () => {
-  const findings = [...scanJsx('App.tsx', appSrc), ...scanJsx('PhraseEditor.tsx', phraseEditorSrc)]
+  // Issue #103: 介助者メニューの JSX は CaregiverMenu.tsx へ分離したので、走査対象に含める
+  const findings = [
+    ...scanJsx('App.tsx', appSrc),
+    ...scanJsx('CaregiverMenu.tsx', caregiverMenuSrc),
+    ...scanJsx('PhraseEditor.tsx', phraseEditorSrc),
+  ]
 
   it('走査が本文・ラベルの両方を実際に拾っている(空振りでない)', () => {
     expect(findings.filter((f) => f.kind === 'body').length).toBeGreaterThanOrEqual(10)

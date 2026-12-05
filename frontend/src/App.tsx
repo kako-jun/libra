@@ -20,19 +20,15 @@ import {
   transmissionTone,
   type Tone,
 } from './lib/menus'
-import { advanceIdleSteps } from './lib/idleLaps'
 import { computeBusy, registerAppBusy } from './lib/appBusy'
 import { press, resync, startScan, tick, type ScanConfig, type ScanState } from './lib/scan'
 import {
-  DEBOUNCE_MS_MIN,
-  MORSE_WORD_GAP_MARGIN_MS,
   loadSettings,
   resetSettingsSection,
   saveSettings,
   type Settings,
   type SettingsSection,
 } from './lib/settings'
-import { initToneVisibilityResume, resumeToneAudioContext } from './lib/tone'
 import { initWakeLock, type WakeLockStatus } from './lib/wakeLock'
 import {
   initOfflineReadyWatch,
@@ -41,30 +37,19 @@ import {
 } from './lib/offlineReady'
 import { computeGridLayout } from './lib/gridLayout'
 import { applyHeadingFit } from './lib/fitHeading'
-import PhraseEditor from './PhraseEditor'
-import { DataSection } from './DataSection'
 import TileIcon from './TileIcon'
+import CaregiverMenu, { type CaregiverTabId } from './CaregiverMenu'
+
+export { OFFLINE_READY_LABELS, WAKE_LOCK_LABELS } from './CaregiverMenu'
 import TilePreview from './TilePreview'
-import RangeField from './RangeField'
-import ChoiceField from './ChoiceField'
-import InstallSection from './InstallSection'
 import IdleRing from './IdleRing'
 import { lapProgress, timeProgress } from './lib/idleProgress'
 import { clearPhoto, fileToPhotoDataUrl, loadPhoto, savePhoto } from './lib/photo'
-import {
-  APP_RELEASE_DATE,
-  AUTHOR_SITE_URL,
-  FEEDBACK_BBS_URL,
-  FONT_LICENSE_URL,
-  USER_GUIDE_URL,
-  fetchUsageCount,
-} from './lib/appInfo'
+import { fetchUsageCount } from './lib/appInfo'
 import { createSwitchInput } from './lib/switchInput'
-import { EMERGENCY_MESSAGE, PHRASE_GROUPS, PHRASE_GROUP_LABELS } from './lib/phrases'
+import { EMERGENCY_MESSAGE } from './lib/phrases'
 import {
   EMERGENCY_REPEAT_MS,
-  HAPTIC_SOUND_MODES,
-  HAPTIC_STRENGTHS,
   canVibrate,
   playFeedback,
   type FeedbackEvent,
@@ -79,84 +64,38 @@ import {
   type MorseSymbol,
 } from './lib/morse'
 import { buildBehaviorNoteMap, buildScreenNotes } from './lib/guidance'
+import { INITIAL_INPUT_TEST, INITIAL_POINTER_TEST } from './lib/inputTest'
+import { createInputDispatch, isCaregiverTabNavKey } from './lib/inputDispatch'
+import { clearEmergencyState, loadEmergencyState, saveEmergencyState } from './lib/emergencyState'
 import {
-  INITIAL_INPUT_TEST,
-  isInputTestIgnoredKey,
-  recordKeyDown,
-  recordKeyUp,
-  releaseInputTest,
-  INITIAL_POINTER_TEST,
-  recordPointerCancel,
-  recordPointerDown,
-  recordPointerUp,
-  releasePointerTest,
-} from './lib/inputTest'
-import CaregiverInputTestPanel from './CaregiverInputTestPanel'
-import {
-  EMERGENCY_DETAIL_MAX_LENGTH,
-  EMERGENCY_DETAILS_MAX_COUNT,
-  clearEmergencyState,
-  loadEmergencyState,
-  saveEmergencyState,
-} from './lib/emergencyState'
+  DEFAULT_MESSAGE,
+  applyIdleLap,
+  canRepeat as canRepeatState,
+  clearEmergency as clearEmergencyTransition,
+  completeTransmission as completeTransmissionTransition,
+  goToScreen,
+  initialTransmissionState,
+  liveIndex as liveIndexOf,
+  olderEntries as olderEntriesOf,
+  pastEntry as pastEntryOf,
+  raiseEmergency as raiseEmergencyTransition,
+  runMenuAction,
+  stepHistory as stepHistoryTransition,
+  type HistoryEntry,
+  type TransmissionEffect,
+  type TransmissionState,
+  type TransitionResult,
+} from './lib/transmission'
+
+export { emergencyReleasedMessage } from './lib/transmission'
 
 /** 案内を短縮形にする画面(globals.css の低い/狭い画面のブレークポイントと同じ) */
 const COMPACT_NOTES_QUERY = '(max-height: 500px), (max-width: 480px)'
-const DEFAULT_MESSAGE = '選んだ内容がここに大きく出ます。'
-/** 本人が緊急を解除したときに伝達欄へ出す文(Issue #108) */
-const EMERGENCY_RELEASED_MESSAGE = '緊急を解除しました。'
-/**
- * 本人が緊急を解除したときの伝達文。選んだ詳細があれば文に含め、解除した後も緊急の中身が分かるようにする
- * (例「緊急を解除しました。息ができない・痛いと伝えていました。」)。詳細が無ければ「緊急を解除しました。」
- */
-export const emergencyReleasedMessage = (details: readonly string[]) =>
-  details.length === 0
-    ? EMERGENCY_RELEASED_MESSAGE
-    : `緊急を解除しました。${details.join('・')}と伝えていました。`
 /** 帯の解除ボタン(#203): 1 回目の後の文。2 回目は 1 回目から CLEAR_CONFIRM_MIN_MS 以上・CLEAR_CONFIRM_MAX_MS 以内だけ解除する */
 const CLEAR_BUTTON_LABEL = '解除'
 const CLEAR_BUTTON_ARMED_LABEL = 'もう一度押すと解除します'
 export const CLEAR_CONFIRM_MIN_MS = 500
 export const CLEAR_CONFIRM_MAX_MS = 5000
-/** 緊急の詳細を伝達履歴に積むときの文(読み上げと同じ、緊急の主文(EMERGENCY_MESSAGE)＋詳細) */
-const emergencyDetailHistoryText = (label: string) => `${EMERGENCY_MESSAGE}${label}`
-/** 語の区切りのスライダーで選べる下限。文字の確定より余白ぶん長い値を、100ms の目盛りへ切り上げる */
-const wordGapFloor = (letterGapMs: number) =>
-  Math.max(1500, Math.ceil((letterGapMs + MORSE_WORD_GAP_MARGIN_MS) / 100) * 100)
-/** 振り返れる伝達の件数の上限(Issue #120)。古いものから捨てる */
-const HISTORY_MAX = 50
-/** 介助者メニューのカテゴリタブ(Issue #31)。重要なものほど左、関係の近いものは隣(Issue #140)。矢印キーの移動順もこの並び */
-const CAREGIVER_TABS = [
-  { id: 'status', label: '使用準備' },
-  { id: 'scan', label: '選び方' },
-  { id: 'feedback', label: '音と振動' },
-  { id: 'display', label: '表示' },
-  { id: 'phrases', label: 'フレーズ' },
-  { id: 'input', label: 'モールス' },
-  { id: 'inputtest', label: '入力テスト' },
-  { id: 'backup', label: 'データ' },
-  { id: 'credits', label: 'クレジット' },
-  { id: 'about', label: 'このアプリ' },
-] as const
-const CAREGIVER_TAB_NAV_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
-/** タブ移動に使うキーか。Ctrl/Alt/Meta 付きはブラウザ/OS のショートカット(Alt+←=戻る等)なので対象外 */
-function isCaregiverTabNavKey(event: KeyboardEvent): boolean {
-  if (event.ctrlKey || event.altKey || event.metaKey) return false
-  return CAREGIVER_TAB_NAV_KEYS.includes(event.key)
-}
-type CaregiverTabId = (typeof CAREGIVER_TABS)[number]['id']
-
-/**
- * それ自身の操作だけをする要素(パネル・ボタン・矢印・パンくずのリンク等)。ここ以外の場所の押下は、
- * 黄色のパネルを選ぶ(Issue #134)。押せない状態のボタンもボタンなので、ここに含める
- */
-// .history-gap は、反対側の矢印が出ている間の「矢印が無い側」の場所(何も描かない)。矢印を続けて押して
-// 端に着いた直後の押下で黄色が選ばれないように、押しても何も起きない(Issue #129 と #134)
-const OWN_OPERATION_SELECTOR =
-  'button, a[href], input, select, textarea, label, summary, [role="button"], [role="tab"], .history-gap'
-const ownOperationElement = (target: EventTarget | null): Element | null =>
-  target instanceof Element ? target.closest(OWN_OPERATION_SELECTOR) : null
-
 /** 本人画面の指示文の近くに常に出す、パネル以外の押し方の案内(Issue #134) */
 const PRESS_ANYWHERE_HINT = 'ボタン以外を押すと、黄色を選びます'
 /** モールス画面には黄色のパネルが無く、同じ押し方は符号になる */
@@ -168,127 +107,45 @@ const MORSE_PRESS_ANYWHERE_MODE_HINT = 'どこを押しても、符号を入力�
 /** 介助者メニュー内の操作が途絶えたときに自動で閉じるまでの時間(requirements.md §6) */
 const CAREGIVER_MENU_IDLE_TIMEOUT_MS = 60000
 
-const VOICE_LABELS: Record<Settings['voiceMode'], string> = {
-  off: '読まない',
-  tone: '効果音だけ',
-  short: '短く読む',
-  full: '全部読む',
-}
 
-const VOICE_MODES: Settings['voiceMode'][] = ['off', 'tone', 'short', 'full']
-
-// Issue #5: 画面スリープ防止(Wake Lock)の状態を介助者メニューに表示する文言。
-// 'active' 以外は本人の入力が届かなくなる恐れがあるため、端末側の自動ロック解除を促す。
-export const WAKE_LOCK_LABELS: Record<WakeLockStatus, string> = {
-  active: '画面を消さない設定: できています',
-  unsupported:
-    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
-  error:
-    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
-  released:
-    '画面を消さない設定: できていません — 端末の設定で、画面が自動で消えないようにしてください。',
-}
-
-// PR #11 レビュー対応(should-1): オフラインで動く準備(Service Worker がこのページを
-// 制御しているか)を Wake Lock と同じ扱いで介助者メニューに表示する。
-export const OFFLINE_READY_LABELS: Record<OfflineReadyStatus, string> = {
-  ready: '通信なしで使える準備: できています',
-  'not-ready':
-    '通信なしで使える準備: できていません — 通信できる場所で、このページを開き直してください。',
-}
-
-function speak(mode: Settings['voiceMode'], text: string, shortText = text, legacyVibrate = false) {
+/**
+ * 伝達の読み上げを始める。発話した utterance を返す(音声モードが off / tone のときと、
+ * 端末に speechSynthesis が無いときは null。無い環境で utterance だけ返すと、実際には
+ * 鳴らない発話のために伝達ガードが立ってしまうため)。
+ * 先頭の cancel は従来どおりで、スキャン項目の読み上げや前の伝達を打ち切れるのは伝達側だけ
+ * (Issue #101: 優先は伝達 → スキャンの一方向。逆方向の打ち切りは announceScanItem 側で防ぐ)
+ */
+function speak(
+  mode: Settings['voiceMode'],
+  text: string,
+  shortText = text,
+): SpeechSynthesisUtterance | null {
   window.speechSynthesis?.cancel()
-  if (mode === 'off') return
+  if (mode === 'off') return null
   if (mode === 'tone') {
-    // 効果音だけ(バイブ)。触覚フィードバック(#13)が有効なら、そちらの区別できるパターンを
-    // 打ち消さないよう、ここでは振動しない。触覚が OFF のときだけ従来の短い振動を出す
-    if (legacyVibrate) navigator.vibrate?.(35)
-    return
+    // 効果音だけ: 読み上げはしない。伝達は自分で選んだ操作なので、読み上げの層からも
+    // 振動の合図は出さない(Issue #219。旧来の 35ms の振動は廃止した)
+    return null
   }
+  if (!window.speechSynthesis) return null
   const utterance = new SpeechSynthesisUtterance(mode === 'short' ? shortText : text)
   utterance.lang = 'ja-JP'
   utterance.rate = 0.85
   utterance.pitch = 0.9
-  window.speechSynthesis?.speak(utterance)
+  window.speechSynthesis.speak(utterance)
+  return utterance
 }
-
-const HAPTIC_STRENGTH_LABELS: Record<Settings['hapticsStrength'], string> = {
-  light: '弱',
-  standard: '標準',
-  strong: '強',
-}
-
-const HAPTIC_SOUND_LABELS: Record<Settings['hapticSoundMode'], string> = {
-  fallback: '振動の代わりにだけ鳴らす',
-  always: 'いつも鳴らす',
-  never: '鳴らさない',
-}
-
-const FONT_SIZE_LABELS: Record<Settings['fontSize'], string> = {
-  standard: '標準',
-  large: '大',
-  xlarge: '特大',
-}
-
-const FONT_SIZES: Settings['fontSize'][] = ['standard', 'large', 'xlarge']
-
-const THEME_LABELS: Record<Settings['theme'], string> = {
-  light: '明るい',
-  dark: '暗い',
-  auto: '端末の設定に合わせる',
-}
-
-/** 文字を入力する input の種類。これと textarea だけが「文字を入力する欄」 */
-const TEXT_INPUT_TYPES = ['text', 'search', 'url', 'email', 'tel', 'password', 'number']
-const SLIDER_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
 
 /**
- * 介助者メニューの中で、閉じずにその部品の操作として扱う打鍵か(requirements.md §6)。
- * 文字を入力する欄の文字入力・編集のキーと、スライダーの矢印キーだけ。ラジオ・チェックボックスなど
- * ほかの部品にフォーカスが残っていても、本人のスイッチとして扱う(値を変えずに閉じる)
+ * Issue #101: 伝達の発話が終わらないうちに onend / onerror が来なかった場合に、スキャン読み上げの
+ * 保留を解くまでの上限。発話の長さに保証を依存させないための保険なので、通常の伝達
+ * (定型文は最大でも 100 字)より十分に長く取る: 1 字あたり 1 秒 + 10 秒、下限 15 秒・上限 120 秒
  */
-function isFieldEditingKey(event: KeyboardEvent): boolean {
-  const el = event.target
-  if (el instanceof HTMLTextAreaElement) return isTextEditingKey(event)
-  if (!(el instanceof HTMLInputElement)) return false
-  if (el.type === 'range') return SLIDER_KEYS.includes(event.key)
-  return TEXT_INPUT_TYPES.includes(el.type) && isTextEditingKey(event)
-}
-
-/** 入力欄で文字を打つ・編集するキーか。Enter・Space(変換中以外)・Tab・メディア/音量キー等は含めない */
-function isTextEditingKey(event: KeyboardEvent): boolean {
-  if (event.isComposing || event.key === 'Process') return true
-  if (event.key.length === 1) return event.key !== ' '
-  return [
-    'Backspace',
-    'Delete',
-    'ArrowLeft',
-    'ArrowRight',
-    'ArrowUp',
-    'ArrowDown',
-    'Home',
-    'End',
-  ].includes(event.key)
+export function transmissionGuardFallbackMs(textLength: number): number {
+  return Math.min(120_000, Math.max(15_000, 10_000 + textLength * 1_000))
 }
 
 const LETTER_SCREENS: ScreenId[] = ['letters', 'lettersRow']
-
-const ACTIVATE_ON_LABELS: Record<Settings['activateOn'], string> = {
-  press: '押した瞬間',
-  release: '離した瞬間',
-}
-
-const ACTIVATE_ONS: Settings['activateOn'][] = ['press', 'release']
-
-const PRESS_MODE_LABELS: Record<Settings['pressMode'], string> = {
-  tile: '押した場所のパネルを選ぶ',
-  anywhere: 'どこを押しても黄色を選ぶ',
-}
-
-const PRESS_MODES: Settings['pressMode'][] = ['tile', 'anywhere']
-
-const THEMES: Settings['theme'][] = ['light', 'dark', 'auto']
 
 // PR#16 Opus レビュー nit: <meta name="theme-color"> をテーマに追従させる。
 // 正本は globals.css の --message-bg(通常時)。実行時に computed style から読み、
@@ -297,12 +154,6 @@ const THEME_COLOR: Record<'light' | 'dark', string> = {
   light: '#0f5132',
   dark: '#0a2318',
 }
-
-/**
- * 伝達履歴の1件。tone はその内容が持つ色で、過去を表示するときの背景色になる(Issue #135)。
- * emergency は緊急の呼び出し・詳細の記録(緊急中は帯に同じ中身が出ている)
- */
-type HistoryEntry = { text: string; tone: Tone; emergency: boolean }
 
 /** モールスの凡例の文節。途中では改行せず、改行は文節の間(<wbr>)だけで起こす(Safari でも同じ) */
 function Phrase(props: { children: JSX.Element }) {
@@ -355,92 +206,33 @@ export default function App() {
     debounceMs: settings().debounceMs,
   }))
 
-  const [screen, setScreen] = createSignal<ScreenId>('home')
+  // Issue #103: 伝達まわりの状態は lib/transmission.ts の TransmissionState が正本。
+  // ここでは同じ内容を Solid のシグナル(描画用)と変数(描画しない分)に分けて持ち、
+  // 遷移は純関数へ現在の状態を渡し、返ってきた状態と Effect をここで適用・実行する
   // 再読み込み・再起動後も、介助者が解除するまで緊急状態を復元する(requirements.md §4.3)
   const restoredEmergency = loadEmergencyState()
-  const [emergencyActive, setEmergencyActive] = createSignal(restoredEmergency !== null)
+  const initialTx = initialTransmissionState(restoredEmergency)
+  const [screen, setScreen] = createSignal<ScreenId>(initialTx.screen)
+  const [emergencyActive, setEmergencyActive] = createSignal(initialTx.emergencyActive)
   // 緊急の詳細（苦しい/痛い等）は積み上げ式。緊急の再選択では消さない(S1)
-  const [emergencyDetails, setEmergencyDetails] = createSignal<string[]>(
-    restoredEmergency?.details ?? [],
-  )
+  const [emergencyDetails, setEmergencyDetails] = createSignal<string[]>(initialTx.emergencyDetails)
   // 緊急状態は message へ入れず、専用の emergency-status に表示する。
   // 緊急中の後続伝達だけは、通常の選択結果と同じ message 領域へ明示的に分離して出す。
-  const [message, setMessage] = createSignal(restoredEmergency?.sub ?? DEFAULT_MESSAGE)
-  const [messageTone, setMessageTone] = createSignal<Tone>(restoredEmergency?.subTone ?? 'neutral')
+  const [message, setMessage] = createSignal(initialTx.message)
+  const [messageTone, setMessageTone] = createSignal<Tone>(initialTx.messageTone)
 
   // Issue #120: 伝達の履歴(介助者が左右の矢印で振り返る)。端末のメモリ内だけに持ち、保存しない。
   // historyBack は「何件前を表示しているか」(0 = 最新)。新しい伝達・緊急で必ず 0 に戻し、
   // 過去の表示が本人の新しい伝達を隠さないようにする
-  // emergency: 緊急の呼び出し・詳細の記録(緊急中は帯に同じ中身が出ている)。伝達欄の「最新」にはならない
-  const [history, setHistory] = createSignal<HistoryEntry[]>(
-    restoredEmergency?.sub
-      ? [
-          {
-            text: restoredEmergency.sub,
-            tone: restoredEmergency.subTone ?? 'neutral',
-            emergency: false,
-          },
-        ]
-      : [],
-  )
-  const [historyBack, setHistoryBack] = createSignal(0)
-  // Issue #123: 「もう一度」。直前の伝達の振動パターン(はい/いいえ等)を覚えておき、同じものを出し直す
-  let lastMessageEvent: FeedbackEvent = 'message'
+  const [history, setHistory] = createSignal<HistoryEntry[]>(initialTx.history)
+  const [historyBack, setHistoryBack] = createSignal(initialTx.historyBack)
   // もう一度伝えた回数。伝達欄(緊急の再伝達なら緊急の帯)を点滅させ、音声が無くても周囲に分かるようにする
-  const [repeatPulse, setRepeatPulse] = createSignal(0)
-  const [repeatedMessage, setRepeatedMessage] = createSignal(false)
-  const [repeatedEmergency, setRepeatedEmergency] = createSignal(false)
+  const [repeatPulse, setRepeatPulse] = createSignal(initialTx.repeatPulse)
+  const [repeatedMessage, setRepeatedMessage] = createSignal(initialTx.repeatedMessage)
+  const [repeatedEmergency, setRepeatedEmergency] = createSignal(initialTx.repeatedEmergency)
   // 「もう一度」の対象が、直前の伝達ではなく緊急(帯)か。raiseEmergency が詳細を足したときに立て、
   // 新しい通常の伝達・緊急の解除で下ろす(古い普通の伝達を伝え直さないため。#203)
-  let repeatTargetsEmergency = false
-  const clearRepeatMarks = () => {
-    setRepeatedMessage(false)
-    setRepeatedEmergency(false)
-  }
-  const pushHistory = (text: string, tone: Tone, emergency = false) => {
-    setHistory((items) => [...items, { text, tone, emergency }].slice(-HISTORY_MAX))
-    setHistoryBack(0)
-  }
-  // 最新の表示(message)に当たる履歴の位置。緊急の開始・解除で最新が空のときは -1。
-  // 最新は緊急の記録ではない最後の伝達(緊急中は、直前の伝達の後に詳細の記録が続くことがある)
-  const liveIndex = createMemo(() =>
-    message() === DEFAULT_MESSAGE ? -1 : history().findLastIndex((entry) => !entry.emergency),
-  )
-  /** いまの最新を除いた、振り返れる伝達(古い順) */
-  const olderEntries = createMemo(() => history().filter((_, index) => index !== liveIndex()))
-  /** いまの最新より前にある伝達の件数(= 戻れる最大の件数) */
-  const olderCount = createMemo(() => olderEntries().length)
-  const pastEntry = createMemo(() => {
-    const back = historyBack()
-    if (back <= 0) return null
-    const items = olderEntries()
-    return items[items.length - back] ?? null
-  })
-  const displayedMessage = createMemo(() => pastEntry()?.text ?? message())
-  /** 伝達欄の背景色は、表示中の内容が持つ色で決める(Issue #135)。何も出していないときは通常の色 */
-  const displayedTone = createMemo<Tone>(() => {
-    const past = pastEntry()
-    if (past) return past.tone
-    return message() === DEFAULT_MESSAGE ? 'neutral' : messageTone()
-  })
-  createEffect(() => {
-    document.documentElement.dataset.messageTone = displayedTone()
-  })
-  /** 「もう一度」で伝え直せるものがあるか(直前の伝達、または緊急の呼び出し) */
-  const canRepeat = () => message() !== DEFAULT_MESSAGE || emergencyActive()
-  /** どちらかの側に振り返れる内容があるか(矢印が 1 つ以上出ている) */
-  const hasHistoryNav = () => olderCount() > 0 || historyBack() > 0
-  const historyGap = () => (
-    <Show when={hasHistoryNav()}>
-      <span class="history-gap" aria-hidden="true" />
-    </Show>
-  )
-  const stepHistory = (delta: -1 | 1) => {
-    // 介助者メニュー表示中は、背後の矢印を押しても動かさない(パンくずと同じガード)
-    if (caregiverMenuOpen()) return
-    setHistoryBack((back) => Math.min(olderCount(), Math.max(0, back + delta)))
-  }
-
+  let repeatTargetsEmergency = initialTx.repeatTargetsEmergency
   // Issue #22/#131: 上部メッセージ(h1)を、1 行に収まるなら最大サイズの 1 行で、長ければ折り返しと
   // 文字の大きさで、高さが固定の伝達欄に全文収める。再計算はメッセージ変更・文を置く箱の大きさの変化・
   // 回転/リサイズ・Web フォント読み込み後だけ(h1 は文字サイズ設定の対象外)
@@ -495,9 +287,7 @@ export default function App() {
   // 表示は曖昧な「最新」ではなく、独立した「直前に伝えたこと」領域へ出す。
   // 色(tone)も一緒に持ち、再起動後も内容の色で表示する(Issue #135)
   const [emergencySub, setEmergencySub] = createSignal<{ text: string; tone: Tone } | null>(
-    restoredEmergency?.sub
-      ? { text: restoredEmergency.sub, tone: restoredEmergency.subTone ?? 'neutral' }
-      : null,
+    initialTx.emergencySub,
   )
   // 下位画面での無入力ステップ数(カーソルが進んだ項目数。Issue #76)。画面遷移・本人の入力・押下中で 0 に戻す
   let idleSteps = 0
@@ -507,23 +297,87 @@ export default function App() {
     idleSteps = 0
     idleResetAt = Date.now()
   }
-  // 押している最中の入力元(キー・ポインター)。押している間は無入力として数えない(Issue #76)。
-  // ポインターは終わりの通知を取りこぼしても、次の pointerdown で contacts と一緒に古いものを捨てる(Issue #169)。
-  // キーは keyup の取りこぼしを時間で捨てない(同じキーの再押下・blur で解ける。長押し中の捨てを避ける)
-  const heldInputs = new Set<string>()
 
   const [caregiverMenuOpen, setCaregiverMenuOpen] = createSignal(false)
   const [caregiverTab, setCaregiverTab] = createSignal<CaregiverTabId>('status')
   // Issue #7: 入力テスト(診断)。受けたキーを記録するだけで、スキャン・選択は実行しない
   const [inputTest, setInputTest] = createSignal(INITIAL_INPUT_TEST)
   const [pointerTest, setPointerTest] = createSignal(INITIAL_POINTER_TEST)
-  // 他のタブから矢印キーで入力テストへ移ったとき、その押下(の keyup)は記録しない。移動のためのキーなので
-  let tabNavKeyCode: string | null = null
   const [letterText, setLetterText] = createSignal('')
   // 痛みの強さの画面で使う、直前に選んだ痛い場所(Issue #12)
   const [painChoice, setPainChoice] = createSignal<PainChoice | undefined>(undefined)
   // 文字盤の文字段階で表示している行(LETTER_ROWS の添字)
   const [letterRow, setLetterRow] = createSignal(0)
+  /** 現在の伝達状態を TransmissionState として取り出す(遷移の純関数へ渡す) */
+  const txState = (): TransmissionState => ({
+    screen: screen(),
+    message: message(),
+    messageTone: messageTone(),
+    history: history(),
+    historyBack: historyBack(),
+    emergencyActive: emergencyActive(),
+    emergencyDetails: emergencyDetails(),
+    emergencySub: emergencySub(),
+    repeatTargetsEmergency,
+    repeatedMessage: repeatedMessage(),
+    repeatedEmergency: repeatedEmergency(),
+    repeatPulse: repeatPulse(),
+    letterText: letterText(),
+    letterRow: letterRow(),
+    painChoice: painChoice(),
+    idleSteps,
+  })
+  /** 遷移結果の状態をシグナル・変数へ戻す。変わっていない項目は触らない(効果の再実行を防ぐ) */
+  const applyTxState = (next: TransmissionState) => {
+    if (screen() !== next.screen) setScreen(next.screen)
+    if (message() !== next.message) setMessage(next.message)
+    if (messageTone() !== next.messageTone) setMessageTone(next.messageTone)
+    if (history() !== next.history) setHistory(next.history)
+    if (historyBack() !== next.historyBack) setHistoryBack(next.historyBack)
+    if (emergencyActive() !== next.emergencyActive) setEmergencyActive(next.emergencyActive)
+    if (emergencyDetails() !== next.emergencyDetails) setEmergencyDetails(next.emergencyDetails)
+    if (emergencySub() !== next.emergencySub) setEmergencySub(next.emergencySub)
+    repeatTargetsEmergency = next.repeatTargetsEmergency
+    if (repeatedMessage() !== next.repeatedMessage) setRepeatedMessage(next.repeatedMessage)
+    if (repeatedEmergency() !== next.repeatedEmergency) setRepeatedEmergency(next.repeatedEmergency)
+    if (repeatPulse() !== next.repeatPulse) setRepeatPulse(next.repeatPulse)
+    if (letterText() !== next.letterText) setLetterText(next.letterText)
+    if (letterRow() !== next.letterRow) setLetterRow(next.letterRow)
+    if (painChoice() !== next.painChoice) setPainChoice(next.painChoice)
+    idleSteps = next.idleSteps
+  }
+  // 最新の表示(message)に当たる履歴の位置。緊急の開始・解除で最新が空のときは -1
+  const liveIndex = createMemo(() => liveIndexOf(txState()))
+  /** いまの最新を除いた、振り返れる伝達(古い順) */
+  const olderEntries = createMemo(() => olderEntriesOf(txState()))
+  /** いまの最新より前にある伝達の件数(= 戻れる最大の件数) */
+  const olderCount = createMemo(() => olderEntries().length)
+  const pastEntry = createMemo(() => pastEntryOf(txState()))
+  const displayedMessage = createMemo(() => pastEntry()?.text ?? message())
+  /** 伝達欄の背景色は、表示中の内容が持つ色で決める(Issue #135)。何も出していないときは通常の色 */
+  const displayedTone = createMemo<Tone>(() => {
+    const past = pastEntry()
+    if (past) return past.tone
+    return message() === DEFAULT_MESSAGE ? 'neutral' : messageTone()
+  })
+  createEffect(() => {
+    document.documentElement.dataset.messageTone = displayedTone()
+  })
+  /** 「もう一度」で伝え直せるものがあるか(直前の伝達、または緊急の呼び出し) */
+  const canRepeat = () => canRepeatState(txState())
+  /** どちらかの側に振り返れる内容があるか(矢印が 1 つ以上出ている) */
+  const hasHistoryNav = () => olderCount() > 0 || historyBack() > 0
+  const historyGap = () => (
+    <Show when={hasHistoryNav()}>
+      <span class="history-gap" aria-hidden="true" />
+    </Show>
+  )
+  const stepHistory = (delta: -1 | 1) => {
+    // 介助者メニュー表示中は、背後の矢印を押しても動かさない(パンくずと同じガード)
+    if (caregiverMenuOpen()) return
+    applyTxState(stepHistoryTransition(txState(), delta))
+  }
+
   // Issue #5: 画面スリープ防止の状態。介助者メニューに表示する
   const [wakeLockStatus, setWakeLockStatus] = createSignal<WakeLockStatus>('unsupported')
   // Issue #5 / PR#11 should-1: オフラインで動く準備(SWがこのページを制御しているか)
@@ -656,47 +510,100 @@ export default function App() {
     el?.scrollIntoView?.({ block: 'nearest' })
   })
 
-  // S-new-1 / S-new-6 / nit: 伝達の読み上げ(announce。showMessage経由に限らず、緊急詳細や
-  // 緊急中の伝達も含む)を行った直後は、次の1回のスキャン読み上げ(通常は goTo 直後の
-  // 遷移先の先頭読み上げ)をcancelせず後ろに積む。素通しは1回だけで、それより先の
-  // スキャン読み上げ(通常のカーソル移動)は従来どおり cancel する。聴覚スキャンOFFの
-  // ときは announceScanItem が呼ばれず消費されないまま残ってしまうため、立てない。
-  let messageAnnounceGrace = false
+  // Issue #101: 伝達の読み上げ(announce。showMessage 経由に限らず、緊急・緊急詳細・解除の文・
+  // 「もう一度」も含む)は、スキャン項目の読み上げに決して打ち切られない。旧仕様(S-new-1)は
+  // 「直後の1回だけ cancel しない」で、長い伝達(介助者が編集した定型文など)は先頭待機が
+  // 明けた最初のカーソル移動の cancel で途中で切れていた。
+  // 新しい保証: 伝達の utterance が終わる(onend / onerror)まで、スキャン読み上げは
+  // cancel も speak もしない。カーソルの進行(タイミング)は変えず、読み上げだけを保留し、
+  // 伝達が終わった時点で最新の保留項目を1つ読む(古い項目はカーソルがもう過ぎているので捨て、
+  // 最新のものに差し替える)。保留の解除は utterance の終了イベントが正で、長さには依存しない。
+  // 終了イベントが来ない端末・ブラウザ向けの保険としてだけ、十分に長い上限タイマーでも解除する
+  // (transmissionGuardFallbackMs。これが無いとスキャン読み上げが永久に止まる)。
+  let activeTransmission: SpeechSynthesisUtterance | null = null
+  let transmissionGuardTimer: number | undefined
+  // 伝達の発話中に保留したスキャン読み上げ(最新の項目名だけを持つ)
+  let deferredScanLabel: string | null = null
 
-  const announce = (text: string, shortText = text) => {
-    speak(settings().voiceMode, text, shortText, !settings().hapticsEnabled)
-    if (settings().auditoryScan) messageAnnounceGrace = true
+  const clearTransmissionGuardTimer = () => {
+    if (transmissionGuardTimer !== undefined) {
+      window.clearTimeout(transmissionGuardTimer)
+      transmissionGuardTimer = undefined
+    }
   }
 
-  const announceScanItem = (label: string) => {
-    if (!settings().auditoryScan) return
-    const interrupt = !messageAnnounceGrace
-    messageAnnounceGrace = false
-    if (interrupt) window.speechSynthesis?.cancel()
+  /** スキャン項目を今すぐ読む(通常経路。読み上げ中の項目は cancel して差し替える) */
+  const speakScanItemNow = (label: string) => {
+    window.speechSynthesis?.cancel()
     const utterance = new SpeechSynthesisUtterance(label.replace(/\n/g, ' '))
     utterance.lang = 'ja-JP'
     utterance.rate = 1.0
     window.speechSynthesis?.speak(utterance)
   }
 
-  // Issue #13: 本人への触覚フィードバック。パターンは lib/feedback.ts に集約している
-  // 本人の入力へのフィードバックを最後に出した時刻。緊急中の周期の振動が、直後に重なって
-  // はい/いいえなどの振動を打ち消さないよう、周期の振動はこの直後には出さない
+  /** 伝達が終わった(または保険の上限に達した)ときに、保留した最新のスキャン読み上げを出す */
+  const flushDeferredScanItem = () => {
+    const label = deferredScanLabel
+    deferredScanLabel = null
+    // 読むかどうかは、切り替えた瞬間ではなく、この flush の時点で判定する。保留中に聴覚スキャンが
+    // OFF になっていれば読まないが、OFF → ON と戻っていれば読む(設定変更は介助者メニューを
+    // 開いている間に行われ、その間カーソルは止まっているので、保留中の項目名はまだ現在の項目と
+    // 一致する。害はない)。介助者メニューを開いている間も読まない(メニュー表示中はスキャンの
+    // 読み上げをしない原則と揃える)
+    if (label === null || !settings().auditoryScan || caregiverMenuOpen()) return
+    speakScanItemNow(label)
+  }
+
+  const releaseTransmissionGuard = (utterance: SpeechSynthesisUtterance) => {
+    // 別の伝達に差し替わった後の古い utterance の終了イベントでは解除しない
+    if (activeTransmission !== utterance) return
+    activeTransmission = null
+    clearTransmissionGuardTimer()
+    flushDeferredScanItem()
+  }
+
+  const announce = (text: string, shortText = text) => {
+    const utterance = speak(settings().voiceMode, text, shortText)
+    // speak は先頭で cancel するので、この時点で前の伝達と保留中のスキャン読み上げは無効。
+    // 2 回目の伝達(緊急の追加・解除など)が保留中に入っても、古い保留は持ち越さない
+    clearTransmissionGuardTimer()
+    activeTransmission = null
+    deferredScanLabel = null
+    if (!utterance) return
+    activeTransmission = utterance
+    utterance.onend = () => releaseTransmissionGuard(utterance)
+    utterance.onerror = () => releaseTransmissionGuard(utterance)
+    transmissionGuardTimer = window.setTimeout(
+      () => releaseTransmissionGuard(utterance),
+      transmissionGuardFallbackMs(utterance.text.length),
+    )
+  }
+
+  const announceScanItem = (label: string) => {
+    if (!settings().auditoryScan) return
+    if (activeTransmission) {
+      // Issue #101: 伝達の発話中は cancel しないのはもちろん、speak してキューにも積まない
+      // (積むと伝達の後に古い項目がまとめて流れる)。最新の項目だけを保留し、伝達の終了後に読む
+      deferredScanLabel = label
+      return
+    }
+    speakScanItemNow(label)
+  }
+
+  // Issue #13・#219: 本人へのフィードバック(枠の移動の合図と緊急の振動)。パターンは
+  // lib/feedback.ts に集約している。自分で選んだ操作への合図は出さない。
+  // 緊急の振動(発生・解除)を最後に出した時刻と、本人が最後に入力した時刻。緊急中の周期の
+  // 振動が、この直後に重なって緊急の振動を打ち消したり、入力の邪魔をしたりしないよう、
+  // 周期の振動はこの直後には出さない
   let lastFeedbackAt = 0
+  let lastInputAt = 0
   const feedback = (event: FeedbackEvent) => {
-    if (event !== 'emergencyActive') lastFeedbackAt = Date.now()
+    if (event === 'emergency' || event === 'cleared') lastFeedbackAt = Date.now()
     playFeedback(event, {
       enabled: settings().hapticsEnabled,
       strength: settings().hapticsStrength,
-      sound: settings().hapticSoundMode,
+      signal: settings().scanSignalMode,
     })
-  }
-
-  const showMessage = (text: string, tone: Tone = 'neutral', event?: FeedbackEvent) => {
-    setMessage(text)
-    setMessageTone(tone)
-    feedback(event ?? (tone === 'urgent' ? 'urgentMessage' : 'message'))
-    announce(text)
   }
 
   // Issue #14: モールス入力。確定済みの文字列は画面を出入りしても残す(伝達したら消す)
@@ -781,43 +688,60 @@ export default function App() {
     })
   })
 
-  const goTo = (next: ScreenId) => {
-    if (next === 'morse') morseInput.start(morseText())
-    else morseInput.stop()
-    resetIdleSteps()
-    setScreen(next)
-    setScanState((previous) => startScan(Date.now(), scanConfig(), previous.lastPressAt))
-    // S4: 聴覚スキャンON時、遷移直後の先頭項目(通常下位画面では戻る)も読む。
-    // 直前の伝達読み上げが済んでいれば messageAnnounceGrace により cancel されない(S-new-1)
-    if (settings().auditoryScan) {
-      const first = buildMenu(next, {
-        emergencyDetails: emergencyDetails(),
-        letterRow: letterRow(),
-        phrases: settings().phrases,
-        morseEnabled: settings().morseEnabled,
-        pain: painChoice(),
-      })[0]
-      if (first) announceScanItem(first.label)
+  // Issue #103: 遷移の純関数(lib/transmission.ts)が返した Effect を、並び順どおりに実行する。
+  // 状態は Effect の実行より先に適用する(announceFirstItem が遷移後の状態から項目を引くため。
+  // 従来の goTo が setScreen の後に先頭項目を読んでいたのと同じ)
+  const executeEffects = (effects: TransmissionEffect[]) => {
+    for (const effect of effects) {
+      switch (effect.type) {
+        case 'feedback':
+          feedback(effect.event)
+          break
+        case 'announce':
+          announce(effect.text, effect.shortText)
+          break
+        case 'morseStart':
+          morseInput.start(morseText())
+          break
+        case 'morseStop':
+          morseInput.stop()
+          break
+        case 'restartScan':
+          setScanState((previous) => startScan(Date.now(), scanConfig(), previous.lastPressAt))
+          break
+        case 'announceFirstItem': {
+          // S4: 聴覚スキャンON時、遷移直後の先頭項目(通常下位画面では戻る)も読む。
+          // 伝達の発話中なら、その読み上げは保留され伝達の終了後に読まれる(Issue #101)
+          if (settings().auditoryScan) {
+            const first = buildMenu(effect.screen, {
+              emergencyDetails: emergencyDetails(),
+              letterRow: letterRow(),
+              phrases: settings().phrases,
+              morseEnabled: settings().morseEnabled,
+              pain: painChoice(),
+            })[0]
+            if (first) announceScanItem(first.label)
+          }
+          break
+        }
+      }
     }
   }
 
+  /** 遷移結果を適用する。画面遷移を含む遷移は、無入力の数え直し時刻も従来の goTo と同じく更新する */
+  const applyTransition = (transition: TransitionResult) => {
+    applyTxState(transition.state)
+    if (transition.screenChanged) idleResetAt = Date.now()
+    executeEffects(transition.effects)
+  }
+
+  const goTo = (next: ScreenId) => {
+    applyTransition(goToScreen(txState(), next))
+  }
+
   // 通常の伝達完了。緊急状態は専用領域に残したまま、後続伝達を別の結果領域へ出す。
-  const completeTransmission = (text: string, tone: Tone = 'neutral', event?: FeedbackEvent) => {
-    pushHistory(text, tone)
-    clearRepeatMarks()
-    repeatTargetsEmergency = false
-    lastMessageEvent = event ?? (tone === 'urgent' ? 'urgentMessage' : 'message')
-    if (emergencyActive()) {
-      setEmergencySub({ text, tone })
-      setMessage(text)
-      setMessageTone(tone)
-      feedback(event ?? 'message')
-      announce(text)
-      goTo('home')
-      return
-    }
-    showMessage(text, tone, event)
-    goTo('home')
+  const completeTransmission = (text: string, tone: Tone = 'neutral') => {
+    applyTransition(completeTransmissionTransition(txState(), text, tone))
   }
 
   // Issue #8: 書き出した設定の取り込み。検証済みの設定で丸ごと置き換える。保存できなければ false で、今の設定を変えない
@@ -843,7 +767,6 @@ export default function App() {
   // Issue #122/#192: 案内欄の壁紙として「介助者用」ボタンの左に敷く、利用者の好きな画像。端末内だけに保存する
   const [photo, setPhoto] = createSignal<string | null>(loadPhoto())
   const [photoStatus, setPhotoStatus] = createSignal('')
-  let photoInputEl: HTMLInputElement | undefined
   const choosePhoto = async (file: File | undefined) => {
     if (!file) return
     try {
@@ -938,19 +861,11 @@ export default function App() {
   })
 
   const clearEmergency = () => {
-    repeatTargetsEmergency = false
-    setEmergencyActive(false)
-    setEmergencyDetails([])
-    setEmergencySub(null)
-    feedback('cleared')
-    clearRepeatMarks()
-    setHistoryBack(0)
-    setMessage(DEFAULT_MESSAGE)
-    setMessageTone('neutral')
+    applyTransition(clearEmergencyTransition(txState()))
   }
 
   const closeCaregiverMenu = () => {
-    tabNavKeyCode = null
+    dispatch.setTabNavKeyCode(null)
     setCaregiverMenuOpen(false)
     clearCaregiverIdleTimer()
     goTo('home')
@@ -958,159 +873,14 @@ export default function App() {
 
   /**
    * 緊急の入口(#203)。ホームの緊急・緊急の詳細・SOS・赤い定型文・赤い痛みの強さが、全部ここを通る。
-   * detail が無いとき(ホームの緊急・SOS)は緊急の詳細の画面へ、あるとき(詳細・赤い定型文)はホームへ移る
-   * (何が起きたかはもう伝わっているので、ホームなら 0 秒で緊急・2.0 秒でもう一度に届く)
+   * 遷移の本体は lib/transmission.ts の raiseEmergency(純関数)
    */
   const raiseEmergency = (rawDetail?: string) => {
-    const detail = rawDetail?.slice(0, EMERGENCY_DETAIL_MAX_LENGTH)
-    // S1: 緊急の再選択は詳細を消さない。緊急主文は専用領域に立てる
-    const alreadyActive = emergencyActive()
-    // 新しい緊急の振動は、周期の振動の起点(緊急が有効になった時点で始まる 3 秒の間隔)より先に出す。
-    // 後に出すと最初の周期の振動が、直前の本人の振動を打ち消さない規則で飛ばされ、次が 6 秒後になる
-    if (!alreadyActive) feedback('emergency')
-    setEmergencyActive(true)
-    setHistoryBack(0)
-    clearRepeatMarks()
-    if (!alreadyActive) {
-      // 緊急の呼び出しを伝達履歴に積む。本人が後で解除しても、後から来た介助者が矢印で振り返れる
-      pushHistory(EMERGENCY_MESSAGE, 'urgent', true)
-      setEmergencyDetails([])
-      setEmergencySub(null)
-      setMessage(DEFAULT_MESSAGE)
-      setMessageTone('neutral')
-      // 詳細つきで立つときは、主文と詳細を 1 つの文で読む(2 回に分けると後の読み上げが前を切る)
-      announce(detail === undefined ? EMERGENCY_MESSAGE : `${EMERGENCY_MESSAGE}${detail}`, EMERGENCY_MESSAGE)
-    } else if (detail === undefined) {
-      feedback('emergency')
-    } else {
-      feedback('urgentMessage')
-      announce(`${EMERGENCY_MESSAGE}${detail}`, detail)
-    }
-    if (detail === undefined) {
-      goTo('urgentDetail')
-      return
-    }
-    // S1: 見出しは変えず、詳細を積み上げ式(重複なし)で見出し下に表示する。同じ言葉は二重に積まない
-    if (
-      !emergencyDetails().includes(detail) &&
-      emergencyDetails().length < EMERGENCY_DETAILS_MAX_COUNT
-    ) {
-      setEmergencyDetails((details) => [...details, detail])
-      // 詳細も伝達履歴に積む(解除の後でも、何が起きたかを介助者が振り返れる)
-      pushHistory(emergencyDetailHistoryText(detail), 'urgent', true)
-    }
-    // 「もう一度」は帯(緊急＋詳細)を伝え直す。詳細が既出・上限で積まれなかったときも、緊急の伝え直しになる(仕様)
-    repeatTargetsEmergency = true
-    goTo('home')
+    applyTransition(raiseEmergencyTransition(txState(), rawDetail))
   }
 
   const runAction = (item: ReturnType<typeof currentMenu>[number]) => {
-    const action = item.action
-    switch (action.type) {
-      case 'emergency': {
-        raiseEmergency()
-        return
-      }
-      case 'emergencyDetail': {
-        raiseEmergency(action.label)
-        return
-      }
-      case 'emergencyRelease': {
-        // Issue #108: 本人による緊急の解除。緊急 → 緊急を解除 → 解除する の明示操作でだけ届く。
-        // 緊急の帯・保存状態・周期の振動を介助者の解除と同じ処理(clearEmergency)で止め、解除したことを
-        // 伝達欄と読み上げで本人と周囲に知らせる(緊急に戻すには緊急を選び直す)
-        if (!emergencyActive()) {
-          goTo('home')
-          return
-        }
-        // 解除の文に選んだ詳細を含める(帯が消えても、何の緊急だったかが伝達欄と履歴に残る)
-        const releasedMessage = emergencyReleasedMessage(emergencyDetails())
-        clearEmergency()
-        pushHistory(releasedMessage, 'neutral')
-        lastMessageEvent = 'message'
-        setMessage(releasedMessage)
-        announce(releasedMessage)
-        goTo('home')
-        return
-      }
-      case 'repeat': {
-        // Issue #123: 直前の伝達をもう一度伝える。新しい伝達ではないので、履歴は変えない。
-        // 伝達が無く緊急中なら、緊急の呼び出しをもう一度伝える。どちらも無ければ何も伝えない
-        setHistoryBack(0)
-        if (message() !== DEFAULT_MESSAGE && !(emergencyActive() && repeatTargetsEmergency)) {
-          feedback(lastMessageEvent)
-          announce(message())
-          setRepeatedMessage(true)
-          setRepeatedEmergency(false)
-          setRepeatPulse((n) => n + 1)
-        } else if (emergencyActive()) {
-          const details = emergencyDetails()
-          feedback('emergency')
-          announce(`${EMERGENCY_MESSAGE}${details.join('、')}`, EMERGENCY_MESSAGE)
-          setRepeatedEmergency(true)
-          setRepeatPulse((n) => n + 1)
-        }
-        goTo('home')
-        return
-      }
-      case 'back': {
-        const current = screen()
-        // 痛みの強さは、場所を選んだ画面へ戻る(胸なら痛い場所、細かい部位ならまとまりの画面。
-        // #203 段階 5)。選んだ画面が分からないときは静的な親へ戻る
-        const painFrom = current === 'painIntensity' ? painChoice()?.from : undefined
-        const parent = current === 'home' ? 'home' : (painFrom ?? PARENT_SCREEN[current])
-        goTo(parent)
-        return
-      }
-      case 'navigate': {
-        goTo(action.screen)
-        return
-      }
-      case 'message': {
-        // 赤い定型文(tone: 'urgent')は、押すと緊急に合流する(#203)。伝達欄は変えない
-        if (action.tone === 'urgent') {
-          raiseEmergency(action.detail ?? item.label)
-          return
-        }
-        // はい・いいえは、本人が他人の反応なしに区別できる専用の振動パターンで返す
-        const event: FeedbackEvent = item.id === 'yes' ? 'yes' : item.id === 'no' ? 'no' : 'message'
-        completeTransmission(action.text, transmissionTone(action), event)
-        return
-      }
-      case 'painLocation': {
-        // 痛い場所を選んだら、強さ(場所だけ/少し/かなり/とても)を選ぶ画面へ。
-        // 強さの画面の「戻る」で戻れるよう、いまの画面(選んだ画面)を一緒に覚える(#203 段階 5)
-        setPainChoice({ label: action.label, text: action.text, tone: action.tone, from: screen() })
-        goTo('painIntensity')
-        return
-      }
-      case 'letterRow': {
-        setLetterRow(action.row)
-        goTo('lettersRow')
-        return
-      }
-      case 'letterAppend': {
-        setLetterText((text) => text + action.char)
-        announce(action.char, action.char)
-        // 1字入れたら行段階へ戻る(次の文字も 行 → 文字 の2段階で選ぶ)
-        goTo('letters')
-        return
-      }
-      case 'letterBackspace': {
-        setLetterText((text) => text.slice(0, -1))
-        return
-      }
-      case 'letterCommit': {
-        const text = letterText().trim()
-        setLetterText('')
-        if (!text) {
-          goTo('letters')
-          return
-        }
-        completeTransmission(text, 'neutral')
-        return
-      }
-    }
+    applyTransition(runMenuAction(txState(), item))
   }
 
   const activateIndex = (index: number) => {
@@ -1140,10 +910,9 @@ export default function App() {
     const result = press(resynced, itemCount, now, scanConfig(), target?.index)
     setScanState(result.state)
     if (result.activatedIndex === null) return
-    // 入力が受理されたことを、まず軽い振動で返す。この後の伝達・緊急のパターンが置き換える。
-    // 押せない(伝えるものが無い)「もう一度」では振動させない(受け付けたと誤解させない)
-    const activated = currentMenu()[result.activatedIndex]
-    if (!(activated?.action.type === 'repeat' && !canRepeat())) feedback('accepted')
+    // 入力した時刻を覚える。緊急中の周期の振動は、この直後には出さない(下の周期タイマー)
+    lastInputAt = Date.now()
+    // 入力が受理された合図(振動・効果音)は出さない。自分で選んだ操作だからである(Issue #219)
     activateIndex(result.activatedIndex)
   }
 
@@ -1167,7 +936,7 @@ export default function App() {
   createEffect(() => {
     if (!emergencyActive()) return
     const id = window.setInterval(() => {
-      if (Date.now() - lastFeedbackAt < EMERGENCY_REPEAT_MS) return // 本人の直前の振動を打ち消さない
+      if (Date.now() - Math.max(lastFeedbackAt, lastInputAt) < EMERGENCY_REPEAT_MS) return // 緊急の振動(発生・解除)や本人の入力の直後は出さない(重なって打ち消さないため)
       feedback('emergencyActive')
     }, EMERGENCY_REPEAT_MS)
     onCleanup(() => window.clearInterval(id))
@@ -1265,17 +1034,16 @@ export default function App() {
           setScanState(next)
         }
         if (next.index !== previous.index) {
+          // Issue #219: 黄色い枠が次のパネルへ移るたびに、短い合図を出す(音が主、振動は音の代わり)。
+          // 緊急の間は出さない。緊急には周期の振動という専用の合図があり、音も出さない(#43)
+          if (!emergencyActive()) feedback('scanMove')
           // 下位画面で入力がないまま規定の周回数を回ったらホームへ戻す(ホーム・モールスは数えない)
           if (screen() !== 'home') {
             // 押している間は数えない(離して決定・押下時間の下限で押したままの操作を、復帰で捨てない)
-            const lap =
-              heldInputs.size > 0
-                ? { steps: 0, returnHome: false }
-                : advanceIdleSteps(idleSteps, items.length)
-            idleSteps = lap.steps
-            if (lap.returnHome) {
-              // goTo が先頭項目(ホームの緊急)の読み上げまで行う。古い画面の項目は読まない
-              goTo('home')
+            const lap = applyIdleLap(txState(), items.length, heldInputs.size > 0)
+            applyTransition(lap)
+            if (lap.returnedHome) {
+              // 遷移が先頭項目(ホームの緊急)の読み上げまで行う。古い画面の項目は読まない
               schedule(scanState().nextAdvanceAt - Date.now())
               return
             }
@@ -1295,497 +1063,30 @@ export default function App() {
     })
   })
 
-  // 本人の入力は2経路。①パネルの直接タップ/クリック(押したパネルを実行。onTilePointerDown)
-  // ②黄色のパネル(現在のスキャン対象)を実行する「オン」。任意キーと、
-  // パネル・ボタン・リンク以外の場所の押下(Issue #134)がこれに当たる。介助者メニュー表示中は働かない。
-  // pointerdown を見たポインターの記録(ポインター単位)。続く click は同じ操作の一部なのでパネルは実行しない。
-  // pointerdown を伴わない click だけを支援技術の合成として実行する。背景・オーバーレイ・介助者
-  // メニューの押下も記録し、メニューを閉じた押下の click が下のパネルへ届いても実行されないようにする。
-  // control: 押し始めた、それ自身の操作を持つ要素(背景なら null)。タッチでは、押した瞬間に画面が変わると、
-  // 同じタップの click が指の下に現れた別のボタンへ届く(Issue #112: 開いた直後の「閉じる」)。
-  // そのため click は押し始めた要素にだけ届け、別のボタンへは届けない(1回の押下で操作は1つ)
-  // downAt: pointerdown の時刻 / upAt: pointerup の時刻(押下中は null) / x, y: 押した位置、離した後は離した位置
-  type PointerRecord = {
-    downAt: number
-    upAt: number | null
-    control: Element | null
-    x: number
-    y: number
-  }
-  const pointerSeen = new Map<number, PointerRecord>()
-  // いま画面に触れているポインター(指・ペン・押したままのマウス)。手のひらや 2 本の指が同時に触れても、
-  // 背景の分で操作が重ならないようにする(はい → 緊急 のように続けて選ばれると危ない)。
-  // selectsByBackground: 背景の押下として受け付けたもの
-  const contacts = new Map<number, { type: string; downAt: number; selectsByBackground: boolean }>()
-  const POINTER_CLICK_WINDOW_MS = 1000 // pointerup 後、click を待つ上限(取りこぼし記録の破棄)
-  const POINTER_STALE_MS = 10000 // pointerup/pointercancel が届かなかった記録の破棄(保険)
-  // click の pointerId が pointerdown と違う環境で、同じタップの click とみなす範囲(離してからの時間と距離)
-  const SAME_TAP_CLICK_MS = 700
-  const SAME_TAP_CLICK_DISTANCE_PX = 25
-  // 直近の click(capture で判定)が pointerdown に裏付けられていたか。タイルの click が読む
-  let clickBackedByPointer = false
-  // PointerEvent はスプレッドできない(getter)ので、記録に要るフィールドだけを取り出す
-  const pointerFields = (event: PointerEvent) => ({
-    pointerId: event.pointerId,
-    button: event.button,
-    pointerType: event.pointerType,
-  })
-  onMount(() => {
-    const onPointerDownCapture = (event: PointerEvent) => {
-      const now = Date.now()
-      // 帯のボタン以外の本人の入力(背景・パネル)は、解除の 1 回目を「解除」へ戻す
-      if (!(event.target instanceof Element && event.target.closest('.emergency-clear'))) {
-        disarmClear()
-      }
-      const control = ownOperationElement(event.target)
-      pointerSeen.set(event.pointerId, {
-        downAt: now,
-        upAt: null,
-        control,
-        x: event.clientX,
-        y: event.clientY,
-      })
-      // 離した通知を取りこぼした接触が残ると、背景の押下が効かなくなる。同じ種類の最初の接触(isPrimary)が
-      // 始まったら、その種類の古い接触はもう無い。時間でも捨てる
-      for (const [id, contact] of contacts) {
-        const gone = event.isPrimary && contact.type === event.pointerType
-        if (id === event.pointerId || gone || now - contact.downAt > POINTER_STALE_MS) {
-          contacts.delete(id)
-          // 押している最中の扱い(下位画面の無入力3周の数えを止める)も同じ接触の分なので一緒に捨てる(Issue #169)。
-          // 捨てるのは新しい pointerdown が来たときだけ。押している最中に時間で勝手に捨てない
-          heldInputs.delete(`pointer:${id}`)
-        }
-      }
-      contacts.set(event.pointerId, {
-        type: event.pointerType,
-        downAt: now,
-        // Issue #181: マウス・ペンのボタンは区別しない(どのボタンでもオン)。「どこを押しても黄色を選ぶ」モードでは、
-        // パネル(押し始めの要素が .tile)も背景と同じ扱いにする。操作ボタン・パンくず等は従来どおりそれ自身の操作
-        selectsByBackground:
-          (control === null || (settings().pressMode === 'anywhere' && control.matches('.tile'))) &&
-          contacts.size === 0,
-      })
-      heldInputs.add(`pointer:${event.pointerId}`)
-      resetIdleSteps()
-    }
-    const onClickCapture = (event: MouseEvent) => {
-      const now = Date.now()
-      const pointerId = (event as PointerEvent).pointerId
-      // 判定: click の pointerId が数値なら、その記録があれば同じ操作の click(消費)、無ければ
-      // pointerdown を伴わない合成 click(実行)。pointerId が無い(undefined)環境だけは、
-      // 記録済みの押下を先頭から1つ消費する。TalkBack / Switch Access が合成する click の
-      // pointerId が実際にどうなるかは未確認で、実機確認事項(Issue #38)。
-      // 一致する記録は、期限切れの判定より先に探して消費する(メインスレッドが1秒以上止まっても、
-      // その押下の click を合成扱いして二重実行しないため)
-      let consumed = typeof pointerId === 'number' ? pointerSeen.get(pointerId) : undefined
-      if (typeof pointerId === 'number') pointerSeen.delete(pointerId)
-      // click の pointerId が pointerdown と違う環境への備え: 位置を持つ実際の押下の click(detail が 1 以上。
-      // キー操作・プログラムの click は 0)が、離したばかりの押下と同じ位置なら、その押下の続きとみなす
-      if (!consumed && typeof pointerId === 'number' && event.detail > 0) {
-        let match: [number, PointerRecord] | undefined
-        for (const entry of pointerSeen) {
-          const rec = entry[1]
-          if (rec.upAt === null || now - rec.upAt > SAME_TAP_CLICK_MS) continue
-          const distance = Math.hypot(event.clientX - rec.x, event.clientY - rec.y)
-          if (distance > SAME_TAP_CLICK_DISTANCE_PX) continue
-          if (!match || rec.upAt >= (match[1].upAt as number)) match = entry
-        }
-        if (match) {
-          pointerSeen.delete(match[0])
-          consumed = match[1]
-        }
-      }
-      // 期限切れの記録は、消費した記録以外だけを対象に破棄する
-      for (const [id, rec] of pointerSeen) {
-        const expired =
-          rec.upAt !== null
-            ? now - rec.upAt > POINTER_CLICK_WINDOW_MS
-            : now - rec.downAt > POINTER_STALE_MS
-        if (expired) pointerSeen.delete(id)
-      }
-      if (consumed === undefined && typeof pointerId !== 'number') {
-        // click は離した直後に届くので、いちばん新しく離した押下のもの。それより前に離した記録は、
-        // click が出なかった押下(iOS は押せない場所のタップに click を出さないことがある)なので、
-        // 次の click を誤って止めないように捨てる。離した記録が無ければ、先頭の記録を使う
-        const released = [...pointerSeen]
-          .filter(([, rec]) => rec.upAt !== null)
-          .sort((a, b) => (a[1].upAt as number) - (b[1].upAt as number))
-        const latest = released.at(-1)
-        const picked = latest ?? [...pointerSeen][0]
-        if (picked) {
-          consumed = picked[1]
-          pointerSeen.delete(picked[0])
-          for (const [id] of released) pointerSeen.delete(id)
-        }
-      }
-      clickBackedByPointer = consumed !== undefined
-      // pointerId の無い click は記録を推定で消費しているので、まだ押している記録は元の押下とみなさない
-      // (click は離した後に届く)
-      if (!consumed || (typeof pointerId !== 'number' && consumed.upAt === null)) return
-      const clicked = ownOperationElement(event.target)
-      if (clicked && clicked !== consumed.control) {
-        event.stopPropagation()
-        event.preventDefault()
-        // タッチでは、同じタップの mousedown で指の下のボタンへフォーカスが移ることがある。残すと、
-        // 次のキー(本人のスイッチ)の Enter / Space がそのボタンを押してしまうので外す
-        if (clicked instanceof HTMLElement && document.activeElement === clicked) clicked.blur()
-      }
-    }
-    const onPointerDown = (event: PointerEvent) => {
-      // M2: タッチでは pointerdown にユーザーアクティベーションが伴わないことがあるため、
-      // 介助者ボタン除外より前に resume を試みる(効果音を取りこぼさないため)
-      resumeToneAudioContext()
-      const target = event.target as HTMLElement | null
-
-      // 通常タップで開く介助者ボタン自身の pointerdown は、ボタンのハンドラだけで
-      // 処理する。メニューを開いた直後にウィンドウ側が「パネル外タップ」として
-      // 閉じないよう、介助者メニュー表示中かどうかより先に除外する。
-      if (target?.closest('.caregiver-button')) return
-
-      if (caregiverMenuOpen()) {
-        // Issue #180: 入力テスト表示中は、ポインターの押下を記録するだけ。パネル外の押下でもメニューを閉じない
-        // (無線マウスのどのボタンが届くかを診断する。タブ・ボタンの操作は、それぞれの click が従来どおり行う)
-        if (caregiverTab() === 'inputtest') {
-          setPointerTest((s) => recordPointerDown(s, pointerFields(event), performance.now()))
-          if (target?.closest('.caregiver-panel')) resetCaregiverIdleTimer()
-          return
-        }
-        // M3(b): パネル内のタップは通常の介助者操作。パネル外(オーバーレイ背景)へのタップは
-        // メニューを閉じてスキャンをホーム先頭から再開する。この押下自体では項目を実行しない。
-        // 全画面パネル化(#68)後は実ブラウザでパネル外が存在せず到達しない。合成イベント/支援技術への防御として残す
-        if (target?.closest('.caregiver-panel')) {
-          resetCaregiverIdleTimer()
-          return
-        }
-        closeCaregiverMenu()
-        return
-      }
-
-      // パネル・ボタン・リンクはそれ自身の操作だけをする(パネルは onTilePointerDown が処理する)。
-      // それ以外の場所の押下は、キーと同じ「オン」: 押し始めに黄色だったパネルを実行する(モールス画面では
-      // 符号になる)。マウス・ペンのボタンは区別しない(Issue #181)。判定は capture で取った押し始めの要素を使う
-      // (パネルの押下で画面が切り替わると、ここへ来た時点で target は DOM から外れている)
-      // 別の指などが触れたままの背景の押下は、記録だけして何もしない(1回の接触で操作を重ねない)
-      if (!contacts.get(event.pointerId)?.selectsByBackground) return
-      input.down(`pointer:${event.pointerId}`)
-    }
-
-    const onPointerUp = (event: PointerEvent) => {
-      // 「介助者用」ボタンは、メニュー表示中は全画面のメニューに覆われて押せない(pointerdown を記録しない)ので、
-      // その離しも記録しない(離しだけの記録にならないように)
-      if (
-        caregiverMenuOpen() &&
-        caregiverTab() === 'inputtest' &&
-        !(event.target as Element | null)?.closest?.('.caregiver-button')
-      ) {
-        setPointerTest((s) => recordPointerUp(s, pointerFields(event), performance.now()))
-      }
-      const rec = pointerSeen.get(event.pointerId)
-      if (rec) {
-        rec.upAt = Date.now()
-        rec.x = event.clientX
-        rec.y = event.clientY
-      }
-      contacts.delete(event.pointerId)
-      heldInputs.delete(`pointer:${event.pointerId}`)
-      resetIdleSteps() // 離した時点から数え直す
-      input.up(`pointer:${event.pointerId}`)
-    }
-    // 取り消された押下は決定しない(離して決定でも実行しない)。他の入力元の押下は残す
-    const onPointerCancel = (event: PointerEvent) => {
-      if (caregiverMenuOpen() && caregiverTab() === 'inputtest') {
-        setPointerTest((s) => recordPointerCancel(s, pointerFields(event)))
-      }
-      pointerSeen.delete(event.pointerId) // 他のポインターの記録は残す
-      contacts.delete(event.pointerId)
-      heldInputs.delete(`pointer:${event.pointerId}`)
-      resetIdleSteps()
-      input.cancel(`pointer:${event.pointerId}`)
-    }
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      disarmClear() // 本人のスイッチ入力(キー)は解除の 1 回目を「解除」へ戻す
-      resetIdleSteps() // キーは(連打無視・長押しの繰り返しも)本人の入力
-      heldInputs.add(`key:${event.code || event.key}`)
-      if (!event.repeat) resumeToneAudioContext()
-
-      // メニュー表示中の判定は、押しっぱなしのリピートも通す。リピートを素通しにすると、ブラウザの
-      // 既定の動作(ラジオの値の移動・フォーカスしたボタンの実行)が本人のスイッチで起き、
-      // 2 回押しの確認も通ってしまう(requirements.md §6)
-      if (caregiverMenuOpen()) {
-        // Issue #8: 文字を入力する欄での「文字を打つキー」と、スライダーの矢印キーでは閉じない。欄に
-        // フォーカスが残ったまま本人がスイッチ(Enter・音量キー・Space 等)を押しても、従来どおり閉じて
-        // 本人が取り残されないよう、その部品の操作に使うキーだけを例外にする。無操作 60 秒の
-        // 自動クローズ(§6)は打鍵では延ばさない(入力欄のタップ・フォーカスで延びる)
-        const target = event.target as HTMLElement | null
-        if (target?.closest?.('.caregiver-panel') && isFieldEditingKey(event)) return
-        // Issue #31: カテゴリタブにフォーカスがあるときの左右/Home/End だけは、タブ移動(ARIA tablist)に使う。
-        // Enter/Space など他のキーは従来どおり本人のスイッチ入力として扱い、閉じてスキャンへ戻す
-        const onTab = (event.target as HTMLElement | null)?.closest?.('.caregiver-tab')
-        // 無操作 60 秒タイマーは延ばさない(タブにフォーカスが残ったまま本人が矢印/Home/End の
-        // スイッチを押し続けても、メニューが永久に開いたまま取り残されないようにする)
-        // Issue #7: 入力テスト表示中は、キーを記録するだけ。閉じない・スキャンも選択もしない。
-        // ←/→/Home/End もタブ移動に使わず他のキーと同様に記録する(ページめくり型リモコンは矢印を送る機種が多い)。
-        // タブの切り替えはタップ/クリックで行う
-        if (caregiverTab() === 'inputtest') {
-          // タブ移動(onCaregiverTabKeyDown)で今この押下により入力テストへ着いたときは、その押下は記録しない
-          if (event.defaultPrevented && onTab && isCaregiverTabNavKey(event)) return
-          // 同じキーを押し続けた OS リピートも記録しない(最初の押下を skip したのに、リピートだけ
-          // 記録すると keyup が skip されて「押している間」で固定される)
-          // リピートだけを無視する(新規押下は、stale な tabNavKeyCode が残っていても記録する)
-          if (event.repeat && tabNavKeyCode !== null && event.code === tabNavKeyCode) {
-            event.preventDefault()
-            return
-          }
-          tabNavKeyCode = null
-          // Tab はフォーカス移動に残す(記録も preventDefault もしない)
-          if (!isInputTestIgnoredKey(event.key)) {
-            event.preventDefault()
-            setInputTest((s) => recordKeyDown(s, event, performance.now()))
-          }
-          return
-        }
-        if (onTab && isCaregiverTabNavKey(event)) return
-        // M3(b): 介助者はタッチで操作する想定。メニュー表示中の keydown は閉じて
-        // ホーム先頭から再開する(その押下では項目を実行しない)
-        event.preventDefault()
-        closeCaregiverMenu()
-        return
-      }
-
-      // 本人画面ではリピートで何も実行しない。既定の動作も止める(「介助者用」などにフォーカスがあると、
-      // Enter のリピートのたびにボタンが実行される。メニューが開閉を繰り返す)
-      if (event.repeat) {
-        event.preventDefault()
-        return
-      }
-
-      // 介助者ボタンへフォーカスしている間の Enter / Space だけは、ブラウザ標準の
-      // button activation に任せる。ほかの任意キーは本人のスイッチ入力として扱う。
-      const caregiverControl = (event.target as HTMLElement | null)?.closest?.(
-        '[data-caregiver-control]',
-      )
-      if (caregiverControl && (event.key === 'Enter' || event.key === ' ')) return
-      // パンくずの祖先ボタンも同様。Enter / Space はボタン標準の click に任せ、本人のスイッチ入力にしない
-      const breadcrumbControl = (event.target as HTMLElement | null)?.closest?.(
-        '[data-breadcrumb-control]',
-      )
-      if (breadcrumbControl && (event.key === 'Enter' || event.key === ' ')) return
-      if (showDevNumbers && /^[1-9]$/.test(event.key)) {
-        // 開発補助(?dev限定): 数字キーで先頭9項目を直接実行する。スイッチ扱いより先に処理し二重実行しない
-        event.preventDefault()
-        activateIndex(Number(event.key) - 1)
-        return
-      }
-      event.preventDefault()
-      input.down(`key:${event.code || event.key}`)
-    }
-
-    const onKeyUp = (event: KeyboardEvent) => {
-      const navCode = tabNavKeyCode
-      if (navCode === null || navCode === event.code) tabNavKeyCode = null
-      if (
-        caregiverMenuOpen() &&
-        caregiverTab() === 'inputtest' &&
-        !(navCode !== null && navCode === event.code) &&
-        !isInputTestIgnoredKey(event.key)
-      ) {
-        // 「表示を消す」にフォーカスがあるとき、Space の keyup でクリックになる(Firefox)のを止める
-        event.preventDefault()
-        setInputTest((s) => recordKeyUp(s, event, performance.now()))
-      }
-      heldInputs.delete(`key:${event.code || event.key}`)
-      resetIdleSteps() // 離した時点から数え直す
-      input.up(`key:${event.code || event.key}`)
-    }
-    // 画面が見えなくなった・フォーカスを失った押下は、離す動作を取りこぼすので取り消す
-    const releaseAll = () => {
-      heldInputs.clear()
-      contacts.clear()
-      resetIdleSteps()
-      input.cancelAll()
-      setInputTest(releaseInputTest) // 入力テストの押下中も解放する(keyup の取りこぼし)
-      setPointerTest(releasePointerTest) // ポインターも同じ(pointerup の取りこぼし)
-      tabNavKeyCode = null // タブ移動の押下も keyup を取りこぼすので忘れる
-    }
-    const onBlur = () => releaseAll()
-    const onVisibilityHidden = () => {
-      if (document.visibilityState === 'hidden') releaseAll()
-    }
-
-    // M2: タッチ端末では pointerdown だけでは AudioContext の resume が保証されないため、
-    // pointerup/touchend/click(capture) でも試す。介助者ボタンを含め常に呼んでよい。
-    const onUserActivation = () => resumeToneAudioContext()
-
-    // 右クリック等でコンテキストメニューを出さない(介助者ボタンの誤操作対策 S3含む)
-    const onContextMenu = (event: Event) => event.preventDefault()
-    // Issue #180・#181: マウスの「戻る」「進む」ボタン(3・4)でブラウザの履歴移動をさせない
-    // (どのボタンでもオンになるので、押すたびにアプリを離れては使えない)。mouseup の既定動作を止める
-    // 中央ボタン(1)の mousedown も止める(Windows のブラウザはオートスクロールを始めることがある)。
-    // 戻る・進むは除外なし(離脱の害が大きい)。中央の除外: 文字を入れる欄(貼り付け等を残す)、リンクの中クリックと、縦にスクロールする介助者用
-    // パネル(オートスクロールを残す)も除外する。入力テスト表示中は、パネル内でも中央を止めて記録する
-    const within = (target: EventTarget | null, selector: string) =>
-      target instanceof Element && target.closest(selector) !== null
-    const TEXT_ENTRY = 'input, textarea, select, [contenteditable]'
-    const onMouseDownMiddle = (event: MouseEvent) => {
-      if (event.button !== 1) return
-      const inputTest = caregiverMenuOpen() && caregiverTab() === 'inputtest'
-      const exempt =
-        within(event.target, TEXT_ENTRY) ||
-        (!inputTest && within(event.target, 'a[href], .caregiver-panel'))
-      if (!exempt) event.preventDefault()
-    }
-    const onMouseUpHistoryButtons = (event: MouseEvent) => {
-      if (event.button >= 3) event.preventDefault()
-    }
-
-    window.addEventListener('pointerdown', onPointerDownCapture, true)
-    window.addEventListener('click', onClickCapture, true)
-    window.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('keyup', onKeyUp)
-    window.addEventListener('pointerup', onPointerUp)
-    window.addEventListener('pointercancel', onPointerCancel)
-    window.addEventListener('blur', onBlur)
-    document.addEventListener('visibilitychange', onVisibilityHidden)
-    window.addEventListener('pointerup', onUserActivation, true)
-    window.addEventListener('touchend', onUserActivation, true)
-    window.addEventListener('click', onUserActivation, true)
-    window.addEventListener('contextmenu', onContextMenu)
-    window.addEventListener('mouseup', onMouseUpHistoryButtons)
-    window.addEventListener('mousedown', onMouseDownMiddle)
-    const stopVisibilityResume = initToneVisibilityResume()
-
-    onCleanup(() => {
-      window.removeEventListener('pointerdown', onPointerDownCapture, true)
-      window.removeEventListener('click', onClickCapture, true)
-      window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('keyup', onKeyUp)
-      window.removeEventListener('pointerup', onPointerUp)
-      window.removeEventListener('pointercancel', onPointerCancel)
-      window.removeEventListener('blur', onBlur)
-      document.removeEventListener('visibilitychange', onVisibilityHidden)
-      input.cancelAll()
-      window.removeEventListener('pointerup', onUserActivation, true)
-      window.removeEventListener('touchend', onUserActivation, true)
-      window.removeEventListener('click', onUserActivation, true)
-      window.removeEventListener('contextmenu', onContextMenu)
-      window.removeEventListener('mouseup', onMouseUpHistoryButtons)
-      window.removeEventListener('mousedown', onMouseDownMiddle)
-      stopVisibilityResume()
+  // Issue #103: 本人の入力の振り分け(pointer / key / click の重複排除を含む)は
+  // lib/inputDispatch.ts が持つ。ここでは状態と操作を渡して結ぶだけにする
+  const dispatch = createInputDispatch({
+    settings,
+    screen,
+    menuItemIdAt: (index) => currentMenu()[index]?.id,
+    caregiverMenuOpen,
+    caregiverTab,
+    input,
+    handleSwitchOn,
+    activateIndex,
+    showDevNumbers,
+    disarmClear,
+    resetIdleSteps,
+    resetCaregiverIdleTimer,
+    closeCaregiverMenu,
+    setInputTest,
+    setPointerTest,
+    onDispose: () => {
       clearCaregiverIdleTimer()
       morseInput.stop()
-    })
+    },
   })
-
-  // タイルの直接タップ/クリック。押したタイルを実行する(スキャン位置とは無関係)。
-  // 実行は pointerdown で行い、続く click は無視して二重実行を防ぐ(判定は window の capture)。
-  // 支援技術が合成する click(pointerdown を伴わない)だけは、フォールバックとして実行する。
-  const onTilePointerDown = (event: PointerEvent, index: number) => {
-    // Issue #181: どのボタンでもオン(マウス・ペンのボタンは区別しない)。
-    // 「どこを押しても黄色を選ぶ」モードでは押したパネルを選ばない(window の pointerdown が黄色を選ぶ)
-    if (settings().pressMode === 'anywhere') return
-    if (caregiverMenuOpen()) return
-    // 背景の押下が続いている間に触れたパネルは実行しない(手のひらや 2 本の指が同時に触れたとき)
-    for (const [id, contact] of contacts) {
-      if (id !== event.pointerId && contact.selectsByBackground) return
-    }
-    resetIdleSteps()
-    resumeToneAudioContext()
-    input.down(`pointer:${event.pointerId}`, {
-      index,
-      screen: screen(),
-      itemId: currentMenu()[index]?.id,
-    })
-  }
-  const onTileClick = (index: number) => {
-    if (clickBackedByPointer) return
-    if (caregiverMenuOpen()) return
-    resetIdleSteps()
-    handleSwitchOn(Date.now(), {
-      index,
-      screen: screen(),
-      itemId: currentMenu()[index]?.id,
-    })
-  }
-
-  // ARIA tablist: フォーカスを動かすと同時に選択する(自動アクティベーション)
-  const onCaregiverTabKeyDown = (event: KeyboardEvent) => {
-    if (!isCaregiverTabNavKey(event)) return
-    if (caregiverTab() === 'inputtest') return // 入力テストでは矢印も記録する(window の keydown 側)
-    const last = CAREGIVER_TABS.length - 1
-    const current = CAREGIVER_TABS.findIndex((tab) => tab.id === caregiverTab())
-    let next = current
-    if (event.key === 'ArrowRight') next = current >= last ? 0 : current + 1
-    else if (event.key === 'ArrowLeft') next = current <= 0 ? last : current - 1
-    else if (event.key === 'Home') next = 0
-    else if (event.key === 'End') next = last
-    event.preventDefault()
-    tabNavKeyCode = event.code
-    selectCaregiverTab(CAREGIVER_TABS[next].id)
-    // フォーカスによるブラウザ任せのスクロールはさせず、見える位置への移動は revealSelectedTab だけが行う
-    document
-      .getElementById(`caregiver-tab-${CAREGIVER_TABS[next].id}`)
-      ?.focus({ preventScroll: true })
-  }
-
-  // Issue #111: タブ列が横に続くとき、続きがある側の矢印だけを出す
-  let tablistEl: HTMLDivElement | undefined
-  const [tabScroll, setTabScroll] = createSignal({ left: false, right: false })
-  const updateTabScroll = () => {
-    const el = tablistEl
-    if (!el) return
-    const max = el.scrollWidth - el.clientWidth
-    // 端数(DPR・小数スクロール)で矢印が残らないよう 2px の余裕を見る
-    setTabScroll({ left: el.scrollLeft > 2, right: el.scrollLeft < max - 2 })
-  }
-  /** タブ列の表示範囲を、選択中のタブ全体が入る位置へ動かす */
-  const scrollSelectedTabIntoList = () => {
-    const el = tablistEl
-    const tab = el?.querySelector('[aria-selected="true"]')
-    if (!el || !tab) return
-    const list = el.getBoundingClientRect()
-    const box = tab.getBoundingClientRect()
-    // 端数で 1px 欠けないよう、外側へ切り上げて動かす
-    if (box.left < list.left) el.scrollLeft -= Math.ceil(list.left - box.left)
-    else if (box.right > list.right) el.scrollLeft += Math.ceil(box.right - list.right)
-  }
-  /**
-   * 選択中のタブを全部見せる。矢印は出入りするとタブ列の幅が変わる(出た矢印の分だけ右端が欠ける)ので、
-   * 矢印の出し分けを反映してからもう一度合わせる。矢印は左右の 2 つなので、3 回で落ち着く。
-   * 矢印で表示範囲を動かす操作からは呼ばない(呼ぶと選択中のタブへ引き戻される)
-   */
-  const revealSelectedTab = () => {
-    for (let pass = 0; pass < 3; pass += 1) {
-      scrollSelectedTabIntoList()
-      updateTabScroll()
-    }
-  }
-  /** タブを選ぶ。選択済みのタブ(矢印で一部だけ見えている状態)を押したときも全部見せる */
-  const selectCaregiverTab = (id: CaregiverTabId) => {
-    // 入力テストを離れたら初期状態に戻す。古い結果を残さない
-    if (caregiverTab() === 'inputtest' && id !== 'inputtest') {
-      setInputTest(INITIAL_INPUT_TEST)
-      setPointerTest(INITIAL_POINTER_TEST)
-    }
-    setCaregiverTab(id)
-    revealSelectedTab()
-  }
-  const scrollCaregiverTabs = (direction: -1 | 1) => {
-    const el = tablistEl
-    if (!el) return
-    const left = el.scrollLeft + direction * Math.max(120, el.clientWidth * 0.7)
-    if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: 'smooth' })
-    else el.scrollLeft = left
-    updateTabScroll()
-  }
-  createEffect(() => {
-    if (!caregiverMenuOpen()) return
-    viewportSize() // 画面の大きさ・向きが変わると、タブ列の幅が変わる
-    // 開いた直後は DOM がまだ無いので、描画の後に合わせる
-    queueMicrotask(revealSelectedTab)
-  })
+  const heldInputs = dispatch.heldInputs
 
   // Issue #139: 右下の円。自動で起きる動きの判定と同じ状態から進み具合を出す
   const lapIdleProgress = () =>
@@ -1809,9 +1110,19 @@ export default function App() {
   const caregiverIdleProgress = () =>
     timeProgress(caregiverIdleSince, CAREGIVER_MENU_IDLE_TIMEOUT_MS, Date.now())
 
+  /** タブを選ぶときの App 側の処理。入力テストを離れたら初期状態に戻す(表示範囲の調整は CaregiverMenu 側) */
+  const handleCaregiverTabSelect = (id: CaregiverTabId) => {
+    // 入力テストを離れたら初期状態に戻す。古い結果を残さない
+    if (caregiverTab() === 'inputtest' && id !== 'inputtest') {
+      setInputTest(INITIAL_INPUT_TEST)
+      setPointerTest(INITIAL_POINTER_TEST)
+    }
+    setCaregiverTab(id)
+  }
+
   const openCaregiverMenu = () => {
     if (caregiverMenuOpen()) return
-    tabNavKeyCode = null
+    dispatch.setTabNavKeyCode(null)
     resetIdleSteps()
     input.cancelAll()
     setCaregiverTab('status')
@@ -2168,8 +1479,8 @@ export default function App() {
               role="button"
               aria-label={item.label}
               aria-disabled={item.action.type === 'repeat' && !canRepeat() ? 'true' : undefined}
-              onPointerDown={(event) => onTilePointerDown(event, index())}
-              onClick={() => onTileClick(index())}
+              onPointerDown={(event) => dispatch.onTilePointerDown(event, index())}
+              onClick={() => dispatch.onTileClick(index())}
             >
               <span class="tile-number">{index() + 1}</span>
               <span class="tile-label">
@@ -2224,676 +1535,42 @@ export default function App() {
       </Show>
 
       <Show when={caregiverMenuOpen()}>
-        <div class="caregiver-overlay" data-caregiver-control>
-          <div class="caregiver-panel">
-            <div class="caregiver-header">
-              <div class="caregiver-header-grid">
-                <h2>介助者メニュー</h2>
-                <button
-                  type="button"
-                  class="caregiver-action caregiver-close"
-                  onClick={closeCaregiverMenu}
-                >
-                  閉じる
-                </button>
-              </div>
-            </div>
-
-            {/* Issue #111: タブが横に続くときは、続きがある側にだけ矢印を出す。タップで表示範囲を動かす */}
-            <div class="caregiver-tabs">
-              <button
-                type="button"
-                class="caregiver-tab-scroll"
-                aria-label="前のタブを表示"
-                hidden={!tabScroll().left}
-                onClick={() => scrollCaregiverTabs(-1)}
-              >
-                <svg viewBox="0 0 20 24" aria-hidden="true">
-                  <path d="M15 3 L5 12 L15 21" />
-                </svg>
-              </button>
-              <div
-                class="caregiver-tablist"
-                role="tablist"
-                aria-label="設定カテゴリ"
-                ref={(el) => {
-                  tablistEl = el
-                }}
-                onScroll={updateTabScroll}
-              >
-                <For each={CAREGIVER_TABS}>
-                  {(tab) => (
-                    <button
-                      type="button"
-                      role="tab"
-                      class="caregiver-tab"
-                      id={`caregiver-tab-${tab.id}`}
-                      aria-selected={caregiverTab() === tab.id}
-                      aria-controls="caregiver-tabpanel"
-                      tabindex={caregiverTab() === tab.id ? 0 : -1}
-                      classList={{ active: caregiverTab() === tab.id }}
-                      onClick={() => selectCaregiverTab(tab.id)}
-                      onKeyDown={onCaregiverTabKeyDown}
-                    >
-                      {tab.label}
-                    </button>
-                  )}
-                </For>
-              </div>
-              <button
-                type="button"
-                class="caregiver-tab-scroll"
-                aria-label="次のタブを表示"
-                hidden={!tabScroll().right}
-                onClick={() => scrollCaregiverTabs(1)}
-              >
-                <svg viewBox="0 0 20 24" aria-hidden="true">
-                  <path d="M5 3 L15 12 L5 21" />
-                </svg>
-              </button>
-            </div>
-
-            <Show when={caregiverTab() === 'status'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-status"
-                tabindex="0"
-              >
-                {/* Issue #111: 状態の表示は、ボタンに見える囲みにしない。変えられる設定は無い。
-                    このタブの操作はインストール(Issue #158)だけ */}
-                <p class="caregiver-lead">
-                  この端末で使う準備ができているかを表示します。ここで変える設定はありません。
-                </p>
-                <StatusRow
-                  label={WAKE_LOCK_LABELS[wakeLockStatus()]}
-                  ok={wakeLockStatus() === 'active'}
-                />
-                <StatusRow
-                  label={OFFLINE_READY_LABELS[offlineReadyStatus()]}
-                  ok={offlineReadyStatus() === 'ready'}
-                />
-                <InstallSection />
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'scan'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-scan"
-                tabindex="0"
-              >
-                <RangeField
-                  name="枠が移る間隔"
-                  min={500}
-                  max={5000}
-                  step={100}
-                  value={settings().intervalMs}
-                  onValue={(intervalMs) => updateSettings({ intervalMs })}
-                >
-                  枠が移る間隔: {(settings().intervalMs / 1000).toFixed(1)} 秒
-                </RangeField>
-
-                {/* 倍率は 1/3 刻み（既定 4/3 を丸めずに選べる）。値は整数（3倍した値）で扱う */}
-                <RangeField
-                  name="最初のパネルの長さ"
-                  min={3}
-                  max={15}
-                  step={1}
-                  value={Math.round(settings().headHoldMultiplier * 3)}
-                  onValue={(thirds) => updateSettings({ headHoldMultiplier: thirds / 3 })}
-                >
-                  最初のパネルの長さ: 間隔の {Number(settings().headHoldMultiplier.toFixed(1))} 倍で、約{' '}
-                  {((settings().intervalMs * settings().headHoldMultiplier) / 1000).toFixed(1)} 秒
-                </RangeField>
-
-                <div class="caregiver-item">
-                  <RangeField
-                    name="連打を数えない時間"
-                    min={DEBOUNCE_MS_MIN}
-                    max={3000}
-                    step={100}
-                    value={settings().debounceMs}
-                    onValue={(debounceMs) => updateSettings({ debounceMs })}
-                  >
-                    連打を数えない時間: {(settings().debounceMs / 1000).toFixed(1)} 秒
-                  </RangeField>
-                  <Show when={behaviorNotes().debounce}>
-                    {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
-                  </Show>
-                </div>
-
-                <div class="caregiver-item">
-                  <RangeField
-                    name="押したと数える長さ"
-                    min={0}
-                    max={2000}
-                    step={100}
-                    value={settings().minHoldMs}
-                    onValue={(minHoldMs) => updateSettings({ minHoldMs })}
-                  >
-                    押したと数える長さ: {(settings().minHoldMs / 1000).toFixed(1)} 秒
-                  </RangeField>
-
-                  <ChoiceField
-                    label="決まるタイミング"
-                    options={ACTIVATE_ONS}
-                    labels={ACTIVATE_ON_LABELS}
-                    value={settings().activateOn}
-                    onSelect={(activateOn) => updateSettings({ activateOn })}
-                  />
-                  <Show when={behaviorNotes().hold}>
-                    {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
-                  </Show>
-                </div>
-
-                <div class="caregiver-item">
-                  <ChoiceField
-                    label="画面を押したとき"
-                    layout="stack"
-                    options={PRESS_MODES}
-                    labels={PRESS_MODE_LABELS}
-                    value={settings().pressMode}
-                    onSelect={(pressMode) => updateSettings({ pressMode })}
-                  />
-                  <p class="caregiver-hint">
-                    マウス・ペンは、どのボタンでも押したことになります。「どこを押しても黄色を選ぶ」では、パネルの上を押しても黄色を選びます。介助者用・前へ・次へ・パンくずのボタンは別で、押した場所の操作をします。
-                  </p>
-                </div>
-
-                <div class="caregiver-item">
-                  <label class="caregiver-field caregiver-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={settings().auditoryScan}
-                      onChange={(event) =>
-                        updateSettings({ auditoryScan: event.currentTarget.checked })
-                      }
-                    />
-                    <span>枠が移るたびに読み上げる</span>
-                  </label>
-                  <p class="caregiver-hint">
-                    黄色の枠が次のパネルへ移るたびに、そのパネルの名前を読み上げます。
-                  </p>
-                  <Show when={behaviorNotes().speech}>
-                    {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
-                  </Show>
-                </div>
-
-                <TabReset
-                  tabLabel="選び方"
-                  targets="枠が移る間隔・最初のパネルの長さ・連打を数えない時間・押したと数える長さ・決まるタイミング・画面を押したとき・枠が移るたびに読み上げる"
-                  onReset={() => resetSection('scan')}
-                />
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'input'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-input"
-                tabindex="0"
-              >
-                <div class="caregiver-item">
-                  <label class="caregiver-field caregiver-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={settings().morseEnabled}
-                      onChange={(event) =>
-                        updateSettings({ morseEnabled: event.currentTarget.checked })
-                      }
-                    />
-                    <span>モールス入力を使う</span>
-                  </label>
-                  <p class="caregiver-hint">
-                    短く押す・長く押すの組み合わせで、文字を伝える方法です。
-                  </p>
-                  <p class="caregiver-hint">
-                    押すことと離すことを同時に送るシャッターでは、長押しが使えず、緊急のSOSも出せません。
-                  </p>
-                </div>
-
-                <Show when={settings().morseEnabled}>
-                  <div class="caregiver-sub">
-                    <RangeField
-                      name="長押しの境目"
-                      min={150}
-                      max={1500}
-                      step={50}
-                      value={settings().morseDashMs}
-                      onValue={(morseDashMs) => updateSettings({ morseDashMs })}
-                    >
-                      長押しの境目: {(settings().morseDashMs / 1000).toFixed(1)} 秒
-                    </RangeField>
-                    <Show
-                      when={
-                        effectiveDashMs(settings().morseDashMs, settings().minHoldMs) >
-                        settings().morseDashMs
-                      }
-                    >
-                      <p class="caregiver-hint">
-                        押したと数える長さが設定されているため、実際は{' '}
-                        {(
-                          effectiveDashMs(settings().morseDashMs, settings().minHoldMs) / 1000
-                        ).toFixed(1)}{' '}
-                        秒です。
-                      </p>
-                    </Show>
-                    <RangeField
-                      name="文字が決まるまでの間隔"
-                      min={500}
-                      max={3000}
-                      step={100}
-                      value={settings().morseLetterGapMs}
-                      onValue={(letterGap) =>
-                        // 語の区切りは文字の確定より常に長くする。足りなければ一緒に延ばす
-                        updateSettings({
-                          morseLetterGapMs: letterGap,
-                          morseWordGapMs: Math.max(
-                            settings().morseWordGapMs,
-                            letterGap + MORSE_WORD_GAP_MARGIN_MS,
-                          ),
-                        })
-                      }
-                    >
-                      文字が決まるまでの間隔: {(settings().morseLetterGapMs / 1000).toFixed(1)} 秒
-                    </RangeField>
-                    <RangeField
-                      name="語の区切りまでの間隔"
-                      min={1500}
-                      max={8000}
-                      step={100}
-                      floor={wordGapFloor(settings().morseLetterGapMs)}
-                      value={settings().morseWordGapMs}
-                      onValue={(morseWordGapMs) => updateSettings({ morseWordGapMs })}
-                    >
-                      語の区切りまでの間隔: {(settings().morseWordGapMs / 1000).toFixed(1)} 秒
-                    </RangeField>
-                  </div>
-                </Show>
-
-                <TabReset
-                  tabLabel="モールス"
-                  targets="モールス入力・長押しの境目・文字が決まるまでの間隔・語の区切りまでの間隔"
-                  onReset={() => resetSection('input')}
-                />
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'inputtest'}>
-              <CaregiverInputTestPanel
-                state={inputTest()}
-                pointerState={pointerTest()}
-                onClear={() => {
-                  setInputTest(INITIAL_INPUT_TEST)
-                  setPointerTest(INITIAL_POINTER_TEST)
-                }}
-              />
-            </Show>
-
-            <Show when={caregiverTab() === 'feedback'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-feedback"
-                tabindex="0"
-              >
-                <div class="caregiver-group">
-                  <h3 class="caregiver-group-title">声で知らせる</h3>
-                  <ChoiceField
-                    label="音声モード"
-                    options={VOICE_MODES}
-                    labels={VOICE_LABELS}
-                    value={settings().voiceMode}
-                    onSelect={(voiceMode) => updateSettings({ voiceMode })}
-                  />
-                </div>
-
-                <div class="caregiver-group">
-                  <h3 class="caregiver-group-title">振動で知らせる</h3>
-                  <div class="caregiver-item">
-                    <label class="caregiver-field caregiver-checkbox">
-                      <input
-                        type="checkbox"
-                        checked={settings().hapticsEnabled}
-                        onChange={(event) =>
-                          updateSettings({ hapticsEnabled: event.currentTarget.checked })
-                        }
-                      />
-                      <span>本人に振動で知らせる</span>
-                    </label>
-                    <p class="caregiver-hint">
-                      押したとき・はい/いいえを伝えたとき・緊急のときに振動します。
-                    </p>
-                  </div>
-
-                  <Show when={settings().hapticsEnabled}>
-                    <div class="caregiver-sub">
-                      <ChoiceField
-                        label="振動の強さ"
-                        options={HAPTIC_STRENGTHS}
-                        labels={HAPTIC_STRENGTH_LABELS}
-                        value={settings().hapticsStrength}
-                        onSelect={(hapticsStrength) => updateSettings({ hapticsStrength })}
-                      />
-                    </div>
-                  </Show>
-                </div>
-
-                <div class="caregiver-group">
-                  <h3 class="caregiver-group-title">効果音で知らせる</h3>
-                  <ChoiceField
-                    label="効果音"
-                    layout="stack"
-                    options={HAPTIC_SOUND_MODES}
-                    labels={HAPTIC_SOUND_LABELS}
-                    value={settings().hapticSoundMode}
-                    onSelect={(hapticSoundMode) => updateSettings({ hapticSoundMode })}
-                  />
-                  <p class="caregiver-hint">
-                    『振動の代わりにだけ鳴らす』では、振動できない端末で、振動の代わりに短い音が鳴ります。『いつも鳴らす』では、振動できる端末でも振動と一緒に音が鳴ります。『鳴らさない』では音は鳴りません。緊急のときは、どの選び方でも音は鳴りません。
-                  </p>
-                </div>
-
-                <TabReset
-                  tabLabel="音と振動"
-                  targets="音声モード・本人に振動で知らせる・振動の強さ・効果音"
-                  onReset={() => resetSection('feedback')}
-                />
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'display'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-display"
-                tabindex="0"
-              >
-                <div class="caregiver-item">
-                  <ChoiceField
-                    label="パネルの文字サイズ"
-                    options={FONT_SIZES}
-                    labels={FONT_SIZE_LABELS}
-                    value={settings().fontSize}
-                    onSelect={(fontSize) => updateSettings({ fontSize })}
-                  />
-                  {/* Issue #111: 文字サイズも明るさと同じくその場で分かるよう、本人画面のタイルと同じ式で描くサンプル */}
-                  <div class="font-size-sample" role="img" aria-label="パネルの文字サイズのサンプル">
-                    <span class="tile-label">はい</span>
-                  </div>
-                </div>
-
-                <ChoiceField
-                  label="明るさ"
-                  options={THEMES}
-                  labels={THEME_LABELS}
-                  columns="content"
-                  value={settings().theme}
-                  onSelect={(theme) => updateSettings({ theme })}
-                />
-
-                <label class="caregiver-field caregiver-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={settings().highContrast}
-                    onChange={(event) =>
-                      updateSettings({ highContrast: event.currentTarget.checked })
-                    }
-                  />
-                  <span>色をはっきりさせる</span>
-                </label>
-
-                <div class="caregiver-item">
-                  <div class="caregiver-field">
-                    <span>好きな画像</span>
-                    <div class="phrase-actions">
-                      <button
-                        type="button"
-                        class="caregiver-action"
-                        onClick={() => photoInputEl?.click()}
-                      >
-                        {photo() ? '画像を変える' : '画像を選ぶ'}
-                      </button>
-                      <Show when={photo()}>
-                        <button type="button" class="caregiver-action" onClick={removePhoto}>
-                          画像を消す
-                        </button>
-                      </Show>
-                    </div>
-                  </div>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    class="photo-input"
-                    hidden
-                    ref={(el) => {
-                      photoInputEl = el
-                    }}
-                    onChange={(event) => {
-                      const input = event.currentTarget
-                      void choosePhoto(input.files?.[0])
-                      // 同じファイルを選び直しても change が出るようにする
-                      input.value = ''
-                    }}
-                  />
-                  <Show when={photo()}>
-                    {(src) => <img class="photo-preview" src={src()} alt="いまの画像" />}
-                  </Show>
-                  <p class="caregiver-hint">
-                    本人画面の案内欄に、「介助者用」ボタンの左へ壁紙のように敷かれます。左側は透けて消え、枠に合わせて切り抜かれます。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。
-                  </p>
-                  <Show when={photoStatus()}>
-                    <p class="caregiver-status" role="status">
-                      <span class="caregiver-status-text">{photoStatus()}</span>
-                    </p>
-                  </Show>
-                </div>
-
-                <TabReset
-                  tabLabel="表示"
-                  targets="パネルの文字サイズ・明るさ・色をはっきりさせる・好きな画像"
-                  onReset={() => {
-                    resetSection('display')
-                    clearPhoto()
-                    setPhoto(null)
-                    setPhotoStatus('')
-                  }}
-                />
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'phrases'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-phrases"
-                tabindex="0"
-              >
-                <PhraseEditor settings={settings()} updateSettings={updateSettings} />
-
-                <TabReset
-                  tabLabel="フレーズ"
-                  targets={`${PHRASE_GROUPS.map((g) => PHRASE_GROUP_LABELS[g]).join('、')} のフレーズ`}
-                  onReset={() => resetSection('phrases')}
-                />
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'backup'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-backup"
-                tabindex="0"
-              >
-                <DataSection settings={settings()} applySettings={replaceSettings} />
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'credits'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-credits"
-                tabindex="0"
-              >
-                {/* Issue #191: フォントのライセンスなどクレジット類を置く、「このアプリ」から分けた専用タブ。オフラインでも開ける */}
-                <dl class="app-info">
-                  <div>
-                    <dt>
-                      <a href={FONT_LICENSE_URL} target="_blank" rel="noopener noreferrer">
-                        フォントのライセンス
-                      </a>
-                    </dt>
-                    <dd>画面に使っているフォントのライセンスを開きます。</dd>
-                  </div>
-                </dl>
-              </div>
-            </Show>
-
-            <Show when={caregiverTab() === 'about'}>
-              <div
-                class="caregiver-tabpanel"
-                role="tabpanel"
-                id="caregiver-tabpanel"
-                aria-labelledby="caregiver-tab-about"
-                tabindex="0"
-              >
-                {/* Issue #118・#149: 利用ガイド・掲示板・作者サイト・利用回数・バージョン(フォントのライセンスは「クレジット」タブ)。
-                    使い方の本文は置かず、利用ガイドへのリンクだけにする。外部リンクはオフラインでは開けないだけで、
-                    伝達機能には影響しない */}
-                {/* Issue #191: 各項目は「見出し + 一段インデントした説明文」の縦並び(枠・背景・右寄せなし) */}
-                <dl class="app-info">
-                  <div>
-                    <dt>
-                      <a href={USER_GUIDE_URL} target="_blank" rel="noopener noreferrer">
-                        利用ガイド
-                      </a>
-                    </dt>
-                    <dd>使い方を説明したページを開きます。</dd>
-                  </div>
-                  <div>
-                    <dt>
-                      <a href={FEEDBACK_BBS_URL} target="_blank" rel="noopener noreferrer">
-                        ご意見・ご感想の掲示板
-                      </a>
-                    </dt>
-                    <dd>ご意見やご感想を書き込める掲示板を開きます。</dd>
-                  </div>
-                  <div>
-                    <dt>
-                      <a href={AUTHOR_SITE_URL} target="_blank" rel="noopener noreferrer">
-                        作者サイト
-                      </a>
-                    </dt>
-                    <dd>作者の公式サイトを開きます。</dd>
-                  </div>
-                  <div class="app-facts-start">
-                    <dt>利用回数</dt>
-                    <dd class="app-usage-count">
-                      {usageCount() === null
-                        ? '取得できませんでした'
-                        : `${usageCount()?.toLocaleString('ja-JP')} 回`}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>バージョン</dt>
-                    <dd class="app-version">{APP_RELEASE_DATE}</dd>
-                  </div>
-                </dl>
-              </div>
-            </Show>
-            {/* Issue #139: 自動で閉じるまでの円。パネルの中なので、ここのタップでも数え直す */}
-            <IdleRing
-              progress={caregiverIdleProgress}
-              caption={['操作しないまま', '60秒たつと、', 'ホームに戻ります。']}
-            />
-          </div>
-        </div>
+        <CaregiverMenu
+          settings={settings}
+          updateSettings={updateSettings}
+          resetSection={resetSection}
+          replaceSettings={replaceSettings}
+          behaviorNotes={behaviorNotes}
+          wakeLockStatus={wakeLockStatus}
+          offlineReadyStatus={offlineReadyStatus}
+          usageCount={usageCount}
+          photo={photo}
+          photoStatus={photoStatus}
+          onPhotoFile={(file) => {
+            void choosePhoto(file)
+          }}
+          onRemovePhoto={removePhoto}
+          onResetDisplayTab={() => {
+            resetSection('display')
+            clearPhoto()
+            setPhoto(null)
+            setPhotoStatus('')
+          }}
+          inputTest={inputTest}
+          pointerTest={pointerTest}
+          onClearInputTest={() => {
+            setInputTest(INITIAL_INPUT_TEST)
+            setPointerTest(INITIAL_POINTER_TEST)
+          }}
+          caregiverTab={caregiverTab}
+          onSelectTab={handleCaregiverTabSelect}
+          onTabNavKey={(code) => dispatch.setTabNavKeyCode(code)}
+          caregiverIdleProgress={caregiverIdleProgress}
+          viewportSize={viewportSize}
+          onClose={closeCaregiverMenu}
+        />
       </Show>
     </main>
-  )
-}
-
-/** 介助者メニュー「使用準備」の1行。操作できない状態表示なので、ボタンに見える囲みにしない(Issue #111) */
-function StatusRow(props: { label: string; ok: boolean }) {
-  // 「項目: 値 — 必要な対応」を、状態と対応に分けて出す
-  const parts = () => props.label.split(' — ')
-  return (
-    <p class="caregiver-status" classList={{ warn: !props.ok }}>
-      <span class="caregiver-status-mark" aria-hidden="true">
-        {props.ok ? '✓' : '!'}
-      </span>
-      <span class="caregiver-status-text">
-        <span>{parts()[0]}</span>
-        <Show when={parts()[1]}>
-          <span class="caregiver-status-todo">{parts()[1]}</span>
-        </Show>
-      </span>
-    </p>
-  )
-}
-
-/**
- * タブごとの「初期値に戻す」(Issue #117)。2 回押しで実行する。1 回目は、どのタブの何が戻るかを表示するだけ。
- * タブ切替・メニューを閉じるとこのコンポーネントごと消えるので、確認状態も解除される。
- */
-function TabReset(props: { tabLabel: string; targets: string; onReset: () => void }) {
-  const [armed, setArmed] = createSignal(false)
-  const [done, setDone] = createSignal(false)
-  const press = () => {
-    if (!armed()) {
-      setDone(false)
-      setArmed(true)
-      return
-    }
-    setArmed(false)
-    props.onReset()
-    setDone(true)
-  }
-  return (
-    <div class="caregiver-reset">
-      <Show when={armed()}>
-        <p class="caregiver-status warn" role="status">
-          <span class="caregiver-status-text">
-            「{props.tabLabel}」タブの設定が初期値に戻ります。対象は{props.targets}
-            です。元に戻せません。ほかのタブの設定は変わりません。よければもう一度押してください。
-          </span>
-        </p>
-      </Show>
-      <Show when={done()}>
-        <p class="caregiver-status" role="status">
-          <span class="caregiver-status-text">
-            「{props.tabLabel}」タブの設定を初期値に戻しました。
-          </span>
-        </p>
-      </Show>
-      <div class="phrase-actions">
-        <Show when={armed()}>
-          <button
-            type="button"
-            class="caregiver-action caregiver-reset-cancel"
-            onClick={() => setArmed(false)}
-          >
-            やめる
-          </button>
-        </Show>
-        <button type="button" class="caregiver-action caregiver-reset-button" onClick={press}>
-          {armed() ? 'もう一度押すと初期値に戻す' : `「${props.tabLabel}」タブの設定を初期値に戻す`}
-        </button>
-      </div>
-    </div>
   )
 }
 
