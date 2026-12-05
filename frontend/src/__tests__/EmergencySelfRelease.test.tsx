@@ -251,7 +251,7 @@ describe('Issue #108: 本人による緊急の解除', () => {
       expect(isEmergency(container)).toBe(false)
       expect(container.querySelector('.emergency-detail-status')).toBeNull()
       // 帯は消えるが、解除の文に選んだ詳細が残る(M1)
-      expect(shownMessage(container)).toBe('緊急（苦しい）を解除しました。')
+      expect(shownMessage(container)).toBe('緊急を解除しました。苦しいと伝えていました。')
     })
 
     it('解除のあと 2 周待っても、解除の文は残り、ホームの項目は変わらない', () => {
@@ -373,7 +373,7 @@ describe('Issue #108: 本人による緊急の解除', () => {
       expect(isEmergency(container)).toBe(false)
       expect(savedEmergency()).toBeNull()
       // 復元した詳細も解除の文に入る
-      expect(shownMessage(container)).toBe('緊急（苦しい）を解除しました。')
+      expect(shownMessage(container)).toBe('緊急を解除しました。苦しいと伝えていました。')
     })
   })
 
@@ -401,8 +401,8 @@ describe('Issue #108: 本人による緊急の解除', () => {
       clearDeviceCalls()
       tap(container, '解除する')
 
-      expect(shownMessage(container)).toBe('緊急（息ができない・痛い）を解除しました。')
-      expect(spoken()).toEqual(['緊急（息ができない・痛い）を解除しました。'])
+      expect(shownMessage(container)).toBe('緊急を解除しました。息ができない・痛いと伝えていました。')
+      expect(spoken()).toEqual(['緊急を解除しました。息ができない・痛いと伝えていました。'])
 
       const prev = prevButton(container) as HTMLElement
       fireEvent.click(prev)
@@ -428,7 +428,7 @@ describe('Issue #108: 本人による緊急の解除', () => {
       tap(container, '緊急')
       tap(container, '緊急を解除')
       tap(container, '解除する')
-      expect(shownMessage(container)).toBe('緊急（苦しい）を解除しました。')
+      expect(shownMessage(container)).toBe('緊急を解除しました。苦しいと伝えていました。')
       const prev = prevButton(container) as HTMLElement
       fireEvent.click(prev)
       expect(shownMessage(container)).toBe(`${EMERGENCY_MESSAGE}苦しい`)

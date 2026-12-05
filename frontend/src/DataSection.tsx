@@ -157,7 +157,7 @@ export function DataSection(props: DataSectionProps) {
       <div class="caregiver-item data-group">
         <p class="caregiver-lead data-label">含まれるもの</p>
         <ul class="data-list data-included">
-          <li>定型文（書き換えたもの）</li>
+          <li>書き換えた定型文</li>
           <li>スキャンの速さ・選び方</li>
           <li>モールスの設定</li>
           <li>音と振動・表示の設定</li>

@@ -25,7 +25,7 @@ const stored = () => JSON.parse(window.localStorage.getItem('libra') ?? '{}')
 /** [タブ, 設定名, 保存キー, 下限, 上限, 1 段階, 保存値 → つまみの値] */
 const SLIDERS = [
   ['選び方', '枠が移る間隔', 'intervalMs', 500, 5000, 100, 1],
-  ['選び方', '最初のタイルの長さ', 'headHoldMultiplier', 3, 15, 1, 3],
+  ['選び方', '最初のパネルの長さ', 'headHoldMultiplier', 3, 15, 1, 3],
   ['選び方', '連打を数えない時間', 'debounceMs', 100, 3000, 100, 1],
   ['選び方', '押したと数える長さ', 'minHoldMs', 0, 2000, 100, 1],
   ['モールス', '長押しの境目', 'morseDashMs', 150, 1500, 50, 1],

@@ -494,11 +494,11 @@ describe('S4-37: 編集画面の項目数の警告(段階 4 グループの境�
       text: `言葉${i}です。`,
     }))
 
-  it('discomfortOther が 6 件(合計 9 件)だと「不快 › その他（9件）」と警告し、5 件(合計 8 件)では警告しない', () => {
+  it('discomfortOther が 6 件(合計 9 件)だと「不快 › その他は9件」と警告し、5 件(合計 8 件)では警告しない', () => {
     setSettings({ phrases: { discomfortOther: make(6) } })
     const over = render(() => <App />)
     const editorOver = openEditor(over.container)
-    expect(editorOver.querySelector('[role="alert"]')?.textContent).toContain('不快 › その他（9件）')
+    expect(editorOver.querySelector('[role="alert"]')?.textContent).toContain('不快 › その他は9件')
     over.unmount()
     cleanup()
 
@@ -509,12 +509,12 @@ describe('S4-37: 編集画面の項目数の警告(段階 4 グループの境�
     expect(editorAt.querySelector('[role="alert"]')).toBeNull()
   })
 
-  it('requestsMore2 が 7 件(合計 9 件)だと「要望 › その他 › その他（9件）」と警告する', () => {
+  it('requestsMore2 が 7 件(合計 9 件)だと「要望 › その他 › その他は9件」と警告する', () => {
     setSettings({ phrases: { requestsMore2: make(7) } })
     const { container } = render(() => <App />)
     const editor = openEditor(container)
     expect(editor.querySelector('[role="alert"]')?.textContent).toContain(
-      '要望 › その他 › その他（9件）',
+      '要望 › その他 › その他は9件',
     )
   })
 })

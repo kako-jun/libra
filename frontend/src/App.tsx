@@ -107,12 +107,12 @@ const DEFAULT_MESSAGE = '選んだ内容がここに大きく出ます。'
 const EMERGENCY_RELEASED_MESSAGE = '緊急を解除しました。'
 /**
  * 本人が緊急を解除したときの伝達文。選んだ詳細があれば文に含め、解除した後も緊急の中身が分かるようにする
- * (例「緊急（息ができない・痛い）を解除しました。」)。詳細が無ければ「緊急を解除しました。」
+ * (例「緊急を解除しました。息ができない・痛いと伝えていました。」)。詳細が無ければ「緊急を解除しました。」
  */
 export const emergencyReleasedMessage = (details: readonly string[]) =>
   details.length === 0
     ? EMERGENCY_RELEASED_MESSAGE
-    : `緊急（${details.join('・')}）を解除しました。`
+    : `緊急を解除しました。${details.join('・')}と伝えていました。`
 /** 帯の解除ボタン(#203): 1 回目の後の文。2 回目は 1 回目から CLEAR_CONFIRM_MIN_MS 以上・CLEAR_CONFIRM_MAX_MS 以内だけ解除する */
 const CLEAR_BUTTON_LABEL = '解除'
 const CLEAR_BUTTON_ARMED_LABEL = 'もう一度押すと解除します'
@@ -2038,10 +2038,10 @@ export default function App() {
           <ul class="morse-legend" aria-label="モールスの操作と自動で起きること">
             <li>
               <Phrase>
-                <b>短く押す</b>＝短点（・）、
+                <b>短く押す</b>＝短点「・」、
               </Phrase>
               <Phrase>
-                <b>{(morseConfig().dashMs / 1000).toFixed(1)}秒以上押す</b>＝長点（－）。
+                <b>{(morseConfig().dashMs / 1000).toFixed(1)}秒以上押す</b>＝長点「－」。
               </Phrase>
             </li>
             <Show when={settings().minHoldMs > 0}>
@@ -2073,18 +2073,18 @@ export default function App() {
             </li>
             <li>
               <Phrase>
-                <b>・・・・・</b>（・を5つ）→
+                <b>・・・・・</b>　・を5つ →
               </Phrase>{' '}
               <Phrase>
                 <b>待つと</b>
               </Phrase>
-              <Phrase>タイルで</Phrase>
+              <Phrase>パネルで</Phrase>
               <Phrase>選ぶ画面へ</Phrase>
               <Phrase>戻る。</Phrase>
             </li>
             <li>
               <Phrase>
-                <b>・・・・・・</b>（・を6つ）→
+                <b>・・・・・・</b>　・を6つ →
               </Phrase>{' '}
               <Phrase>
                 <b>待つと</b>
@@ -2119,7 +2119,7 @@ export default function App() {
               <Phrase>
                 <b>{MORSE_IDLE_EXIT_MS / 1000}秒</b>何も押さないと、
               </Phrase>
-              <Phrase>タイルで</Phrase>
+              <Phrase>パネルで</Phrase>
               <Phrase>選ぶ画面へ</Phrase>
               <Phrase>戻る。</Phrase>
             </li>
@@ -2148,7 +2148,7 @@ export default function App() {
           '--cols': String(gridLayout().cols),
           '--rows': String(gridLayout().rows),
         }}
-        aria-label={`${SCREEN_TITLES[screen()]}のタイル`}
+        aria-label={`${SCREEN_TITLES[screen()]}のパネル`}
         ref={(el) => {
           gridBoardEl = el
         }}
@@ -2339,17 +2339,15 @@ export default function App() {
 
                 {/* 倍率は 1/3 刻み（既定 4/3 を丸めずに選べる）。値は整数（3倍した値）で扱う */}
                 <RangeField
-                  name="最初のタイルの長さ"
+                  name="最初のパネルの長さ"
                   min={3}
                   max={15}
                   step={1}
                   value={Math.round(settings().headHoldMultiplier * 3)}
                   onValue={(thirds) => updateSettings({ headHoldMultiplier: thirds / 3 })}
                 >
-                  最初のタイルの長さ: 間隔の {Number(settings().headHoldMultiplier.toFixed(1))}{' '}
-                  倍（約
-                  {((settings().intervalMs * settings().headHoldMultiplier) / 1000).toFixed(1)}
-                  秒）
+                  最初のパネルの長さ: 間隔の {Number(settings().headHoldMultiplier.toFixed(1))} 倍で、約{' '}
+                  {((settings().intervalMs * settings().headHoldMultiplier) / 1000).toFixed(1)} 秒
                 </RangeField>
 
                 <div class="caregiver-item">
@@ -2402,7 +2400,7 @@ export default function App() {
                     onSelect={(pressMode) => updateSettings({ pressMode })}
                   />
                   <p class="caregiver-hint">
-                    マウス・ペンは、どのボタンでも押したことになります。「どこを押しても黄色を選ぶ」では、パネルの上を押しても黄色を選びます。ボタン(介助者用・前へ・次へ・パンくず)は別で、押した場所の操作をします。
+                    マウス・ペンは、どのボタンでも押したことになります。「どこを押しても黄色を選ぶ」では、パネルの上を押しても黄色を選びます。介助者用・前へ・次へ・パンくずのボタンは別で、押した場所の操作をします。
                   </p>
                 </div>
 
@@ -2418,7 +2416,7 @@ export default function App() {
                     <span>枠が移るたびに読み上げる</span>
                   </label>
                   <p class="caregiver-hint">
-                    黄色の枠が次のタイルへ移るたびに、そのタイルの名前を読み上げます。
+                    黄色の枠が次のパネルへ移るたびに、そのパネルの名前を読み上げます。
                   </p>
                   <Show when={behaviorNotes().speech}>
                     {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
@@ -2427,7 +2425,7 @@ export default function App() {
 
                 <TabReset
                   tabLabel="選び方"
-                  targets="枠が移る間隔・最初のタイルの長さ・連打を数えない時間・押したと数える長さ・決まるタイミング・画面を押したとき・枠が移るたびに読み上げる"
+                  targets="枠が移る間隔・最初のパネルの長さ・連打を数えない時間・押したと数える長さ・決まるタイミング・画面を押したとき・枠が移るたびに読み上げる"
                   onReset={() => resetSection('scan')}
                 />
               </div>
@@ -2621,14 +2619,14 @@ export default function App() {
               >
                 <div class="caregiver-item">
                   <ChoiceField
-                    label="文字サイズ"
+                    label="パネルの文字サイズ"
                     options={FONT_SIZES}
                     labels={FONT_SIZE_LABELS}
                     value={settings().fontSize}
                     onSelect={(fontSize) => updateSettings({ fontSize })}
                   />
                   {/* Issue #111: 文字サイズも明るさと同じくその場で分かるよう、本人画面のタイルと同じ式で描くサンプル */}
-                  <div class="font-size-sample" role="img" aria-label="文字サイズのサンプル">
+                  <div class="font-size-sample" role="img" aria-label="パネルの文字サイズのサンプル">
                     <span class="tile-label">はい</span>
                   </div>
                 </div>
@@ -2690,7 +2688,7 @@ export default function App() {
                     {(src) => <img class="photo-preview" src={src()} alt="いまの画像" />}
                   </Show>
                   <p class="caregiver-hint">
-                    本人画面の案内欄に、「介助者用」ボタンの左へ壁紙のように敷かれます（左側は透けて消え、枠に合わせて切り抜かれます）。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。
+                    本人画面の案内欄に、「介助者用」ボタンの左へ壁紙のように敷かれます。左側は透けて消え、枠に合わせて切り抜かれます。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。
                   </p>
                   <Show when={photoStatus()}>
                     <p class="caregiver-status" role="status">
@@ -2701,7 +2699,7 @@ export default function App() {
 
                 <TabReset
                   tabLabel="表示"
-                  targets="文字サイズ・明るさ・色をはっきりさせる・好きな画像"
+                  targets="パネルの文字サイズ・明るさ・色をはっきりさせる・好きな画像"
                   onReset={() => {
                     resetSection('display')
                     clearPhoto()

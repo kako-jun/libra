@@ -115,8 +115,8 @@ describe('Issue #7: recordKeyUp', () => {
 })
 
 describe('Issue #7: formatKeyName / formatHold', () => {
-  it('空文字は「(なし)」、空白は「Space」、それ以外はそのまま', () => {
-    expect(formatKeyName('')).toBe('(なし)')
+  it('空文字は「なし」、空白は「Space」、それ以外はそのまま', () => {
+    expect(formatKeyName('')).toBe('なし')
     expect(formatKeyName(' ')).toBe('Space')
     expect(formatKeyName('a')).toBe('a')
     expect(formatKeyName('Enter')).toBe('Enter')
@@ -246,11 +246,11 @@ describe('Issue #180: ポインターの記録', () => {
     expect(formatPointerButton(4, 'mouse')).toBe('進む')
     expect(formatPointerButton(0, 'touch')).toBe('タッチ')
     expect(formatPointerButton(0, 'pen')).toBe('ペン先')
-    expect(formatPointerButton(2, 'pen')).toBe('右（ペンのボタン）')
+    expect(formatPointerButton(2, 'pen')).toBe('ペンの右ボタン')
     expect(formatPointerButton(5, 'pen')).toBe('ペンの消しゴム')
-    expect(formatPointerButton(7, 'mouse')).toBe('その他（button 7）')
-    expect(formatPointerType('touch')).toBe('タッチ（touch）')
-    expect(formatPointerType('')).toBe('(なし)')
+    expect(formatPointerButton(7, 'mouse')).toBe('そのほかのボタン 7')
+    expect(formatPointerType('touch')).toBe('タッチ')
+    expect(formatPointerType('')).toBe('なし')
     const rec = recordPointerDown(INITIAL_POINTER_TEST, ev(0), 0).last!
     expect(formatPointerHold(rec, true)).toBe('押している間')
     expect(formatPointerHold(rec, false)).toBe('不明')

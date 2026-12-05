@@ -72,7 +72,7 @@ const FIELDS = [
   },
   {
     tab: '表示',
-    label: '文字サイズ',
+    label: 'パネルの文字サイズ',
     options: ['標準', '大', '特大'],
     initial: '標準',
     pick: '大',
@@ -483,8 +483,8 @@ describe('Issue #145: フレーズの編集先', () => {
     setSettings({ phrases: { feelings: many, painHead: many } })
     const { container } = openTab('フレーズ')
     const warning = editor(container).querySelector('[role="alert"]')?.textContent ?? ''
-    expect(warning).toContain('その他 › 気持ち（12件）')
-    expect(warning).toContain('不快 › 痛い › 頭・首（11件）')
+    expect(warning).toContain('その他 › 気持ちは12件')
+    expect(warning).toContain('不快 › 痛い › 頭・首は11件')
     const reset = container.querySelector('.caregiver-reset-button') as HTMLElement
     fireEvent.click(reset)
     expect(container.querySelector('.caregiver-reset')?.textContent).toContain(
@@ -504,11 +504,11 @@ describe('TC-20 (#203 段階 3): 返事 3 グループの項目数警告の境�
   // 目安 8 件ちょうどでは警告なし、9 件で警告に道順の名前と件数が出る
   it.each([
     ['reply', 2, null],
-    ['reply', 3, '返事（9件）'],
+    ['reply', 3, '返事は9件'],
     ['replyMore', 5, null],
-    ['replyMore', 6, '返事 › その他（9件）'],
+    ['replyMore', 6, '返事 › その他は9件'],
     ['replyMore2', 6, null],
-    ['replyMore2', 7, '返事 › その他 › その他（9件）'],
+    ['replyMore2', 7, '返事 › その他 › その他は9件'],
   ] as const)('%s に %d 件: 警告は %s', (group, count, expected) => {
     setSettings({ phrases: { [group]: phrases(count) } })
     const { container } = openTab('フレーズ')

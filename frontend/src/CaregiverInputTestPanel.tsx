@@ -29,7 +29,7 @@ export default function CaregiverInputTestPanel(props: {
     >
       <p class="caregiver-lead">
         リモコンやキーボードのボタンを押してください。受けたキーを表示します。マウス・ペン・タッチの押下も、下に表示します。この画面では、押しても選択や読み上げは実行されません。矢印キーや
-        Home / End もタブ移動には使わず、記録します（タブはタップで切り替えます）。
+        Home / End もタブ移動には使わず、記録します。タブはタップで切り替えます。
       </p>
       <div class="caregiver-item" role="status" aria-live="off" id="input-test-result">
         <Show
@@ -41,7 +41,7 @@ export default function CaregiverInputTestPanel(props: {
               <dt>key</dt>
               <dd id="input-test-key">{formatKeyName(last().key)}</dd>
               <dt>code</dt>
-              <dd id="input-test-code">{last().code || '(なし)'}</dd>
+              <dd id="input-test-code">{last().code || 'なし'}</dd>
               <dt>押してから離すまで</dt>
               <dd id="input-test-hold">{formatHold(last().holdMs, props.state.downAt !== null)}</dd>
               <dt>押しっぱなしの繰り返し</dt>
@@ -60,7 +60,7 @@ export default function CaregiverInputTestPanel(props: {
           when={props.pointerState.last}
           fallback={
             <p id="input-test-pointer-empty">
-              ポインター（マウス・ペン・タッチ）は、まだ何も受けていません。
+              マウス・ペン・タッチのポインターは、まだ何も受けていません。
             </p>
           }
         >
