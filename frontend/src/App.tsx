@@ -20,7 +20,6 @@ import {
   transmissionTone,
   type Tone,
 } from './lib/menus'
-import { advanceIdleSteps } from './lib/idleLaps'
 import { computeBusy, registerAppBusy } from './lib/appBusy'
 import { press, resync, startScan, tick, type ScanConfig, type ScanState } from './lib/scan'
 import {
@@ -92,39 +91,39 @@ import {
   releasePointerTest,
 } from './lib/inputTest'
 import CaregiverInputTestPanel from './CaregiverInputTestPanel'
+import { clearEmergencyState, loadEmergencyState, saveEmergencyState } from './lib/emergencyState'
 import {
-  EMERGENCY_DETAIL_MAX_LENGTH,
-  EMERGENCY_DETAILS_MAX_COUNT,
-  clearEmergencyState,
-  loadEmergencyState,
-  saveEmergencyState,
-} from './lib/emergencyState'
+  DEFAULT_MESSAGE,
+  applyIdleLap,
+  canRepeat as canRepeatState,
+  clearEmergency as clearEmergencyTransition,
+  completeTransmission as completeTransmissionTransition,
+  goToScreen,
+  initialTransmissionState,
+  liveIndex as liveIndexOf,
+  olderEntries as olderEntriesOf,
+  pastEntry as pastEntryOf,
+  raiseEmergency as raiseEmergencyTransition,
+  runMenuAction,
+  stepHistory as stepHistoryTransition,
+  type HistoryEntry,
+  type TransmissionEffect,
+  type TransmissionState,
+  type TransitionResult,
+} from './lib/transmission'
+
+export { emergencyReleasedMessage } from './lib/transmission'
 
 /** 案内を短縮形にする画面(globals.css の低い/狭い画面のブレークポイントと同じ) */
 const COMPACT_NOTES_QUERY = '(max-height: 500px), (max-width: 480px)'
-const DEFAULT_MESSAGE = '選んだ内容がここに大きく出ます。'
-/** 本人が緊急を解除したときに伝達欄へ出す文(Issue #108) */
-const EMERGENCY_RELEASED_MESSAGE = '緊急を解除しました。'
-/**
- * 本人が緊急を解除したときの伝達文。選んだ詳細があれば文に含め、解除した後も緊急の中身が分かるようにする
- * (例「緊急（息ができない・痛い）を解除しました。」)。詳細が無ければ「緊急を解除しました。」
- */
-export const emergencyReleasedMessage = (details: readonly string[]) =>
-  details.length === 0
-    ? EMERGENCY_RELEASED_MESSAGE
-    : `緊急（${details.join('・')}）を解除しました。`
 /** 帯の解除ボタン(#203): 1 回目の後の文。2 回目は 1 回目から CLEAR_CONFIRM_MIN_MS 以上・CLEAR_CONFIRM_MAX_MS 以内だけ解除する */
 const CLEAR_BUTTON_LABEL = '解除'
 const CLEAR_BUTTON_ARMED_LABEL = 'もう一度押すと解除します'
 export const CLEAR_CONFIRM_MIN_MS = 500
 export const CLEAR_CONFIRM_MAX_MS = 5000
-/** 緊急の詳細を伝達履歴に積むときの文(読み上げと同じ、緊急の主文(EMERGENCY_MESSAGE)＋詳細) */
-const emergencyDetailHistoryText = (label: string) => `${EMERGENCY_MESSAGE}${label}`
 /** 語の区切りのスライダーで選べる下限。文字の確定より余白ぶん長い値を、100ms の目盛りへ切り上げる */
 const wordGapFloor = (letterGapMs: number) =>
   Math.max(1500, Math.ceil((letterGapMs + MORSE_WORD_GAP_MARGIN_MS) / 100) * 100)
-/** 振り返れる伝達の件数の上限(Issue #120)。古いものから捨てる */
-const HISTORY_MAX = 50
 /** 介助者メニューのカテゴリタブ(Issue #31)。重要なものほど左、関係の近いものは隣(Issue #140)。矢印キーの移動順もこの並び */
 const CAREGIVER_TABS = [
   { id: 'status', label: '使用準備' },
@@ -298,12 +297,6 @@ const THEME_COLOR: Record<'light' | 'dark', string> = {
   dark: '#0a2318',
 }
 
-/**
- * 伝達履歴の1件。tone はその内容が持つ色で、過去を表示するときの背景色になる(Issue #135)。
- * emergency は緊急の呼び出し・詳細の記録(緊急中は帯に同じ中身が出ている)
- */
-type HistoryEntry = { text: string; tone: Tone; emergency: boolean }
-
 /** モールスの凡例の文節。途中では改行せず、改行は文節の間(<wbr>)だけで起こす(Safari でも同じ) */
 function Phrase(props: { children: JSX.Element }) {
   return (
@@ -355,92 +348,35 @@ export default function App() {
     debounceMs: settings().debounceMs,
   }))
 
-  const [screen, setScreen] = createSignal<ScreenId>('home')
+  // Issue #103: 伝達まわりの状態は lib/transmission.ts の TransmissionState が正本。
+  // ここでは同じ内容を Solid のシグナル(描画用)と変数(描画しない分)に分けて持ち、
+  // 遷移は純関数へ現在の状態を渡し、返ってきた状態と Effect をここで適用・実行する
   // 再読み込み・再起動後も、介助者が解除するまで緊急状態を復元する(requirements.md §4.3)
   const restoredEmergency = loadEmergencyState()
-  const [emergencyActive, setEmergencyActive] = createSignal(restoredEmergency !== null)
+  const initialTx = initialTransmissionState(restoredEmergency)
+  const [screen, setScreen] = createSignal<ScreenId>(initialTx.screen)
+  const [emergencyActive, setEmergencyActive] = createSignal(initialTx.emergencyActive)
   // 緊急の詳細（苦しい/痛い等）は積み上げ式。緊急の再選択では消さない(S1)
-  const [emergencyDetails, setEmergencyDetails] = createSignal<string[]>(
-    restoredEmergency?.details ?? [],
-  )
+  const [emergencyDetails, setEmergencyDetails] = createSignal<string[]>(initialTx.emergencyDetails)
   // 緊急状態は message へ入れず、専用の emergency-status に表示する。
   // 緊急中の後続伝達だけは、通常の選択結果と同じ message 領域へ明示的に分離して出す。
-  const [message, setMessage] = createSignal(restoredEmergency?.sub ?? DEFAULT_MESSAGE)
-  const [messageTone, setMessageTone] = createSignal<Tone>(restoredEmergency?.subTone ?? 'neutral')
+  const [message, setMessage] = createSignal(initialTx.message)
+  const [messageTone, setMessageTone] = createSignal<Tone>(initialTx.messageTone)
 
   // Issue #120: 伝達の履歴(介助者が左右の矢印で振り返る)。端末のメモリ内だけに持ち、保存しない。
   // historyBack は「何件前を表示しているか」(0 = 最新)。新しい伝達・緊急で必ず 0 に戻し、
   // 過去の表示が本人の新しい伝達を隠さないようにする
-  // emergency: 緊急の呼び出し・詳細の記録(緊急中は帯に同じ中身が出ている)。伝達欄の「最新」にはならない
-  const [history, setHistory] = createSignal<HistoryEntry[]>(
-    restoredEmergency?.sub
-      ? [
-          {
-            text: restoredEmergency.sub,
-            tone: restoredEmergency.subTone ?? 'neutral',
-            emergency: false,
-          },
-        ]
-      : [],
-  )
-  const [historyBack, setHistoryBack] = createSignal(0)
+  const [history, setHistory] = createSignal<HistoryEntry[]>(initialTx.history)
+  const [historyBack, setHistoryBack] = createSignal(initialTx.historyBack)
   // Issue #123: 「もう一度」。直前の伝達の振動パターン(はい/いいえ等)を覚えておき、同じものを出し直す
-  let lastMessageEvent: FeedbackEvent = 'message'
+  let lastMessageEvent: FeedbackEvent = initialTx.lastMessageEvent
   // もう一度伝えた回数。伝達欄(緊急の再伝達なら緊急の帯)を点滅させ、音声が無くても周囲に分かるようにする
-  const [repeatPulse, setRepeatPulse] = createSignal(0)
-  const [repeatedMessage, setRepeatedMessage] = createSignal(false)
-  const [repeatedEmergency, setRepeatedEmergency] = createSignal(false)
+  const [repeatPulse, setRepeatPulse] = createSignal(initialTx.repeatPulse)
+  const [repeatedMessage, setRepeatedMessage] = createSignal(initialTx.repeatedMessage)
+  const [repeatedEmergency, setRepeatedEmergency] = createSignal(initialTx.repeatedEmergency)
   // 「もう一度」の対象が、直前の伝達ではなく緊急(帯)か。raiseEmergency が詳細を足したときに立て、
   // 新しい通常の伝達・緊急の解除で下ろす(古い普通の伝達を伝え直さないため。#203)
-  let repeatTargetsEmergency = false
-  const clearRepeatMarks = () => {
-    setRepeatedMessage(false)
-    setRepeatedEmergency(false)
-  }
-  const pushHistory = (text: string, tone: Tone, emergency = false) => {
-    setHistory((items) => [...items, { text, tone, emergency }].slice(-HISTORY_MAX))
-    setHistoryBack(0)
-  }
-  // 最新の表示(message)に当たる履歴の位置。緊急の開始・解除で最新が空のときは -1。
-  // 最新は緊急の記録ではない最後の伝達(緊急中は、直前の伝達の後に詳細の記録が続くことがある)
-  const liveIndex = createMemo(() =>
-    message() === DEFAULT_MESSAGE ? -1 : history().findLastIndex((entry) => !entry.emergency),
-  )
-  /** いまの最新を除いた、振り返れる伝達(古い順) */
-  const olderEntries = createMemo(() => history().filter((_, index) => index !== liveIndex()))
-  /** いまの最新より前にある伝達の件数(= 戻れる最大の件数) */
-  const olderCount = createMemo(() => olderEntries().length)
-  const pastEntry = createMemo(() => {
-    const back = historyBack()
-    if (back <= 0) return null
-    const items = olderEntries()
-    return items[items.length - back] ?? null
-  })
-  const displayedMessage = createMemo(() => pastEntry()?.text ?? message())
-  /** 伝達欄の背景色は、表示中の内容が持つ色で決める(Issue #135)。何も出していないときは通常の色 */
-  const displayedTone = createMemo<Tone>(() => {
-    const past = pastEntry()
-    if (past) return past.tone
-    return message() === DEFAULT_MESSAGE ? 'neutral' : messageTone()
-  })
-  createEffect(() => {
-    document.documentElement.dataset.messageTone = displayedTone()
-  })
-  /** 「もう一度」で伝え直せるものがあるか(直前の伝達、または緊急の呼び出し) */
-  const canRepeat = () => message() !== DEFAULT_MESSAGE || emergencyActive()
-  /** どちらかの側に振り返れる内容があるか(矢印が 1 つ以上出ている) */
-  const hasHistoryNav = () => olderCount() > 0 || historyBack() > 0
-  const historyGap = () => (
-    <Show when={hasHistoryNav()}>
-      <span class="history-gap" aria-hidden="true" />
-    </Show>
-  )
-  const stepHistory = (delta: -1 | 1) => {
-    // 介助者メニュー表示中は、背後の矢印を押しても動かさない(パンくずと同じガード)
-    if (caregiverMenuOpen()) return
-    setHistoryBack((back) => Math.min(olderCount(), Math.max(0, back + delta)))
-  }
-
+  let repeatTargetsEmergency = initialTx.repeatTargetsEmergency
   // Issue #22/#131: 上部メッセージ(h1)を、1 行に収まるなら最大サイズの 1 行で、長ければ折り返しと
   // 文字の大きさで、高さが固定の伝達欄に全文収める。再計算はメッセージ変更・文を置く箱の大きさの変化・
   // 回転/リサイズ・Web フォント読み込み後だけ(h1 は文字サイズ設定の対象外)
@@ -495,9 +431,7 @@ export default function App() {
   // 表示は曖昧な「最新」ではなく、独立した「直前に伝えたこと」領域へ出す。
   // 色(tone)も一緒に持ち、再起動後も内容の色で表示する(Issue #135)
   const [emergencySub, setEmergencySub] = createSignal<{ text: string; tone: Tone } | null>(
-    restoredEmergency?.sub
-      ? { text: restoredEmergency.sub, tone: restoredEmergency.subTone ?? 'neutral' }
-      : null,
+    initialTx.emergencySub,
   )
   // 下位画面での無入力ステップ数(カーソルが進んだ項目数。Issue #76)。画面遷移・本人の入力・押下中で 0 に戻す
   let idleSteps = 0
@@ -524,6 +458,78 @@ export default function App() {
   const [painChoice, setPainChoice] = createSignal<PainChoice | undefined>(undefined)
   // 文字盤の文字段階で表示している行(LETTER_ROWS の添字)
   const [letterRow, setLetterRow] = createSignal(0)
+  /** 現在の伝達状態を TransmissionState として取り出す(遷移の純関数へ渡す) */
+  const txState = (): TransmissionState => ({
+    screen: screen(),
+    message: message(),
+    messageTone: messageTone(),
+    history: history(),
+    historyBack: historyBack(),
+    emergencyActive: emergencyActive(),
+    emergencyDetails: emergencyDetails(),
+    emergencySub: emergencySub(),
+    lastMessageEvent,
+    repeatTargetsEmergency,
+    repeatedMessage: repeatedMessage(),
+    repeatedEmergency: repeatedEmergency(),
+    repeatPulse: repeatPulse(),
+    letterText: letterText(),
+    letterRow: letterRow(),
+    painChoice: painChoice(),
+    idleSteps,
+  })
+  /** 遷移結果の状態をシグナル・変数へ戻す。変わっていない項目は触らない(効果の再実行を防ぐ) */
+  const applyTxState = (next: TransmissionState) => {
+    if (screen() !== next.screen) setScreen(next.screen)
+    if (message() !== next.message) setMessage(next.message)
+    if (messageTone() !== next.messageTone) setMessageTone(next.messageTone)
+    if (history() !== next.history) setHistory(next.history)
+    if (historyBack() !== next.historyBack) setHistoryBack(next.historyBack)
+    if (emergencyActive() !== next.emergencyActive) setEmergencyActive(next.emergencyActive)
+    if (emergencyDetails() !== next.emergencyDetails) setEmergencyDetails(next.emergencyDetails)
+    if (emergencySub() !== next.emergencySub) setEmergencySub(next.emergencySub)
+    lastMessageEvent = next.lastMessageEvent
+    repeatTargetsEmergency = next.repeatTargetsEmergency
+    if (repeatedMessage() !== next.repeatedMessage) setRepeatedMessage(next.repeatedMessage)
+    if (repeatedEmergency() !== next.repeatedEmergency) setRepeatedEmergency(next.repeatedEmergency)
+    if (repeatPulse() !== next.repeatPulse) setRepeatPulse(next.repeatPulse)
+    if (letterText() !== next.letterText) setLetterText(next.letterText)
+    if (letterRow() !== next.letterRow) setLetterRow(next.letterRow)
+    if (painChoice() !== next.painChoice) setPainChoice(next.painChoice)
+    idleSteps = next.idleSteps
+  }
+  // 最新の表示(message)に当たる履歴の位置。緊急の開始・解除で最新が空のときは -1
+  const liveIndex = createMemo(() => liveIndexOf(txState()))
+  /** いまの最新を除いた、振り返れる伝達(古い順) */
+  const olderEntries = createMemo(() => olderEntriesOf(txState()))
+  /** いまの最新より前にある伝達の件数(= 戻れる最大の件数) */
+  const olderCount = createMemo(() => olderEntries().length)
+  const pastEntry = createMemo(() => pastEntryOf(txState()))
+  const displayedMessage = createMemo(() => pastEntry()?.text ?? message())
+  /** 伝達欄の背景色は、表示中の内容が持つ色で決める(Issue #135)。何も出していないときは通常の色 */
+  const displayedTone = createMemo<Tone>(() => {
+    const past = pastEntry()
+    if (past) return past.tone
+    return message() === DEFAULT_MESSAGE ? 'neutral' : messageTone()
+  })
+  createEffect(() => {
+    document.documentElement.dataset.messageTone = displayedTone()
+  })
+  /** 「もう一度」で伝え直せるものがあるか(直前の伝達、または緊急の呼び出し) */
+  const canRepeat = () => canRepeatState(txState())
+  /** どちらかの側に振り返れる内容があるか(矢印が 1 つ以上出ている) */
+  const hasHistoryNav = () => olderCount() > 0 || historyBack() > 0
+  const historyGap = () => (
+    <Show when={hasHistoryNav()}>
+      <span class="history-gap" aria-hidden="true" />
+    </Show>
+  )
+  const stepHistory = (delta: -1 | 1) => {
+    // 介助者メニュー表示中は、背後の矢印を押しても動かさない(パンくずと同じガード)
+    if (caregiverMenuOpen()) return
+    applyTxState(stepHistoryTransition(txState(), delta))
+  }
+
   // Issue #5: 画面スリープ防止の状態。介助者メニューに表示する
   const [wakeLockStatus, setWakeLockStatus] = createSignal<WakeLockStatus>('unsupported')
   // Issue #5 / PR#11 should-1: オフラインで動く準備(SWがこのページを制御しているか)
@@ -692,13 +698,6 @@ export default function App() {
     })
   }
 
-  const showMessage = (text: string, tone: Tone = 'neutral', event?: FeedbackEvent) => {
-    setMessage(text)
-    setMessageTone(tone)
-    feedback(event ?? (tone === 'urgent' ? 'urgentMessage' : 'message'))
-    announce(text)
-  }
-
   // Issue #14: モールス入力。確定済みの文字列は画面を出入りしても残す(伝達したら消す)
   const [morseText, setMorseText] = createSignal('')
   const [morseView, setMorseView] = createSignal<MorseState | null>(null)
@@ -781,43 +780,61 @@ export default function App() {
     })
   })
 
-  const goTo = (next: ScreenId) => {
-    if (next === 'morse') morseInput.start(morseText())
-    else morseInput.stop()
-    resetIdleSteps()
-    setScreen(next)
-    setScanState((previous) => startScan(Date.now(), scanConfig(), previous.lastPressAt))
-    // S4: 聴覚スキャンON時、遷移直後の先頭項目(通常下位画面では戻る)も読む。
-    // 直前の伝達読み上げが済んでいれば messageAnnounceGrace により cancel されない(S-new-1)
-    if (settings().auditoryScan) {
-      const first = buildMenu(next, {
-        emergencyDetails: emergencyDetails(),
-        letterRow: letterRow(),
-        phrases: settings().phrases,
-        morseEnabled: settings().morseEnabled,
-        pain: painChoice(),
-      })[0]
-      if (first) announceScanItem(first.label)
+  // Issue #103: 遷移の純関数(lib/transmission.ts)が返した Effect を、並び順どおりに実行する。
+  // 状態は Effect の実行より先に適用する(announceFirstItem が遷移後の状態から項目を引くため。
+  // 従来の goTo が setScreen の後に先頭項目を読んでいたのと同じ)
+  const executeEffects = (effects: TransmissionEffect[]) => {
+    for (const effect of effects) {
+      switch (effect.type) {
+        case 'feedback':
+          feedback(effect.event)
+          break
+        case 'announce':
+          announce(effect.text, effect.shortText)
+          break
+        case 'morseStart':
+          morseInput.start(morseText())
+          break
+        case 'morseStop':
+          morseInput.stop()
+          break
+        case 'restartScan':
+          setScanState((previous) => startScan(Date.now(), scanConfig(), previous.lastPressAt))
+          break
+        case 'announceFirstItem': {
+          // S4: 聴覚スキャンON時、遷移直後の先頭項目(通常下位画面では戻る)も読む。
+          // 直前の伝達読み上げが済んでいれば messageAnnounceGrace により cancel されない(S-new-1)
+          if (settings().auditoryScan) {
+            const first = buildMenu(effect.screen, {
+              emergencyDetails: emergencyDetails(),
+              letterRow: letterRow(),
+              phrases: settings().phrases,
+              morseEnabled: settings().morseEnabled,
+              pain: painChoice(),
+            })[0]
+            if (first) announceScanItem(first.label)
+          }
+          break
+        }
+      }
     }
+  }
+
+  /** 遷移結果を適用する。画面遷移を含む遷移は、無入力の数え直し時刻も従来の goTo と同じく更新する */
+  const applyTransition = (transition: TransitionResult) => {
+    const includesGoTo = transition.effects.some((effect) => effect.type === 'restartScan')
+    applyTxState(transition.state)
+    if (includesGoTo) idleResetAt = Date.now()
+    executeEffects(transition.effects)
+  }
+
+  const goTo = (next: ScreenId) => {
+    applyTransition(goToScreen(txState(), next))
   }
 
   // 通常の伝達完了。緊急状態は専用領域に残したまま、後続伝達を別の結果領域へ出す。
   const completeTransmission = (text: string, tone: Tone = 'neutral', event?: FeedbackEvent) => {
-    pushHistory(text, tone)
-    clearRepeatMarks()
-    repeatTargetsEmergency = false
-    lastMessageEvent = event ?? (tone === 'urgent' ? 'urgentMessage' : 'message')
-    if (emergencyActive()) {
-      setEmergencySub({ text, tone })
-      setMessage(text)
-      setMessageTone(tone)
-      feedback(event ?? 'message')
-      announce(text)
-      goTo('home')
-      return
-    }
-    showMessage(text, tone, event)
-    goTo('home')
+    applyTransition(completeTransmissionTransition(txState(), text, tone, event))
   }
 
   // Issue #8: 書き出した設定の取り込み。検証済みの設定で丸ごと置き換える。保存できなければ false で、今の設定を変えない
@@ -938,15 +955,7 @@ export default function App() {
   })
 
   const clearEmergency = () => {
-    repeatTargetsEmergency = false
-    setEmergencyActive(false)
-    setEmergencyDetails([])
-    setEmergencySub(null)
-    feedback('cleared')
-    clearRepeatMarks()
-    setHistoryBack(0)
-    setMessage(DEFAULT_MESSAGE)
-    setMessageTone('neutral')
+    applyTransition(clearEmergencyTransition(txState()))
   }
 
   const closeCaregiverMenu = () => {
@@ -958,159 +967,14 @@ export default function App() {
 
   /**
    * 緊急の入口(#203)。ホームの緊急・緊急の詳細・SOS・赤い定型文・赤い痛みの強さが、全部ここを通る。
-   * detail が無いとき(ホームの緊急・SOS)は緊急の詳細の画面へ、あるとき(詳細・赤い定型文)はホームへ移る
-   * (何が起きたかはもう伝わっているので、ホームなら 0 秒で緊急・2.0 秒でもう一度に届く)
+   * 遷移の本体は lib/transmission.ts の raiseEmergency(純関数)
    */
   const raiseEmergency = (rawDetail?: string) => {
-    const detail = rawDetail?.slice(0, EMERGENCY_DETAIL_MAX_LENGTH)
-    // S1: 緊急の再選択は詳細を消さない。緊急主文は専用領域に立てる
-    const alreadyActive = emergencyActive()
-    // 新しい緊急の振動は、周期の振動の起点(緊急が有効になった時点で始まる 3 秒の間隔)より先に出す。
-    // 後に出すと最初の周期の振動が、直前の本人の振動を打ち消さない規則で飛ばされ、次が 6 秒後になる
-    if (!alreadyActive) feedback('emergency')
-    setEmergencyActive(true)
-    setHistoryBack(0)
-    clearRepeatMarks()
-    if (!alreadyActive) {
-      // 緊急の呼び出しを伝達履歴に積む。本人が後で解除しても、後から来た介助者が矢印で振り返れる
-      pushHistory(EMERGENCY_MESSAGE, 'urgent', true)
-      setEmergencyDetails([])
-      setEmergencySub(null)
-      setMessage(DEFAULT_MESSAGE)
-      setMessageTone('neutral')
-      // 詳細つきで立つときは、主文と詳細を 1 つの文で読む(2 回に分けると後の読み上げが前を切る)
-      announce(detail === undefined ? EMERGENCY_MESSAGE : `${EMERGENCY_MESSAGE}${detail}`, EMERGENCY_MESSAGE)
-    } else if (detail === undefined) {
-      feedback('emergency')
-    } else {
-      feedback('urgentMessage')
-      announce(`${EMERGENCY_MESSAGE}${detail}`, detail)
-    }
-    if (detail === undefined) {
-      goTo('urgentDetail')
-      return
-    }
-    // S1: 見出しは変えず、詳細を積み上げ式(重複なし)で見出し下に表示する。同じ言葉は二重に積まない
-    if (
-      !emergencyDetails().includes(detail) &&
-      emergencyDetails().length < EMERGENCY_DETAILS_MAX_COUNT
-    ) {
-      setEmergencyDetails((details) => [...details, detail])
-      // 詳細も伝達履歴に積む(解除の後でも、何が起きたかを介助者が振り返れる)
-      pushHistory(emergencyDetailHistoryText(detail), 'urgent', true)
-    }
-    // 「もう一度」は帯(緊急＋詳細)を伝え直す。詳細が既出・上限で積まれなかったときも、緊急の伝え直しになる(仕様)
-    repeatTargetsEmergency = true
-    goTo('home')
+    applyTransition(raiseEmergencyTransition(txState(), rawDetail))
   }
 
   const runAction = (item: ReturnType<typeof currentMenu>[number]) => {
-    const action = item.action
-    switch (action.type) {
-      case 'emergency': {
-        raiseEmergency()
-        return
-      }
-      case 'emergencyDetail': {
-        raiseEmergency(action.label)
-        return
-      }
-      case 'emergencyRelease': {
-        // Issue #108: 本人による緊急の解除。緊急 → 緊急を解除 → 解除する の明示操作でだけ届く。
-        // 緊急の帯・保存状態・周期の振動を介助者の解除と同じ処理(clearEmergency)で止め、解除したことを
-        // 伝達欄と読み上げで本人と周囲に知らせる(緊急に戻すには緊急を選び直す)
-        if (!emergencyActive()) {
-          goTo('home')
-          return
-        }
-        // 解除の文に選んだ詳細を含める(帯が消えても、何の緊急だったかが伝達欄と履歴に残る)
-        const releasedMessage = emergencyReleasedMessage(emergencyDetails())
-        clearEmergency()
-        pushHistory(releasedMessage, 'neutral')
-        lastMessageEvent = 'message'
-        setMessage(releasedMessage)
-        announce(releasedMessage)
-        goTo('home')
-        return
-      }
-      case 'repeat': {
-        // Issue #123: 直前の伝達をもう一度伝える。新しい伝達ではないので、履歴は変えない。
-        // 伝達が無く緊急中なら、緊急の呼び出しをもう一度伝える。どちらも無ければ何も伝えない
-        setHistoryBack(0)
-        if (message() !== DEFAULT_MESSAGE && !(emergencyActive() && repeatTargetsEmergency)) {
-          feedback(lastMessageEvent)
-          announce(message())
-          setRepeatedMessage(true)
-          setRepeatedEmergency(false)
-          setRepeatPulse((n) => n + 1)
-        } else if (emergencyActive()) {
-          const details = emergencyDetails()
-          feedback('emergency')
-          announce(`${EMERGENCY_MESSAGE}${details.join('、')}`, EMERGENCY_MESSAGE)
-          setRepeatedEmergency(true)
-          setRepeatPulse((n) => n + 1)
-        }
-        goTo('home')
-        return
-      }
-      case 'back': {
-        const current = screen()
-        // 痛みの強さは、場所を選んだ画面へ戻る(胸なら痛い場所、細かい部位ならまとまりの画面。
-        // #203 段階 5)。選んだ画面が分からないときは静的な親へ戻る
-        const painFrom = current === 'painIntensity' ? painChoice()?.from : undefined
-        const parent = current === 'home' ? 'home' : (painFrom ?? PARENT_SCREEN[current])
-        goTo(parent)
-        return
-      }
-      case 'navigate': {
-        goTo(action.screen)
-        return
-      }
-      case 'message': {
-        // 赤い定型文(tone: 'urgent')は、押すと緊急に合流する(#203)。伝達欄は変えない
-        if (action.tone === 'urgent') {
-          raiseEmergency(action.detail ?? item.label)
-          return
-        }
-        // はい・いいえは、本人が他人の反応なしに区別できる専用の振動パターンで返す
-        const event: FeedbackEvent = item.id === 'yes' ? 'yes' : item.id === 'no' ? 'no' : 'message'
-        completeTransmission(action.text, transmissionTone(action), event)
-        return
-      }
-      case 'painLocation': {
-        // 痛い場所を選んだら、強さ(場所だけ/少し/かなり/とても)を選ぶ画面へ。
-        // 強さの画面の「戻る」で戻れるよう、いまの画面(選んだ画面)を一緒に覚える(#203 段階 5)
-        setPainChoice({ label: action.label, text: action.text, tone: action.tone, from: screen() })
-        goTo('painIntensity')
-        return
-      }
-      case 'letterRow': {
-        setLetterRow(action.row)
-        goTo('lettersRow')
-        return
-      }
-      case 'letterAppend': {
-        setLetterText((text) => text + action.char)
-        announce(action.char, action.char)
-        // 1字入れたら行段階へ戻る(次の文字も 行 → 文字 の2段階で選ぶ)
-        goTo('letters')
-        return
-      }
-      case 'letterBackspace': {
-        setLetterText((text) => text.slice(0, -1))
-        return
-      }
-      case 'letterCommit': {
-        const text = letterText().trim()
-        setLetterText('')
-        if (!text) {
-          goTo('letters')
-          return
-        }
-        completeTransmission(text, 'neutral')
-        return
-      }
-    }
+    applyTransition(runMenuAction(txState(), item))
   }
 
   const activateIndex = (index: number) => {
@@ -1268,14 +1132,10 @@ export default function App() {
           // 下位画面で入力がないまま規定の周回数を回ったらホームへ戻す(ホーム・モールスは数えない)
           if (screen() !== 'home') {
             // 押している間は数えない(離して決定・押下時間の下限で押したままの操作を、復帰で捨てない)
-            const lap =
-              heldInputs.size > 0
-                ? { steps: 0, returnHome: false }
-                : advanceIdleSteps(idleSteps, items.length)
-            idleSteps = lap.steps
-            if (lap.returnHome) {
-              // goTo が先頭項目(ホームの緊急)の読み上げまで行う。古い画面の項目は読まない
-              goTo('home')
+            const lap = applyIdleLap(txState(), items.length, heldInputs.size > 0)
+            applyTransition(lap)
+            if (lap.returnedHome) {
+              // 遷移が先頭項目(ホームの緊急)の読み上げまで行う。古い画面の項目は読まない
               schedule(scanState().nextAdvanceAt - Date.now())
               return
             }
