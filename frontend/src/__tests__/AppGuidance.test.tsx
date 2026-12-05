@@ -44,7 +44,8 @@ class MockAudioContext {
 
 const VIBRATION_FRAGMENT = '3秒ごとに振動'
 const AWAIT_TOUCH = '画面に触れるかキーを押すと、振動を再開します。'
-const AUDITORY_FRAGMENT = '伝えたことの読み上げは、直後の1回分は途中で切れません'
+const AUDITORY_FRAGMENT =
+  '伝えたことの読み上げは、途中で切れません。枠が移るたびの読み上げは、伝えたことの読み上げが終わってから始まります。ただし、読み上げがとても長く続くときは、安全のため、途中で終わることがあります。'
 const SCREEN_CHANGE = '押している間に画面やタイルの並びが変わると、その押し方は数えません。モールス入力には当てはまりません。'
 
 function tileLabels(container: HTMLElement): string[] {
@@ -585,22 +586,36 @@ describe('Issue #58: 常時案内(App 結合)', () => {
       expect(container.querySelector('.caregiver-panel')).toBeNull()
     })
 
-    it('聴覚スキャンの読み上げ: 伝達の直後の1項目分は割り込まず、次の読み上げでは cancel が呼ばれる', () => {
+    it('聴覚スキャンの読み上げ: 伝達の発話中は割り込まず、伝達が終わってから読み上げる(Issue #101)', () => {
       withSettings({ auditoryScan: true, voiceMode: 'short' })
       const { container } = render(() => <App />)
-      const cancel = (
-        window as unknown as { speechSynthesis: { cancel: ReturnType<typeof vi.fn> } }
-      ).speechSynthesis.cancel
+      const synth = (
+        window as unknown as {
+          speechSynthesis: { cancel: ReturnType<typeof vi.fn>; speak: ReturnType<typeof vi.fn> }
+        }
+      ).speechSynthesis
       for (let i = 0; i < 40 && scanningLabel(container) !== 'はい'; i += 1) {
         vi.advanceTimersByTime(INTERVAL_MS)
       }
-      vi.advanceTimersByTime(600)
-      cancel.mockClear()
+      synth.cancel.mockClear()
+      synth.speak.mockClear()
       fireEvent.keyDown(window, { key: ' ' }) // はい: 伝達の読み上げ(speak 自身の cancel が1回)
-      // 直後に遷移先の先頭項目を読むが、これは割り込まない(cancel は増えない)
-      expect(cancel).toHaveBeenCalledTimes(1)
-      vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS) // 次のカーソル移動の読み上げ
-      expect(cancel.mock.calls.length).toBeGreaterThanOrEqual(2) // 2回目以降は割り込む(切れることがある)
+      expect(synth.cancel).toHaveBeenCalledTimes(1)
+      const transmission = synth.speak.mock.calls[synth.speak.mock.calls.length - 1][0] as {
+        text: string
+        onend?: () => void
+      }
+      expect(transmission.text).toBe('はい。')
+      // カーソルが進んでも、伝達の発話中は cancel も speak もしない(読み上げは保留される)
+      vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS)
+      expect(synth.cancel).toHaveBeenCalledTimes(1)
+      expect(synth.speak.mock.calls.length).toBe(1)
+      // 伝達が終わると、保留されていた最新の項目が読まれる
+      transmission.onend?.()
+      expect(synth.speak.mock.calls.length).toBe(2)
+      expect(
+        (synth.speak.mock.calls[1][0] as { text: string }).text,
+      ).toBe(scanningLabel(container))
     })
 
     it('振動できない端末(navigator.vibrate なし)では、振動の案内を出さず「振動できません」を出す', () => {

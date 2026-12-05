@@ -108,19 +108,41 @@ const MORSE_PRESS_ANYWHERE_MODE_HINT = 'どこを押しても、符号を入力�
 const CAREGIVER_MENU_IDLE_TIMEOUT_MS = 60000
 
 
-function speak(mode: Settings['voiceMode'], text: string, shortText = text) {
+/**
+ * 伝達の読み上げを始める。発話した utterance を返す(音声モードが off / tone のときと、
+ * 端末に speechSynthesis が無いときは null。無い環境で utterance だけ返すと、実際には
+ * 鳴らない発話のために伝達ガードが立ってしまうため)。
+ * 先頭の cancel は従来どおりで、スキャン項目の読み上げや前の伝達を打ち切れるのは伝達側だけ
+ * (Issue #101: 優先は伝達 → スキャンの一方向。逆方向の打ち切りは announceScanItem 側で防ぐ)
+ */
+function speak(
+  mode: Settings['voiceMode'],
+  text: string,
+  shortText = text,
+): SpeechSynthesisUtterance | null {
   window.speechSynthesis?.cancel()
-  if (mode === 'off') return
+  if (mode === 'off') return null
   if (mode === 'tone') {
     // 効果音だけ: 読み上げはしない。伝達は自分で選んだ操作なので、読み上げの層からも
     // 振動の合図は出さない(Issue #219。旧来の 35ms の振動は廃止した)
-    return
+    return null
   }
+  if (!window.speechSynthesis) return null
   const utterance = new SpeechSynthesisUtterance(mode === 'short' ? shortText : text)
   utterance.lang = 'ja-JP'
   utterance.rate = 0.85
   utterance.pitch = 0.9
-  window.speechSynthesis?.speak(utterance)
+  window.speechSynthesis.speak(utterance)
+  return utterance
+}
+
+/**
+ * Issue #101: 伝達の発話が終わらないうちに onend / onerror が来なかった場合に、スキャン読み上げの
+ * 保留を解くまでの上限。発話の長さに保証を依存させないための保険なので、通常の伝達
+ * (定型文は最大でも 100 字)より十分に長く取る: 1 字あたり 1 秒 + 10 秒、下限 15 秒・上限 120 秒
+ */
+export function transmissionGuardFallbackMs(textLength: number): number {
+  return Math.min(120_000, Math.max(15_000, 10_000 + textLength * 1_000))
 }
 
 const LETTER_SCREENS: ScreenId[] = ['letters', 'lettersRow']
@@ -488,27 +510,84 @@ export default function App() {
     el?.scrollIntoView?.({ block: 'nearest' })
   })
 
-  // S-new-1 / S-new-6 / nit: 伝達の読み上げ(announce。showMessage経由に限らず、緊急詳細や
-  // 緊急中の伝達も含む)を行った直後は、次の1回のスキャン読み上げ(通常は goTo 直後の
-  // 遷移先の先頭読み上げ)をcancelせず後ろに積む。素通しは1回だけで、それより先の
-  // スキャン読み上げ(通常のカーソル移動)は従来どおり cancel する。聴覚スキャンOFFの
-  // ときは announceScanItem が呼ばれず消費されないまま残ってしまうため、立てない。
-  let messageAnnounceGrace = false
+  // Issue #101: 伝達の読み上げ(announce。showMessage 経由に限らず、緊急・緊急詳細・解除の文・
+  // 「もう一度」も含む)は、スキャン項目の読み上げに決して打ち切られない。旧仕様(S-new-1)は
+  // 「直後の1回だけ cancel しない」で、長い伝達(介助者が編集した定型文など)は先頭待機が
+  // 明けた最初のカーソル移動の cancel で途中で切れていた。
+  // 新しい保証: 伝達の utterance が終わる(onend / onerror)まで、スキャン読み上げは
+  // cancel も speak もしない。カーソルの進行(タイミング)は変えず、読み上げだけを保留し、
+  // 伝達が終わった時点で最新の保留項目を1つ読む(古い項目はカーソルがもう過ぎているので捨て、
+  // 最新のものに差し替える)。保留の解除は utterance の終了イベントが正で、長さには依存しない。
+  // 終了イベントが来ない端末・ブラウザ向けの保険としてだけ、十分に長い上限タイマーでも解除する
+  // (transmissionGuardFallbackMs。これが無いとスキャン読み上げが永久に止まる)。
+  let activeTransmission: SpeechSynthesisUtterance | null = null
+  let transmissionGuardTimer: number | undefined
+  // 伝達の発話中に保留したスキャン読み上げ(最新の項目名だけを持つ)
+  let deferredScanLabel: string | null = null
 
-  const announce = (text: string, shortText = text) => {
-    speak(settings().voiceMode, text, shortText)
-    if (settings().auditoryScan) messageAnnounceGrace = true
+  const clearTransmissionGuardTimer = () => {
+    if (transmissionGuardTimer !== undefined) {
+      window.clearTimeout(transmissionGuardTimer)
+      transmissionGuardTimer = undefined
+    }
   }
 
-  const announceScanItem = (label: string) => {
-    if (!settings().auditoryScan) return
-    const interrupt = !messageAnnounceGrace
-    messageAnnounceGrace = false
-    if (interrupt) window.speechSynthesis?.cancel()
+  /** スキャン項目を今すぐ読む(通常経路。読み上げ中の項目は cancel して差し替える) */
+  const speakScanItemNow = (label: string) => {
+    window.speechSynthesis?.cancel()
     const utterance = new SpeechSynthesisUtterance(label.replace(/\n/g, ' '))
     utterance.lang = 'ja-JP'
     utterance.rate = 1.0
     window.speechSynthesis?.speak(utterance)
+  }
+
+  /** 伝達が終わった(または保険の上限に達した)ときに、保留した最新のスキャン読み上げを出す */
+  const flushDeferredScanItem = () => {
+    const label = deferredScanLabel
+    deferredScanLabel = null
+    // 読むかどうかは、切り替えた瞬間ではなく、この flush の時点で判定する。保留中に聴覚スキャンが
+    // OFF になっていれば読まないが、OFF → ON と戻っていれば読む(設定変更は介助者メニューを
+    // 開いている間に行われ、その間カーソルは止まっているので、保留中の項目名はまだ現在の項目と
+    // 一致する。害はない)。介助者メニューを開いている間も読まない(メニュー表示中はスキャンの
+    // 読み上げをしない原則と揃える)
+    if (label === null || !settings().auditoryScan || caregiverMenuOpen()) return
+    speakScanItemNow(label)
+  }
+
+  const releaseTransmissionGuard = (utterance: SpeechSynthesisUtterance) => {
+    // 別の伝達に差し替わった後の古い utterance の終了イベントでは解除しない
+    if (activeTransmission !== utterance) return
+    activeTransmission = null
+    clearTransmissionGuardTimer()
+    flushDeferredScanItem()
+  }
+
+  const announce = (text: string, shortText = text) => {
+    const utterance = speak(settings().voiceMode, text, shortText)
+    // speak は先頭で cancel するので、この時点で前の伝達と保留中のスキャン読み上げは無効。
+    // 2 回目の伝達(緊急の追加・解除など)が保留中に入っても、古い保留は持ち越さない
+    clearTransmissionGuardTimer()
+    activeTransmission = null
+    deferredScanLabel = null
+    if (!utterance) return
+    activeTransmission = utterance
+    utterance.onend = () => releaseTransmissionGuard(utterance)
+    utterance.onerror = () => releaseTransmissionGuard(utterance)
+    transmissionGuardTimer = window.setTimeout(
+      () => releaseTransmissionGuard(utterance),
+      transmissionGuardFallbackMs(utterance.text.length),
+    )
+  }
+
+  const announceScanItem = (label: string) => {
+    if (!settings().auditoryScan) return
+    if (activeTransmission) {
+      // Issue #101: 伝達の発話中は cancel しないのはもちろん、speak してキューにも積まない
+      // (積むと伝達の後に古い項目がまとめて流れる)。最新の項目だけを保留し、伝達の終了後に読む
+      deferredScanLabel = label
+      return
+    }
+    speakScanItemNow(label)
   }
 
   // Issue #13・#219: 本人へのフィードバック(枠の移動の合図と緊急の振動)。パターンは
@@ -632,7 +711,7 @@ export default function App() {
           break
         case 'announceFirstItem': {
           // S4: 聴覚スキャンON時、遷移直後の先頭項目(通常下位画面では戻る)も読む。
-          // 直前の伝達読み上げが済んでいれば messageAnnounceGrace により cancel されない(S-new-1)
+          // 伝達の発話中なら、その読み上げは保留され伝達の終了後に読まれる(Issue #101)
           if (settings().auditoryScan) {
             const first = buildMenu(effect.screen, {
               emergencyDetails: emergencyDetails(),
