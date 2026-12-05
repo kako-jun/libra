@@ -9,9 +9,10 @@
 // - 対象外: public/icon.svg(ブランド静的資産。色は役割変数ではなくロゴそのものの色)、
 //   public/sw.js、vite.config.ts、scripts/、e2e/(アプリの見た目を決める色ではないため)。
 //   バイナリ資産・dist は拡張子で自然に除外される。
-// - 非対称の明記: 色キーワード(名前付き色)の検出は CSS 側だけ。TS/TSX 側は
-//   キーワード検出をしない(通常の文字列・型名などと衝突するため)。TS/TSX 側は
-//   #hex と色関数だけを検出し、SVG 属性と canvas 代入は専用検査でキーワードも捕まえる。
+// - 非対称の明記: 色キーワード(名前付き色)の検出は CSS 側が全面。TS/TSX 側の
+//   全文走査は #hex と色関数だけ(通常の文字列・型名などと衝突するため)。
+//   ただし色が入り得る場所に限った専用検査では TS/TSX 側もキーワードを捕まえる:
+//   SVG 属性、canvas 代入、そして style オブジェクト等の色プロパティへの文字列代入。
 import { beforeAll, describe, expect, it } from 'vitest'
 
 type Fs = {
@@ -162,6 +163,18 @@ const HEX_RE = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})
 const HEX_RE_G = new RegExp(HEX_RE.source, 'g')
 const COLOR_FUNC_NAMES = ['rgb', 'rgba', 'hsl', 'hsla', 'oklch', 'oklab', 'lab', 'lch', 'color']
 
+/**
+ * 引数の中に色停止点などの色がそのまま入る関数。関数呼び出しを丸ごと取り除く
+ * 既定の扱いのままだと `linear-gradient(..., #000 60%)` のようなリテラルが
+ * 素通りするので、color-mix と同じく引数を再帰検査する対象。
+ * image-set の中身は url() と解像度が主で色は入らないが、入った場合に備えて含める。
+ */
+const COLOR_ARG_FUNC_NAMES = [
+  'linear-gradient', 'radial-gradient', 'conic-gradient',
+  'repeating-linear-gradient', 'repeating-radial-gradient', 'repeating-conic-gradient',
+  'image-set',
+]
+
 /** CSS の名前付き色(transparent と currentColor は明示許可なので含めない) */
 const NAMED_COLORS = [
   'aliceblue', 'antiquewhite', 'aqua', 'aquamarine', 'azure', 'beige', 'bisque', 'black',
@@ -228,6 +241,11 @@ function findColorLiterals(value: string): string[] {
         }
         hits.push(...findColorLiterals(seg))
       }
+    } else if (COLOR_ARG_FUNC_NAMES.includes(name)) {
+      // グラデーション等: 引数(方向・色停止点)を再帰検査する。色停止点の色が
+      // var()/transparent/currentColor なら再帰先で素通りし、#hex・名前付き色・
+      // 色関数リテラルだけが残る
+      hits.push(...findColorLiterals(args))
     } else if (COLOR_FUNC_NAMES.includes(name)) {
       // 相対色構文: 起点が var() なら可、リテラル起点は不可
       if (!/^\s*from\s+var\(/.test(args)) hits.push(whole)
@@ -366,6 +384,19 @@ describe('I-3: 空振り防止ガード(検査対象が実際に読めている)
     )
   })
 
+  it('stripTsComments の走査量ガード: どのファイルも除去後に元長の1/3以上が残る', () => {
+    // stripTsComments は正規表現リテラル中の // や引用符、テンプレートリテラルの
+    // 入れ子で状態がずれ得る簡易スキャナ。状態がコメント側に倒れたまま戻らないと
+    // ファイル後半が静かに走査から脱落する。実害は現行無いが、その脱落を検出する
+    // ため、除去後の長さが元長の1/3未満に落ちたファイルを失敗させる
+    // (現行の最小実測は src/test-setup.ts の約0.42)。
+    const shrunk: string[] = []
+    for (const [file, raw] of tsFiles) {
+      if (stripTsComments(raw).length * 3 < raw.length) shrunk.push(file)
+    }
+    expect(shrunk).toEqual([])
+  })
+
   it('photo.ts・index.html・manifest が実際に読めている', () => {
     expect(tsFiles.get('src/lib/photo.ts')).toContain('ctx.fillStyle')
     expect(indexHtml).toContain('name="theme-color"')
@@ -392,6 +423,16 @@ describe('A/B: globals.css は定義箇所以外に色リテラルを持たな�
 
   it('fonts.css に色リテラルが無い', () => {
     expect(findColorLiterals(stripCssComments(fontsRaw))).toEqual([])
+  })
+
+  it('案内写真マスクの終端色は var(--text)(グラデーション内の #000 への回帰を pin で止める)', () => {
+    const maskDecls = rules()
+      .flatMap((r) => r.decls)
+      .filter((d) => d.prop.includes('mask-image'))
+    expect(maskDecls.length).toBeGreaterThanOrEqual(2)
+    for (const d of maskDecls) {
+      expect(d.value).toBe('linear-gradient(to right, transparent, var(--text) 60%)')
+    }
   })
 })
 
@@ -508,6 +549,56 @@ describe('D/G-1/G-2: TS/TSX 側の色リテラルは photo.ts の例外1件と�
   })
 })
 
+describe('G-6: TS/TSX の色プロパティへの文字列代入(style オブジェクト等)は許可値だけ', () => {
+  // style={{ color: 'red' }} のようなインライン style の色は、全文走査(#hex と
+  // 色関数だけ)では名前付き色を取りこぼす。色プロパティへの文字列代入に限れば
+  // 通常の文字列・型名と衝突しないので、代入先を色プロパティに絞って検査する。
+  // style オブジェクトに限らず、色プロパティへリテラル文字列を代入する
+  // オブジェクトリテラル全般が同じ抜け道になるため、走査はファイル全体に行う。
+  const STYLE_COLOR_PROPS = [
+    'color', 'background', 'backgroundColor',
+    'borderColor', 'borderTopColor', 'borderRightColor', 'borderBottomColor',
+    'borderLeftColor', 'outlineColor', 'caretColor', 'textDecorationColor',
+    'columnRuleColor', 'fill', 'stroke', 'stopColor', 'floodColor', 'lightingColor',
+  ]
+  const assignRe = new RegExp(
+    `(?<![\\w$-])["']?(${STYLE_COLOR_PROPS.join('|')})["']?\\s*:\\s*(['"\`])([^'"\`]*)\\2`,
+    'g',
+  )
+  const isAllowedValue = (v: string) =>
+    v === 'none' ||
+    v === 'currentColor' ||
+    v === 'transparent' ||
+    /^var\(\s*--[\w-]+\s*\)$/.test(v)
+
+  it('色プロパティの文字列値は var(--x) / currentColor / transparent / none だけ', () => {
+    const offenders: string[] = []
+    for (const [file, raw] of tsFiles) {
+      const text = stripTsComments(raw)
+      assignRe.lastIndex = 0
+      let m: RegExpExecArray | null
+      while ((m = assignRe.exec(text)) !== null) {
+        if (!isAllowedValue(m[3].trim())) offenders.push(`${file}: ${m[1]}: '${m[3]}'`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('空振り防止: 色プロパティ代入の検査自体が現在のコードに届いている', () => {
+    // 現在のコードに色プロパティへの文字列代入は無い(許可値含め0件)が、
+    // 正規表現が壊れて恒常的に0件になる事故と区別するため、合成した入力で
+    // 検出できること自体を固定する
+    const sample = "const s = { color: 'red', backgroundColor: 'var(--surface)', fill: 'none' }"
+    const hits: string[] = []
+    assignRe.lastIndex = 0
+    let m: RegExpExecArray | null
+    while ((m = assignRe.exec(sample)) !== null) {
+      if (!isAllowedValue(m[3].trim())) hits.push(`${m[1]}: '${m[3]}'`)
+    }
+    expect(hits).toEqual(["color: 'red'"])
+  })
+})
+
 describe('G-3〜G-5: theme-color の三者一致 pin と App.tsx の複製禁止', () => {
   const htmlThemeColor = () =>
     /<meta\s+name="theme-color"\s+content="([^"]+)"/.exec(indexHtml)?.[1]
@@ -579,6 +670,26 @@ describe('H: 定義値の pin(役割の値そのものを固定する)', () => {
     expect(plainRootValue('--nav-edge-tint-scanning-end')).toBe(
       'color-mix(in srgb, #000000 0.01%, transparent)',
     )
+  })
+
+  it('H-6b: pin 対象の素の :root 定義は各1か所だけ(後方への重複定義で pin をすり抜けられない)', () => {
+    // plainRootValue は最初の一致を返すため、後方にもう1つ素の :root ブロックを
+    // 足して同じ変数を再定義すると、CSS のカスケードでは後方が勝つのに pin は
+    // 素通りしてしまう。pin 対象の4変数は、素の :root(メディアクエリ内を含む)
+    // 全体でちょうど1回ずつだけ定義されていることを固定する
+    const pinned = [
+      '--hold-progress-track', '--hold-progress-fill',
+      '--nav-edge-tint-scanning', '--nav-edge-tint-scanning-end',
+    ]
+    const plainRootDecls = rules()
+      .filter((r) => r.selector === ':root')
+      .flatMap((r) => r.decls)
+    for (const prop of pinned) {
+      expect(
+        plainRootDecls.filter((d) => d.prop === prop).length,
+        `${prop} の定義は1か所だけ`,
+      ).toBe(1)
+    }
   })
 
   it('ライトとダークの基底ブロックは同じ変数の集合を定義する(片方だけ定義を消すと失敗)', () => {
