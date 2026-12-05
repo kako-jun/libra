@@ -30,14 +30,16 @@ libra/
 
 ## Backend
 
-Hono on Cloudflare Workers。現時点では薄い API に留める。
+**Issue #67 で確定: 現在の機能はバックエンドを必要としない。** 緊急・はい/いいえ・スキャン・文字盤・フレーズ編集・介助者メニュー・設定・オフラインを含むすべての現行機能は、フロントエンド単体（localStorage + Service Worker）で成立する（`requirements.md` §8 の原則どおり、伝達機能をバックエンドの可用性に依存させない）。フロントエンドはバックエンドを呼ばない。
+
+`backend/` の scaffold（Hono on Cloudflare Workers）は、バックエンドが根本的に必要な唯一の将来機能である **Issue #9（画面外の緊急通知のための Web Push: 購読の保存・VAPID 署名・応答の中継）** の実装場所としてだけ残す。#9 の開始（アカウント・デプロイ先の用意）まではバックエンドはデプロイしない。
+
+残っているエンドポイントは liveness 確認だけ:
 
 - `GET /`
 - `GET /health`
-- `GET /api/presets`
-- `POST /api/log`
 
-将来、フレーズ同期・共有設定・介助者モードを置く余地を残す。
+削除したもの（#67）: `GET /api/presets`（フロントエンドは一度も呼んでいなかった。定型フレーズの正本は `frontend/src/lib/phrases.ts`）と `POST /api/log`（`console.log` するだけで何も保存していなかった）。あわせて、どこからも読まれていなかった `VITE_API_URL` の配線（`compose.yaml` の frontend 環境変数と `frontend/src/env.d.ts` の型宣言）と、presets 専用だった型 `PhrasePresets`（`backend/src/types.ts`）も削除した。
 
 ## Offline（Service Worker）
 

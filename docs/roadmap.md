@@ -22,6 +22,12 @@
 - [x] Bluetooth シャッターボタン実機確認（エレコム製は Volume Up で届かず、他は個体不良・ペアリング不成立で確認できず、非サポートと決定。キーを送る機器なら動くことがあり、入力テストで確認する。#7）
 - [x] PWA アイコンを Libra 専用化
 
+## Backend の扱い（Issue #67 で確定）
+
+- [x] バックエンド要否の確定: 現在のすべての機能はバックエンドなし（localStorage + Service Worker）で成立する。`backend/` の scaffold は残し、デプロイはしない
+- [x] 死んだエンドポイントの削除: `GET /api/presets`（未使用。フレーズの正本は `frontend/src/lib/phrases.ts`）と `POST /api/log`（保存なし）、未使用の `VITE_API_URL` 配線
+- [ ] バックエンドのデプロイは Issue #9（Web Push による画面外の緊急通知）の開始まで保留する。#9 がバックエンドを必要とする唯一の機能（購読の保存・VAPID 署名・応答の中継）
+
 ## Phase 2: Caregiver Mode
 
 - [x] フレーズ編集

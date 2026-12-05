@@ -12,7 +12,7 @@ Esuna が本人ひとりでも成立する娯楽・気分転換を担うのに�
 
 - **フロントエンド**: Vite + SolidJS + TypeScript（`frontend/`）
 - **バックエンド**: Hono on Cloudflare Workers（`backend/`）
-- **デプロイ**: フロントエンド → CF Pages（push to main = auto deploy）、バックエンド → `wrangler deploy`
+- **デプロイ**: フロントエンド → CF Pages（push to main = auto deploy）。バックエンドはデプロイしない（現行機能はバックエンド不要。`backend/` の scaffold は Issue #9 の Web Push 用に残すだけ。#67 で確定、`docs/architecture.md` 参照）
 - **CI**: `.github/workflows/ci.yml` - push/PR to main で frontend は tsc + vitest + vite build と e2e（`npm run build` 後に Playwright。`frontend/e2e/*.e2e.mjs` を種類ごとに並列）、backend は typecheck
 - **Pre-commit**: Husky + lint-staged at repo root（prettier for frontend）
 
