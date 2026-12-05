@@ -196,7 +196,7 @@ describe('Issue #46 JSX テキストの静的走査(本文は句点・ラベル�
     expect(findings.filter((f) => f.kind === 'body').length).toBeGreaterThanOrEqual(10)
     expect(findings.filter((f) => f.kind === 'label').length).toBeGreaterThanOrEqual(5)
     // モールス凡例・PhraseEditor の注意書きを含む
-    expect(findings.some((f) => f.tag === 'li' && f.text.includes('タイルで選ぶ画面へ戻る'))).toBe(true)
+    expect(findings.some((f) => f.tag === 'li' && f.text.includes('パネルで選ぶ画面へ戻る'))).toBe(true)
     expect(findings.some((f) => f.tag === 'p' && f.text.includes('末尾に、とても'))).toBe(true)
   })
 

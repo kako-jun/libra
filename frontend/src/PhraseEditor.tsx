@@ -226,9 +226,9 @@ export default function PhraseEditor(props: PhraseEditorProps) {
 
       <Show when={group() === 'painLocation'}>
         <p class="phrase-note">
-          この一覧から痛い画面に出るのは「胸」だけです。頭・首などのまとまりと細かい部位は、それぞれの編集先（不快
-          › 痛い › 頭・首 など）で編集します。段階 5
-          より前に保存した一覧の胸以外の項目（頭・おなか・背中腰・手足・その他）は、保存には残りますが画面には出ません（部位は新しいまとまりの画面に移りました）。
+          この一覧から痛い画面に出るのは「胸」だけです。頭・首などのまとまりと細かい部位は、それぞれの編集先で編集します。編集先は、不快
+          › 痛い › 頭・首 などです。段階 5
+          より前に保存した一覧の胸以外の項目、たとえば頭・おなか・背中腰・手足・その他は、保存には残りますが画面には出ません。部位は新しいまとまりの画面に移りました。
         </p>
       </Show>
 
@@ -259,7 +259,7 @@ export default function PhraseEditor(props: PhraseEditorProps) {
           目安の {SCREEN_ITEM_LIMIT} 件を超えている画面があります:{' '}
           {overGroups()
             .map(
-              (g) => `${PHRASE_GROUP_LABELS[g]}（${screenItemCount(g, props.settings.phrases)}件）`,
+              (g) => `${PHRASE_GROUP_LABELS[g]}は${screenItemCount(g, props.settings.phrases)}件`,
             )
             .join('、')}
           。選ぶものが多すぎて緊急に届くまで時間がかかるため、件数を減らしてください。

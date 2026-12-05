@@ -290,9 +290,9 @@ describe('緊急の解除', () => {
     }
     const { state, effects } = runMenuAction(withDetail, releaseItem)
     expect(state.emergencyActive).toBe(false)
-    expect(state.message).toBe('緊急（痛い・苦しい）を解除しました。')
+    expect(state.message).toBe('緊急を解除しました。痛い・苦しいと伝えていました。')
     expect(state.history.at(-1)).toEqual({
-      text: '緊急（痛い・苦しい）を解除しました。',
+      text: '緊急を解除しました。痛い・苦しいと伝えていました。',
       tone: 'neutral',
       emergency: false,
     })
@@ -300,8 +300,8 @@ describe('緊急の解除', () => {
     expect(effects.some((effect) => effect.type === 'feedback')).toBe(false)
     expect(effects[0]).toEqual({
       type: 'announce',
-      text: '緊急（痛い・苦しい）を解除しました。',
-      shortText: '緊急（痛い・苦しい）を解除しました。',
+      text: '緊急を解除しました。痛い・苦しいと伝えていました。',
+      shortText: '緊急を解除しました。痛い・苦しいと伝えていました。',
     })
     expect(state.screen).toBe('home')
   })
@@ -320,7 +320,7 @@ describe('緊急の解除', () => {
 
   it('emergencyReleasedMessage は詳細なしでは素の文', () => {
     expect(emergencyReleasedMessage([])).toBe('緊急を解除しました。')
-    expect(emergencyReleasedMessage(['痛い'])).toBe('緊急（痛い）を解除しました。')
+    expect(emergencyReleasedMessage(['痛い'])).toBe('緊急を解除しました。痛いと伝えていました。')
   })
 })
 

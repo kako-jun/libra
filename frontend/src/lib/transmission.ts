@@ -27,12 +27,12 @@ export const DEFAULT_MESSAGE = '選んだ内容がここに大きく出ます。
 export const EMERGENCY_RELEASED_MESSAGE = '緊急を解除しました。'
 /**
  * 本人が緊急を解除したときの伝達文。選んだ詳細があれば文に含め、解除した後も緊急の中身が分かるようにする
- * (例「緊急（息ができない・痛い）を解除しました。」)。詳細が無ければ「緊急を解除しました。」
+ * (例「緊急を解除しました。息ができない・痛いと伝えていました。」)。詳細が無ければ「緊急を解除しました。」
  */
 export const emergencyReleasedMessage = (details: readonly string[]) =>
   details.length === 0
     ? EMERGENCY_RELEASED_MESSAGE
-    : `緊急（${details.join('・')}）を解除しました。`
+    : `緊急を解除しました。${details.join('・')}と伝えていました。`
 /** 緊急の詳細を伝達履歴に積むときの文(読み上げと同じ、緊急の主文(EMERGENCY_MESSAGE)＋詳細) */
 export const emergencyDetailHistoryText = (label: string) => `${EMERGENCY_MESSAGE}${label}`
 /** 振り返れる伝達の件数の上限(Issue #120)。古いものから捨てる */

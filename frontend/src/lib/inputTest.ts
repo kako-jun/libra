@@ -75,7 +75,7 @@ export const isInputTestIgnoredKey = (key: string) => key === 'Tab'
 
 /** key の表示。空白(Space)や空は見えないので名前で示す */
 export function formatKeyName(key: string): string {
-  if (key === '') return '(なし)'
+  if (key === '') return 'なし'
   if (key === ' ') return 'Space'
   return key
 }
@@ -209,19 +209,19 @@ export function formatPointerButton(button: number, pointerType: string): string
     return '左'
   }
   if (button === 1) return '中央'
-  if (button === 2) return pointerType === 'pen' ? '右（ペンのボタン）' : '右'
+  if (button === 2) return pointerType === 'pen' ? 'ペンの右ボタン' : '右'
   if (button === 3) return '戻る'
   if (button === 4) return '進む'
   if (button === 5 && pointerType === 'pen') return 'ペンの消しゴム'
   if (button === -1) return 'ボタンなし'
-  return `その他（button ${button}）`
+  return `そのほかのボタン ${button}`
 }
 
 export function formatPointerType(pointerType: string): string {
-  if (pointerType === 'mouse') return 'マウス（mouse）'
-  if (pointerType === 'touch') return 'タッチ（touch）'
-  if (pointerType === 'pen') return 'ペン（pen）'
-  return pointerType === '' ? '(なし)' : pointerType
+  if (pointerType === 'mouse') return 'マウス'
+  if (pointerType === 'touch') return 'タッチ'
+  if (pointerType === 'pen') return 'ペン'
+  return pointerType === '' ? 'なし' : pointerType
 }
 
 export function formatPointerHold(record: PointerTestRecord, pressing: boolean): string {

@@ -354,17 +354,15 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
 
                 {/* 倍率は 1/3 刻み（既定 4/3 を丸めずに選べる）。値は整数（3倍した値）で扱う */}
                 <RangeField
-                  name="最初のタイルの長さ"
+                  name="最初のパネルの長さ"
                   min={3}
                   max={15}
                   step={1}
                   value={Math.round(props.settings().headHoldMultiplier * 3)}
                   onValue={(thirds) => props.updateSettings({ headHoldMultiplier: thirds / 3 })}
                 >
-                  最初のタイルの長さ: 間隔の {Number(props.settings().headHoldMultiplier.toFixed(1))}{' '}
-                  倍（約
-                  {((props.settings().intervalMs * props.settings().headHoldMultiplier) / 1000).toFixed(1)}
-                  秒）
+                  最初のパネルの長さ: 間隔の {Number(props.settings().headHoldMultiplier.toFixed(1))} 倍で、約{' '}
+                  {((props.settings().intervalMs * props.settings().headHoldMultiplier) / 1000).toFixed(1)} 秒
                 </RangeField>
 
                 <div class="caregiver-item">
@@ -417,7 +415,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                     onSelect={(pressMode) => props.updateSettings({ pressMode })}
                   />
                   <p class="caregiver-hint">
-                    マウス・ペンは、どのボタンでも押したことになります。「どこを押しても黄色を選ぶ」では、パネルの上を押しても黄色を選びます。ボタン(介助者用・前へ・次へ・パンくず)は別で、押した場所の操作をします。
+                    マウス・ペンは、どのボタンでも押したことになります。「どこを押しても黄色を選ぶ」では、パネルの上を押しても黄色を選びます。介助者用・前へ・次へ・パンくずのボタンは別で、押した場所の操作をします。
                   </p>
                 </div>
 
@@ -433,7 +431,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                     <span>枠が移るたびに読み上げる</span>
                   </label>
                   <p class="caregiver-hint">
-                    黄色の枠が次のタイルへ移るたびに、そのタイルの名前を読み上げます。
+                    黄色の枠が次のパネルへ移るたびに、そのパネルの名前を読み上げます。
                   </p>
                   <Show when={props.behaviorNotes().speech}>
                     {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
@@ -442,7 +440,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
 
                 <TabReset
                   tabLabel="選び方"
-                  targets="枠が移る間隔・最初のタイルの長さ・連打を数えない時間・押したと数える長さ・決まるタイミング・画面を押したとき・枠が移るたびに読み上げる"
+                  targets="枠が移る間隔・最初のパネルの長さ・連打を数えない時間・押したと数える長さ・決まるタイミング・画面を押したとき・枠が移るたびに読み上げる"
                   onReset={() => props.resetSection('scan')}
                 />
               </div>
@@ -583,7 +581,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                       <span>振動を使う</span>
                     </label>
                     <p class="caregiver-hint">
-                      緊急のときと、下の「枠が移るときの知らせ方」で振動を選んだときに振動します。自分で選んだ操作（はい・いいえなど）では振動しません。
+                      緊急のときと、下の「枠が移るときの知らせ方」で振動を選んだときに振動します。はい・いいえなど、自分で選んだ操作では振動しません。
                     </p>
                   </div>
 
@@ -633,14 +631,14 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
               >
                 <div class="caregiver-item">
                   <ChoiceField
-                    label="文字サイズ"
+                    label="パネルの文字サイズ"
                     options={FONT_SIZES}
                     labels={FONT_SIZE_LABELS}
                     value={props.settings().fontSize}
                     onSelect={(fontSize) => props.updateSettings({ fontSize })}
                   />
                   {/* Issue #111: 文字サイズも明るさと同じくその場で分かるよう、本人画面のタイルと同じ式で描くサンプル */}
-                  <div class="font-size-sample" role="img" aria-label="文字サイズのサンプル">
+                  <div class="font-size-sample" role="img" aria-label="パネルの文字サイズのサンプル">
                     <span class="tile-label">はい</span>
                   </div>
                 </div>
@@ -702,7 +700,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                     {(src) => <img class="photo-preview" src={src()} alt="いまの画像" />}
                   </Show>
                   <p class="caregiver-hint">
-                    いつも使う画面の上の案内欄に、「介助者用」ボタンの左へ壁紙のように敷かれます（左側は透けて消え、枠に合わせて切り抜かれます）。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。
+                    いつも使う画面の上の案内欄に、「介助者用」ボタンの左へ壁紙のように敷かれます。左側は透けて消え、枠に合わせて切り抜かれます。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。
                   </p>
                   <Show when={props.photoStatus()}>
                     <p class="caregiver-status" role="status">
@@ -713,7 +711,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
 
                 <TabReset
                   tabLabel="表示"
-                  targets="文字サイズ・明るさ・色をはっきりさせる・好きな画像"
+                  targets="パネルの文字サイズ・明るさ・色をはっきりさせる・好きな画像"
                   onReset={props.onResetDisplayTab}
                 />
               </div>

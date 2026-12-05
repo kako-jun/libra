@@ -343,7 +343,7 @@ describe('Issue #135: 背景色は表示中の内容が持つ色で決める', (
       seen.push([shownMessage(container), tone()])
     }
     expect(seen).toEqual([
-      ['緊急（苦しい）を解除しました。', 'neutral'],
+      ['緊急を解除しました。苦しいと伝えていました。', 'neutral'],
       [`${EMERGENCY_MESSAGE}苦しい`, 'urgent'],
       ['はい。', 'neutral'],
       [EMERGENCY_MESSAGE, 'urgent'],

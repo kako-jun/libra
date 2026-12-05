@@ -1349,10 +1349,10 @@ export default function App() {
           <ul class="morse-legend" aria-label="モールスの操作と自動で起きること">
             <li>
               <Phrase>
-                <b>短く押す</b>＝短点（・）、
+                <b>短く押す</b>＝短点「・」、
               </Phrase>
               <Phrase>
-                <b>{(morseConfig().dashMs / 1000).toFixed(1)}秒以上押す</b>＝長点（－）。
+                <b>{(morseConfig().dashMs / 1000).toFixed(1)}秒以上押す</b>＝長点「－」。
               </Phrase>
             </li>
             <Show when={settings().minHoldMs > 0}>
@@ -1384,18 +1384,18 @@ export default function App() {
             </li>
             <li>
               <Phrase>
-                <b>・・・・・</b>（・を5つ）→
+                <b>・・・・・</b>　・を5つ →
               </Phrase>{' '}
               <Phrase>
                 <b>待つと</b>
               </Phrase>
-              <Phrase>タイルで</Phrase>
+              <Phrase>パネルで</Phrase>
               <Phrase>選ぶ画面へ</Phrase>
               <Phrase>戻る。</Phrase>
             </li>
             <li>
               <Phrase>
-                <b>・・・・・・</b>（・を6つ）→
+                <b>・・・・・・</b>　・を6つ →
               </Phrase>{' '}
               <Phrase>
                 <b>待つと</b>
@@ -1430,7 +1430,7 @@ export default function App() {
               <Phrase>
                 <b>{MORSE_IDLE_EXIT_MS / 1000}秒</b>何も押さないと、
               </Phrase>
-              <Phrase>タイルで</Phrase>
+              <Phrase>パネルで</Phrase>
               <Phrase>選ぶ画面へ</Phrase>
               <Phrase>戻る。</Phrase>
             </li>
@@ -1459,7 +1459,7 @@ export default function App() {
           '--cols': String(gridLayout().cols),
           '--rows': String(gridLayout().rows),
         }}
-        aria-label={`${SCREEN_TITLES[screen()]}のタイル`}
+        aria-label={`${SCREEN_TITLES[screen()]}のパネル`}
         ref={(el) => {
           gridBoardEl = el
         }}

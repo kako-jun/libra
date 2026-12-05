@@ -1512,15 +1512,15 @@ describe('App', () => {
     const { container } = enterMorse()
     const text = legendOf(container)
     for (const phrase of [
-      '短く押す＝短点（・）',
-      '0.5秒以上押す＝長点（－）',
+      '短く押す＝短点「・」',
+      '0.5秒以上押す＝長点「－」',
       '緊急＝SOS ・・・ －－－ ・・・。休まず続けて打つと、待たずにすぐ緊急になる。1.5秒休むと、最初から数え直す。',
-      '・・・・・（・を5つ）→ 待つとタイルで選ぶ画面へ戻る',
-      '・・・・・・（・を6つ）→ 待つと1字消す',
+      '・・・・・ ・を5つ → 待つとパネルで選ぶ画面へ戻る',
+      '・・・・・・ ・を6つ → 待つと1字消す',
       '・－・－・－ → 待つと確定して伝える',
       '1.5秒押さないと、1文字が決まる',
       '4.0秒押さないと、語の区切りが入る',
-      '30秒何も押さないと、タイルで選ぶ画面へ戻る',
+      '30秒何も押さないと、パネルで選ぶ画面へ戻る',
       '10秒を超えて押しっぱなしの入力は、数えない',
     ]) {
       expect(text).toContain(phrase)
@@ -1552,7 +1552,7 @@ describe('App', () => {
       morseWordGapMs: 6000,
     })
     const text = legendOf(container)
-    expect(text).toContain('0.8秒以上押す＝長点（－）')
+    expect(text).toContain('0.8秒以上押す＝長点「－」')
     expect(text).toContain('2.5秒押さないと、1文字が決まる')
     expect(text).toContain('2.5秒休むと、最初から数え直す') // SOS の数え直しも文字の確定時間に追従
     expect(text).toContain('6.0秒押さないと、語の区切りが入る')
@@ -1581,7 +1581,7 @@ describe('App', () => {
     vi.advanceTimersByTime(100)
     expect(container.querySelector('.morse-panel')).not.toBeNull()
     // 実効の境目 = 1000 + 100ms
-    expect(legendOf(container)).toContain('1.1秒以上押す＝長点（－）')
+    expect(legendOf(container)).toContain('1.1秒以上押す＝長点「－」')
   })
 
   it('Issue #57: 押す時間の下限(#6)があるときだけ「◯秒未満の短押しは数えない」が出て、設定に追従する', () => {
