@@ -63,7 +63,7 @@ import { createSwitchInput } from './lib/switchInput'
 import { EMERGENCY_MESSAGE, PHRASE_GROUPS, PHRASE_GROUP_LABELS } from './lib/phrases'
 import {
   EMERGENCY_REPEAT_MS,
-  HAPTIC_SOUND_MODES,
+  SCAN_SIGNAL_MODES,
   HAPTIC_STRENGTHS,
   canVibrate,
   playFeedback,
@@ -201,8 +201,8 @@ function speak(mode: Settings['voiceMode'], text: string, shortText = text, lega
   window.speechSynthesis?.cancel()
   if (mode === 'off') return
   if (mode === 'tone') {
-    // 効果音だけ(バイブ)。触覚フィードバック(#13)が有効なら、そちらの区別できるパターンを
-    // 打ち消さないよう、ここでは振動しない。触覚が OFF のときだけ従来の短い振動を出す
+    // 効果音だけ(バイブ)。振動を使う設定(#13)のときは、ここでは振動しない(伝達への合図は
+    // 出さない。Issue #219)。振動を使わないときだけ従来の短い振動を出す
     if (legacyVibrate) navigator.vibrate?.(35)
     return
   }
@@ -219,10 +219,11 @@ const HAPTIC_STRENGTH_LABELS: Record<Settings['hapticsStrength'], string> = {
   strong: '強',
 }
 
-const HAPTIC_SOUND_LABELS: Record<Settings['hapticSoundMode'], string> = {
-  fallback: '振動の代わりにだけ鳴らす',
-  always: 'いつも鳴らす',
-  never: '鳴らさない',
+const SCAN_SIGNAL_LABELS: Record<Settings['scanSignalMode'], string> = {
+  sound: '音で知らせる',
+  both: '音と振動で知らせる',
+  vibration: '音の代わりに振動で知らせる',
+  off: '知らせない',
 }
 
 const FONT_SIZE_LABELS: Record<Settings['fontSize'], string> = {
@@ -384,8 +385,6 @@ export default function App() {
       : [],
   )
   const [historyBack, setHistoryBack] = createSignal(0)
-  // Issue #123: 「もう一度」。直前の伝達の振動パターン(はい/いいえ等)を覚えておき、同じものを出し直す
-  let lastMessageEvent: FeedbackEvent = 'message'
   // もう一度伝えた回数。伝達欄(緊急の再伝達なら緊急の帯)を点滅させ、音声が無くても周囲に分かるようにする
   const [repeatPulse, setRepeatPulse] = createSignal(0)
   const [repeatedMessage, setRepeatedMessage] = createSignal(false)
@@ -679,23 +678,25 @@ export default function App() {
     window.speechSynthesis?.speak(utterance)
   }
 
-  // Issue #13: 本人への触覚フィードバック。パターンは lib/feedback.ts に集約している
-  // 本人の入力へのフィードバックを最後に出した時刻。緊急中の周期の振動が、直後に重なって
-  // はい/いいえなどの振動を打ち消さないよう、周期の振動はこの直後には出さない
+  // Issue #13・#219: 本人へのフィードバック(枠の移動の合図と緊急の振動)。パターンは
+  // lib/feedback.ts に集約している。自分で選んだ操作への合図は出さない。
+  // 緊急の振動(発生・解除)を最後に出した時刻と、本人が最後に入力した時刻。緊急中の周期の
+  // 振動が、この直後に重なって緊急の振動を打ち消したり、入力の邪魔をしたりしないよう、
+  // 周期の振動はこの直後には出さない
   let lastFeedbackAt = 0
+  let lastInputAt = 0
   const feedback = (event: FeedbackEvent) => {
-    if (event !== 'emergencyActive') lastFeedbackAt = Date.now()
+    if (event === 'emergency' || event === 'cleared') lastFeedbackAt = Date.now()
     playFeedback(event, {
       enabled: settings().hapticsEnabled,
       strength: settings().hapticsStrength,
-      sound: settings().hapticSoundMode,
+      signal: settings().scanSignalMode,
     })
   }
 
-  const showMessage = (text: string, tone: Tone = 'neutral', event?: FeedbackEvent) => {
+  const showMessage = (text: string, tone: Tone = 'neutral') => {
     setMessage(text)
     setMessageTone(tone)
-    feedback(event ?? (tone === 'urgent' ? 'urgentMessage' : 'message'))
     announce(text)
   }
 
@@ -802,21 +803,20 @@ export default function App() {
   }
 
   // 通常の伝達完了。緊急状態は専用領域に残したまま、後続伝達を別の結果領域へ出す。
-  const completeTransmission = (text: string, tone: Tone = 'neutral', event?: FeedbackEvent) => {
+  // 伝達は自分で選んだ操作なので、振動・効果音の合図は出さない(Issue #219)
+  const completeTransmission = (text: string, tone: Tone = 'neutral') => {
     pushHistory(text, tone)
     clearRepeatMarks()
     repeatTargetsEmergency = false
-    lastMessageEvent = event ?? (tone === 'urgent' ? 'urgentMessage' : 'message')
     if (emergencyActive()) {
       setEmergencySub({ text, tone })
       setMessage(text)
       setMessageTone(tone)
-      feedback(event ?? 'message')
       announce(text)
       goTo('home')
       return
     }
-    showMessage(text, tone, event)
+    showMessage(text, tone)
     goTo('home')
   }
 
@@ -966,7 +966,7 @@ export default function App() {
     // S1: 緊急の再選択は詳細を消さない。緊急主文は専用領域に立てる
     const alreadyActive = emergencyActive()
     // 新しい緊急の振動は、周期の振動の起点(緊急が有効になった時点で始まる 3 秒の間隔)より先に出す。
-    // 後に出すと最初の周期の振動が、直前の本人の振動を打ち消さない規則で飛ばされ、次が 6 秒後になる
+    // 後に出すと最初の周期の振動が、本人の入力の直後には出さない規則で飛ばされ、次が 6 秒後になる
     if (!alreadyActive) feedback('emergency')
     setEmergencyActive(true)
     setHistoryBack(0)
@@ -983,7 +983,8 @@ export default function App() {
     } else if (detail === undefined) {
       feedback('emergency')
     } else {
-      feedback('urgentMessage')
+      // 詳細を足すのは自分で選んだ操作なので、振動の合図は出さない(Issue #219)。
+      // 読み上げでだけ知らせる
       announce(`${EMERGENCY_MESSAGE}${detail}`, detail)
     }
     if (detail === undefined) {
@@ -1027,7 +1028,6 @@ export default function App() {
         const releasedMessage = emergencyReleasedMessage(emergencyDetails())
         clearEmergency()
         pushHistory(releasedMessage, 'neutral')
-        lastMessageEvent = 'message'
         setMessage(releasedMessage)
         announce(releasedMessage)
         goTo('home')
@@ -1038,7 +1038,8 @@ export default function App() {
         // 伝達が無く緊急中なら、緊急の呼び出しをもう一度伝える。どちらも無ければ何も伝えない
         setHistoryBack(0)
         if (message() !== DEFAULT_MESSAGE && !(emergencyActive() && repeatTargetsEmergency)) {
-          feedback(lastMessageEvent)
+          // 直前の伝達の出し直しは自分で選んだ操作なので、振動の合図は出さない(Issue #219)。
+          // 読み上げと表示の点滅で伝える
           announce(message())
           setRepeatedMessage(true)
           setRepeatedEmergency(false)
@@ -1072,9 +1073,7 @@ export default function App() {
           raiseEmergency(action.detail ?? item.label)
           return
         }
-        // はい・いいえは、本人が他人の反応なしに区別できる専用の振動パターンで返す
-        const event: FeedbackEvent = item.id === 'yes' ? 'yes' : item.id === 'no' ? 'no' : 'message'
-        completeTransmission(action.text, transmissionTone(action), event)
+        completeTransmission(action.text, transmissionTone(action))
         return
       }
       case 'painLocation': {
@@ -1140,10 +1139,9 @@ export default function App() {
     const result = press(resynced, itemCount, now, scanConfig(), target?.index)
     setScanState(result.state)
     if (result.activatedIndex === null) return
-    // 入力が受理されたことを、まず軽い振動で返す。この後の伝達・緊急のパターンが置き換える。
-    // 押せない(伝えるものが無い)「もう一度」では振動させない(受け付けたと誤解させない)
-    const activated = currentMenu()[result.activatedIndex]
-    if (!(activated?.action.type === 'repeat' && !canRepeat())) feedback('accepted')
+    // 入力した時刻を覚える。緊急中の周期の振動は、この直後には出さない(下の周期タイマー)
+    lastInputAt = Date.now()
+    // 入力が受理された合図(振動・効果音)は出さない。自分で選んだ操作だからである(Issue #219)
     activateIndex(result.activatedIndex)
   }
 
@@ -1167,7 +1165,8 @@ export default function App() {
   createEffect(() => {
     if (!emergencyActive()) return
     const id = window.setInterval(() => {
-      if (Date.now() - lastFeedbackAt < EMERGENCY_REPEAT_MS) return // 本人の直前の振動を打ち消さない
+      // 緊急の振動(発生・解除)や本人の入力の直後は、周期の振動を出さない(重なって打ち消さないため)
+      if (Date.now() - Math.max(lastFeedbackAt, lastInputAt) < EMERGENCY_REPEAT_MS) return
       feedback('emergencyActive')
     }, EMERGENCY_REPEAT_MS)
     onCleanup(() => window.clearInterval(id))
@@ -1265,6 +1264,9 @@ export default function App() {
           setScanState(next)
         }
         if (next.index !== previous.index) {
+          // Issue #219: 黄色い枠が次のパネルへ移るたびに、短い合図を出す(音が主、振動は音の代わり)。
+          // 緊急の間は出さない。緊急には周期の振動という専用の合図があり、音も出さない(#43)
+          if (!emergencyActive()) feedback('scanMove')
           // 下位画面で入力がないまま規定の周回数を回ったらホームへ戻す(ホーム・モールスは数えない)
           if (screen() !== 'home') {
             // 押している間は数えない(離して決定・押下時間の下限で押したままの操作を、復帰で捨てない)
@@ -2568,10 +2570,10 @@ export default function App() {
                           updateSettings({ hapticsEnabled: event.currentTarget.checked })
                         }
                       />
-                      <span>本人に振動で知らせる</span>
+                      <span>振動を使う</span>
                     </label>
                     <p class="caregiver-hint">
-                      押したとき・はい/いいえを伝えたとき・緊急のときに振動します。
+                      緊急のときと、下の「枠が移るときの知らせ方」で振動を選んだときに振動します。自分で選んだ操作（はい・いいえなど）では振動しません。
                     </p>
                   </div>
 
@@ -2591,21 +2593,21 @@ export default function App() {
                 <div class="caregiver-group">
                   <h3 class="caregiver-group-title">効果音で知らせる</h3>
                   <ChoiceField
-                    label="効果音"
+                    label="枠が移るときの知らせ方"
                     layout="stack"
-                    options={HAPTIC_SOUND_MODES}
-                    labels={HAPTIC_SOUND_LABELS}
-                    value={settings().hapticSoundMode}
-                    onSelect={(hapticSoundMode) => updateSettings({ hapticSoundMode })}
+                    options={SCAN_SIGNAL_MODES}
+                    labels={SCAN_SIGNAL_LABELS}
+                    value={settings().scanSignalMode}
+                    onSelect={(scanSignalMode) => updateSettings({ scanSignalMode })}
                   />
                   <p class="caregiver-hint">
-                    『振動の代わりにだけ鳴らす』では、振動できない端末で、振動の代わりに短い音が鳴ります。『いつも鳴らす』では、振動できる端末でも振動と一緒に音が鳴ります。『鳴らさない』では音は鳴りません。緊急のときは、どの選び方でも音は鳴りません。
+                    黄色い枠が次のパネルへ移るたびに、短い合図を出します。ふだんは音で知らせます。音が聞こえにくいときは『音の代わりに振動で知らせる』を選んでください。緊急のときは、どの選び方でも音は鳴らず、振動で知らせます。
                   </p>
                 </div>
 
                 <TabReset
                   tabLabel="音と振動"
-                  targets="音声モード・本人に振動で知らせる・振動の強さ・効果音"
+                  targets="音声モード・振動を使う・振動の強さ・枠が移るときの知らせ方"
                   onReset={() => resetSection('feedback')}
                 />
               </div>

@@ -74,13 +74,19 @@ describe('#203 段階 2: 赤いパネルは緊急に合流する', () => {
       expect(spoken()).toEqual([EMERGENCY_MESSAGE])
     })
 
-    it('緊急の詳細: 帯に足され、ホームへ戻る（振動は新しい緊急なら emergency、すでに緊急なら urgentMessage）', () => {
+    it('緊急の詳細: 帯に足され、ホームへ戻る（すでに緊急なら、詳細を足しても振動は出さない。#219）', () => {
       const { container } = render(() => <App />)
       tap(container, '緊急')
+      clearDeviceCalls()
       tap(container, '管が抜けた')
       expect(bandDetails(container)).toEqual(['管が抜けた'])
       expect(isHome(container)).toBe(true)
-      expect(lastVibration()).toEqual(HAPTIC_PATTERNS.urgentMessage)
+      // 詳細を足すのは自分の操作なので合図は出さない。出るのは緊急まわりの振動だけ
+      for (const pattern of vibrations()) {
+        expect([HAPTIC_PATTERNS.emergency, HAPTIC_PATTERNS.emergencyActive]).toContainEqual(
+          pattern,
+        )
+      }
     })
 
     it('赤い定型文: 帯が立ち、ホームへ戻る。伝達欄は変わらない。履歴に呼び出しと詳細が積まれる', () => {

@@ -135,28 +135,35 @@ describe('Issue #38: タイル直接選択', () => {
       expect(container.querySelector('.emergency-status-message')).toBeNull()
     })
 
-    it('pointerdown に続く pointerId 付き click も捨てられ、二重実行しない(受理の振動が1回だけ)', () => {
+    // 実行回数は読み上げの回数で数える(自分の操作への振動の合図は #219 で無くなった)
+    const speakCalls = () =>
+      (window as unknown as { speechSynthesis: { speak: ReturnType<typeof vi.fn> } })
+        .speechSynthesis.speak.mock.calls.length
+
+    it('pointerdown に続く pointerId 付き click も捨てられ、二重実行しない(読み上げが1回だけ)', () => {
+      setSettings({ voiceMode: 'full' })
       const { container } = render(() => <App />)
       const yes = tile(container, 'はい')
       fireEvent.pointerDown(yes, { pointerId: 1 })
       fireEvent.pointerUp(yes, { pointerId: 1 })
-      const afterDown = vibrate.mock.calls.length
-      expect(afterDown).toBeGreaterThan(0)
+      const afterDown = speakCalls()
+      expect(afterDown).toBe(1)
       vi.advanceTimersByTime(1000)
       pointerClick(yes, 1)
-      expect(vibrate.mock.calls.length).toBe(afterDown)
+      expect(speakCalls()).toBe(afterDown)
     })
 
-    it('pointerdown に続く click は捨てられ、二重実行しない(受理の振動が1回だけ)', () => {
+    it('pointerdown に続く click は捨てられ、二重実行しない(読み上げが1回だけ)', () => {
+      setSettings({ voiceMode: 'full' })
       const { container } = render(() => <App />)
       const yes = tile(container, 'はい')
       fireEvent.pointerDown(yes, { pointerId: 1 })
       fireEvent.pointerUp(yes, { pointerId: 1 })
-      const afterDown = vibrate.mock.calls.length
-      expect(afterDown).toBeGreaterThan(0)
+      const afterDown = speakCalls()
+      expect(afterDown).toBe(1)
       vi.advanceTimersByTime(1000) // 連打無視区間の外でも二重に実行されない
       fireEvent.click(yes)
-      expect(vibrate.mock.calls.length).toBe(afterDown)
+      expect(speakCalls()).toBe(afterDown)
     })
 
     it('pointerdown なしの click 単独(支援技術の合成)は押したタイルを実行する', () => {
