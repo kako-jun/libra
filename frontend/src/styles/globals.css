@@ -68,7 +68,7 @@
   --surface-calm: #123a29;
   --surface-scanning: #6b5510;
   --text: #eafaf1;
-  /* Issue #132(案C・明瞭): 補助文字を強める */
+  /* Issue #132(案C・明瞭): 補助文字を強める(パネル面に対し 6.88:1 → 8.99:1) */
   --text-muted: #b9dec9;
   --message-bg: #0a2318;
   --message-text: #eafaf1;
