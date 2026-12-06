@@ -148,12 +148,9 @@ export function transmissionGuardFallbackMs(textLength: number): number {
 const LETTER_SCREENS: ScreenId[] = ['letters', 'lettersRow']
 
 // PR#16 Opus レビュー nit: <meta name="theme-color"> をテーマに追従させる。
-// 正本は globals.css の --message-bg(通常時)。実行時に computed style から読み、
-// 読めなかったときだけこの表に落ちる(値を目視で揃える運用はしない)
-const THEME_COLOR: Record<'light' | 'dark', string> = {
-  light: '#0f5132',
-  dark: '#0a2318',
-}
+// 正本は globals.css の --message-bg(通常時)だけ(Issue #132: 色の複製をコードに持たない)。
+// 実行時に computed style から読み、読めなかったときは書き換えず index.html の初期値のままにする。
+// (CSS が読めていないときはアプリ自体が描画されないので、ここでフォールバックを持ってもほぼ意味がない)
 
 /** モールスの凡例の文節。途中では改行せず、改行は文節の間(<wbr>)だけで起こす(Safari でも同じ) */
 function Phrase(props: { children: JSX.Element }) {
@@ -197,7 +194,7 @@ export default function App() {
     // PR#16 Opus レビュー nit: ブラウザ/OSのUI色(タブバー等)もテーマに追従させる
     const meta = document.querySelector('meta[name="theme-color"]')
     const token = getComputedStyle(document.documentElement).getPropertyValue('--message-bg').trim()
-    if (meta) meta.setAttribute('content', token || THEME_COLOR[resolvedTheme()])
+    if (meta && token) meta.setAttribute('content', token)
   })
   const scanConfig = createMemo<ScanConfig>(() => ({
     intervalMs: settings().intervalMs,

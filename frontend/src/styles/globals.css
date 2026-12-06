@@ -24,7 +24,8 @@
      スキャン中の面を暗くして黄枠(vs #0f241d 10.63)を一本で見せる */
   --surface-scanning: #0f241d;
   --text: #0f241d;
-  --text-muted: #4b6358;
+  /* Issue #132(案C・明瞭): 補助文字を強める(パネル面に対し 6.51:1 → 8.31:1) */
+  --text-muted: #3d5347;
   --message-bg: #0f5132;
   --message-text: #f3fbf7;
   --urgent-bg: #b3261e;
@@ -33,7 +34,8 @@
   /* Issue #136: 押すと伝達欄が赤くなるパネルの面(文字は --text のまま)と、その区切り線。
      通常の --grid-line は、この面の上では見えにくい(1.12:1)ので専用の色を持つ */
   --tile-urgent-bg: #ffe3e3;
-  --tile-urgent-line: #d49a9a;
+  /* Issue #132(案C・明瞭): 赤い面の区切り線を強める(面に対し 1.95:1 → 2.79:1) */
+  --tile-urgent-line: #bd7a7a;
   --scan-ring: #facc15;
   /* Issue #33: 黄色一本の枠を隣接色に対し3:1以上で見せるため、スキャン中のタイルは
      暗い面に反転する(白縁・二重枠は持たない)。文字色もここで反転する */
@@ -44,7 +46,8 @@
      スキャン中(暗い面)だけ白に反転する。高コントラスト・ライトもこの値を引き継ぐ */
   --icon-filter: none;
   --scan-icon-filter: invert(1);
-  --caregiver-panel-bg: #ffffff;
+  /* Issue #132: 介助者メニューの面は独立した色を持たない。ライトはパネルの面(--surface)と同値 */
+  --caregiver-panel-bg: var(--surface);
   --caregiver-status-ok-bg: #eafaf1;
   --caregiver-status-ok-border: #86efac;
   --caregiver-status-warn-bg: #fff7ed;
@@ -55,7 +58,8 @@
   --caregiver-action-disabled-text: #6b7280;
   --caregiver-close-bg: #052e2b;
   /* Issue #3 再々レビュー: 隙間なしの格子。セルは右+下の細い区切り線だけで区切る */
-  --grid-line: #cde3d4;
+  /* Issue #132(案C・明瞭): 区切り線を強める(パネル面に対し 1.35:1 → 1.91:1) */
+  --grid-line: #9fc4b0;
 }
 
 :root[data-theme='dark'] {
@@ -64,7 +68,8 @@
   --surface-calm: #123a29;
   --surface-scanning: #6b5510;
   --text: #eafaf1;
-  --text-muted: #9fc4b0;
+  /* Issue #132(案C・明瞭): 補助文字を強める(パネル面に対し 6.88:1 → 8.99:1) */
+  --text-muted: #b9dec9;
   --message-bg: #0a2318;
   --message-text: #eafaf1;
   --urgent-bg: #d7263d;
@@ -73,7 +78,8 @@
   --urgent-text-muted: #fff5f4;
   /* Issue #136: 押すと伝達欄が赤くなるパネルの面と区切り線(--grid-line はこの面の上で 1.15:1) */
   --tile-urgent-bg: #663f2a;
-  --tile-urgent-line: #a87459;
+  /* Issue #132(案C・明瞭): 赤い面の区切り線を強める(面に対し 2.30:1 → 3.06:1) */
+  --tile-urgent-line: #c08a63;
   --scan-ring: #facc15;
   --scan-text: #eafaf1;
   --scan-text-muted: #c9ecd9;
@@ -81,7 +87,9 @@
      高コントラスト・ダークもこの値を引き継ぐ */
   --icon-filter: invert(1);
   --scan-icon-filter: invert(1);
-  --caregiver-panel-bg: #14261f;
+  /* Issue #132(案B・統合): 介助者メニューの面は「やや暗い背景」(--surface-calm)に統合する。
+     旧値 #14261f は廃止。高コントラスト側の扱いは下のテーマ+HC ブロック参照 */
+  --caregiver-panel-bg: var(--surface-calm);
   --caregiver-status-ok-bg: #123a29;
   --caregiver-status-ok-border: #4ade80;
   --caregiver-status-warn-bg: #3a2408;
@@ -89,10 +97,12 @@
   --caregiver-action-bg: #1a4a32;
   --caregiver-action-text: #eafaf1;
   --caregiver-action-disabled-bg: #2a2a2a;
-  --caregiver-action-disabled-text: #8a8a8a;
+  /* Issue #132(案C・明瞭): 無効ボタンの文字を強める */
+  --caregiver-action-disabled-text: #a3a3a3;
   --caregiver-close-bg: #07140f;
   /* 暗い背景(#07140f)・タイル面(#17362a)のどちらよりも明るい緑にして区切り線を視認できるようにする */
-  --grid-line: #2d5a41;
+  /* Issue #132(案C・明瞭): 区切り線を強める(パネル面に対し 1.66:1 → 2.69:1) */
+  --grid-line: #3f7d5a;
 }
 
 /* メッセージ欄の色調ごとの介助ボタン配色上書き(PR#16 should-1)。
@@ -128,6 +138,9 @@
   --message-text: #ffffff;
   --text-muted: #c9ecd9;
   --grid-line: #4a8a68;
+  /* Issue #132: 高コントラストの --surface-calm は #001a10 になるが、介助者メニューの面は
+     通常ダークと同じ「やや暗い背景」(#123a29)に保つ(エイリアスの解決先が変わるため、ここで固定する) */
+  --caregiver-panel-bg: #123a29;
   /* Issue #136: 面は通常と同じ #663f2a を引き継ぎ、区切り線だけ面に対し 3:1 以上にする */
   --tile-urgent-line: #c69a80;
 }
@@ -2631,8 +2644,9 @@ h1[data-fit='wrap'] {
   object-fit: cover;
   /* 文字が読めることを優先して控えめにする(明暗の強い写真でも、案内の小さい文字が読める範囲) */
   opacity: 0.7;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 60%);
-  mask-image: linear-gradient(to right, transparent, #000 60%);
+  /* マスクは alpha だけを見るので、終端の色は不透明な役割色なら何でもよい(Issue #132: リテラルを持たない) */
+  -webkit-mask-image: linear-gradient(to right, transparent, var(--text) 60%);
+  mask-image: linear-gradient(to right, transparent, var(--text) 60%);
   pointer-events: none;
   -webkit-user-drag: none;
 }
@@ -2666,8 +2680,8 @@ h1[data-fit='wrap'] {
   max-width: 100%;
   height: 60px;
   object-fit: cover;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 60%);
-  mask-image: linear-gradient(to right, transparent, #000 60%);
+  -webkit-mask-image: linear-gradient(to right, transparent, var(--text) 60%);
+  mask-image: linear-gradient(to right, transparent, var(--text) 60%);
 }
 
 /* ===================================================================
