@@ -2,7 +2,7 @@
 
 **A bedside communication aid with a large, grid-based interface**
 
-Libra is a lightweight AAC helper for hospital bedside use. It is designed for short, high-signal communication between a patient and nearby family or care staff.
+Libra is a lightweight AAC helper for hospital bedside use. It is designed for short, high-signal communication between a person who can barely move — including elderly people who have reached that state through aging, not only sick or injured patients — and nearby family or care staff.
 
 It does not replace a nurse call or hospital system. It sits beside them: a last-mile tool for "I need water", "I am in pain", "please change my position", "yes", and "no".
 
