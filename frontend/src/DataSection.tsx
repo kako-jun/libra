@@ -178,6 +178,7 @@ export function DataSection(props: DataSectionProps) {
         <ul class="data-list data-excluded">
           <li>{t('好きな画像')}</li>
           <li>{t('緊急の状態')}</li>
+          <li>{t('言語の設定')}</li>
         </ul>
       </div>
 
