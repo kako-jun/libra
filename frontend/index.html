@@ -2,6 +2,12 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
+    <!-- Issue #208 レビュー round 2 (N1): 下の事前スクリプトが言語に合わせて差し替えるため、
+         スクリプトより前に置く(後ろにあると querySelector が見つけられず差し替えが効かない) -->
+    <meta
+      name="description"
+      content="病棟ベッドサイド向けの超軽量コミュニケーション補助アプリ。緊急の用件やゆっくりした意思表示を、押しやすい格子状UIで伝えます。"
+    />
     <!-- PR#16 Opus レビュー nit: 起動直後のテーマ一瞬ちらつき(FOUC)防止。App.tsx(Solid)の
          初回描画より前に、localStorageのsettings.theme(無ければprefers-color-scheme)から
          data-theme を先に決めておく。例外は握りつぶし、失敗しても既定(light)のまま動く。
@@ -74,10 +80,6 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no"
     />
     <title>Libra - ベッドサイドコミュニケーション</title>
-    <meta
-      name="description"
-      content="病棟ベッドサイド向けの超軽量コミュニケーション補助アプリ。緊急の用件やゆっくりした意思表示を、押しやすい格子状UIで伝えます。"
-    />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-icon-192.png" />

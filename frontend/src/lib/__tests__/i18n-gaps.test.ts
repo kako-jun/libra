@@ -178,11 +178,15 @@ describe('B7: index.html の事前スクリプトとの一致', () => {
         if (name === 'content') this.content = value
       },
     }
+    // 実際の文書順を再現する: スクリプトより後ろに meta があれば、その時点ではまだ
+    // 解析されていないので querySelector は見つけられない(round 2 N1 の回帰防止)
+    const metaBeforeScript =
+      indexHtml.indexOf('name="description"') < indexHtml.indexOf('<script>')
     const doc = {
       documentElement,
       title: 'Libra - ベッドサイドコミュニケーション',
       querySelector: (selector: string) =>
-        selector === 'meta[name="description"]' ? metaStub : null,
+        selector === 'meta[name="description"]' && metaBeforeScript ? metaStub : null,
     }
     const localStorageStub = {
       getItem: (key: string) => (key === 'libra' ? (options.saved ?? null) : null),
@@ -236,6 +240,13 @@ describe('B7: index.html の事前スクリプトとの一致', () => {
     expect(result.title).toBe(title)
     // 説明文(meta description)も言語に合わせて差し替わる
     expect(result.description).toBe(lang === 'en' ? EN_DESCRIPTION : JA_DESCRIPTION)
+  })
+
+  it('meta description は事前スクリプトより前に置かれている(文書順。round 2 N1)', () => {
+    // スクリプト実行時点では、後ろにある要素はまだ存在しない。前に無ければ上の
+    // runPreRender の差し替えも(スタブが文書順を再現するため)効かなくなる
+    expect(indexHtml.indexOf('name="description"')).toBeGreaterThanOrEqual(0)
+    expect(indexHtml.indexOf('name="description"')).toBeLessThan(indexHtml.indexOf('<script>'))
   })
 
   it('localStorage の JSON が壊れていても、言語は端末の言語から決まる', () => {
