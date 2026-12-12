@@ -10,6 +10,7 @@
 // (本人は画面をスクロールできないため、帯が格子を押し潰さないようにする)。
 
 import { EMERGENCY_REPEAT_MS } from './feedback'
+import { t } from './i18n'
 import type { Settings } from './settings'
 
 export interface ScreenNotesContext {
@@ -34,13 +35,15 @@ export interface BehaviorNotesContext {
  */
 export function formatSeconds(ms: number): string {
   const rounded = Math.round(ms)
-  if (rounded > 0 && rounded < 10) return '0.01秒未満'
-  return `${(rounded / 1000).toFixed(rounded % 100 === 0 ? 1 : 2)}秒`
+  if (rounded > 0 && rounded < 10) return t('0.01秒未満')
+  return t('{value}秒', { value: (rounded / 1000).toFixed(rounded % 100 === 0 ? 1 : 2) })
 }
 
 // 連打無視・押し方はモールス入力には当てはまらない(モールスの凡例に独自の規則がある)
-const SCREEN_CHANGE_NOTE_FULL =
-  '押している間に画面やパネルの並びが変わると、その押し方は数えません。モールス入力には当てはまりません。'
+const screenChangeNote = () =>
+  t(
+    '押している間に画面やパネルの並びが変わると、その押し方は数えません。モールス入力には当てはまりません。',
+  )
 
 /**
  * 本人画面の下に常時出す案内。緊急中の周期振動まわりだけ(Issue #79)。
@@ -56,16 +59,22 @@ export function buildScreenNotes(context: ScreenNotesContext): string[] {
   if (emergencyActive && settings.hapticsEnabled) {
     if (canVibrate) {
       // Issue #110: 操作に要らない補足(呼び出し継続の合図・入力直後は休む)は書かない
-      const every = `${EMERGENCY_REPEAT_MS / 1000}秒ごと`
-      notes.push(compact ? `緊急中は${every}に振動。` : `緊急中は${every}に振動します。`)
+      const interval = EMERGENCY_REPEAT_MS / 1000
+      notes.push(
+        compact
+          ? t('緊急中は{interval}秒ごとに振動。', { interval })
+          : t('緊急中は{interval}秒ごとに振動します。', { interval }),
+      )
       if (vibrationAwaitsTouch) {
         // 再起動後に振動を再開するための操作。これは必要なので残す
         notes.push(
-          compact ? 'タッチかキーで振動を再開。' : '画面に触れるかキーを押すと、振動を再開します。',
+          compact
+            ? t('タッチかキーで振動を再開。')
+            : t('画面に触れるかキーを押すと、振動を再開します。'),
         )
       }
     } else {
-      notes.push('この端末は振動できません。')
+      notes.push(t('この端末は振動できません。'))
     }
   }
   return notes
@@ -91,24 +100,28 @@ export function buildBehaviorNoteMap(context: BehaviorNotesContext): BehaviorNot
 
   if (settings.debounceMs > 0) {
     const s = formatSeconds(settings.debounceMs)
-    map.debounce = `${s}以内に続けて押しても数えません。うっかり二度押しするのを防ぐためです。画面が切り替わった直後も同じです。モールス入力には当てはまりません。`
+    map.debounce = t(
+      '{s}以内に続けて押しても数えません。うっかり二度押しするのを防ぐためです。画面が切り替わった直後も同じです。モールス入力には当てはまりません。',
+      { s },
+    )
   }
   if (settings.minHoldMs > 0) {
     const s = formatSeconds(settings.minHoldMs)
     map.hold =
       settings.activateOn === 'release'
-        ? `${s}以上押し続けて離すと決まります。短く押しただけでは数えません。${SCREEN_CHANGE_NOTE_FULL}`
-        : `${s}以上押し続けると決まります。短く押しただけでは数えません。${SCREEN_CHANGE_NOTE_FULL}`
+        ? `${t('{s}以上押し続けて離すと決まります。短く押しただけでは数えません。', { s })}${screenChangeNote()}`
+        : `${t('{s}以上押し続けると決まります。短く押しただけでは数えません。', { s })}${screenChangeNote()}`
   } else if (settings.activateOn === 'release') {
-    map.hold = `押して離すと決まります。押した瞬間は決まりません。${SCREEN_CHANGE_NOTE_FULL}`
+    map.hold = `${t('押して離すと決まります。押した瞬間は決まりません。')}${screenChangeNote()}`
   }
   // 伝達の読み上げは、スキャン読み上げに割り込まれて途中で切れることはない(Issue #101。
   // App.tsx の伝達ガード)。ただし保険の上限タイマーで解除されると切れることがあるので、
   // その例外は平易に添える(仕組みの詳細は requirements §7)。読み上げ自体が出るのは
   // 音声モードが「短く/全部」のときだけ
   if (settings.auditoryScan && (settings.voiceMode === 'short' || settings.voiceMode === 'full')) {
-    map.speech =
-      '伝えたことの読み上げは、途中で切れません。枠が移るたびの読み上げは、伝えたことの読み上げが終わってから始まります。ただし、読み上げがとても長く続くときは、安全のため、途中で終わることがあります。'
+    map.speech = t(
+      '伝えたことの読み上げは、途中で切れません。枠が移るたびの読み上げは、伝えたことの読み上げが終わってから始まります。ただし、読み上げがとても長く続くときは、安全のため、途中で終わることがあります。',
+    )
   }
   return map
 }

@@ -5,6 +5,8 @@
 // 緊急の符号は SOS(短点3・長点3・短点3の連続9押下)。休まず続けて入力中の(確定前の)1つの符号の
 // 末尾が SOS なら、最後の押下を離した時点で即座に出す。休みを挟んで確定した文字をまたぐ並びは数えない。
 
+import { currentLocale } from './i18n'
+
 export type MorseSymbol = '.' | '-'
 
 /** 和文モールス(かな)。濁点・半濁点・長音を含む */
@@ -90,8 +92,52 @@ export const MORSE_IDLE_EXIT_MS = 30000
 /** 語の区切り(分かち書き)として入れる文字 */
 export const MORSE_WORD_SEPARATOR = '　'
 
+/** 国際モールス(ラテン文字・数字)。英語のときに使う(Issue #208)。SOS は和文・国際で共通 */
+export const MORSE_TABLE_INTL: Record<string, string> = {
+  A: '.-',
+  B: '-...',
+  C: '-.-.',
+  D: '-..',
+  E: '.',
+  F: '..-.',
+  G: '--.',
+  H: '....',
+  I: '..',
+  J: '.---',
+  K: '-.-',
+  L: '.-..',
+  M: '--',
+  N: '-.',
+  O: '---',
+  P: '.--.',
+  Q: '--.-',
+  R: '.-.',
+  S: '...',
+  T: '-',
+  U: '..-',
+  V: '...-',
+  W: '.--',
+  X: '-..-',
+  Y: '-.--',
+  Z: '--..',
+  '1': '.----',
+  '2': '..---',
+  '3': '...--',
+  '4': '....-',
+  '5': '.....',
+  '6': '-....',
+  '7': '--...',
+  '8': '---..',
+  '9': '----.',
+  '0': '-----',
+}
+
 const DECODE: Record<string, string> = Object.fromEntries(
   Object.entries(MORSE_TABLE).map(([char, code]) => [code, char]),
+)
+
+const DECODE_INTL: Record<string, string> = Object.fromEntries(
+  Object.entries(MORSE_TABLE_INTL).map(([char, code]) => [code, char]),
 )
 
 const DAKUTEN: Record<string, string> = {
@@ -126,9 +172,10 @@ const HANDAKUTEN: Record<string, string> = {
   ほ: 'ぽ',
 }
 
-/** 符号(内部表記)からかなを引く。無ければ null。濁点・半濁点は '゛' '゜' を返す */
+/** 符号(内部表記)から文字を引く。無ければ null。濁点・半濁点は '゛' '゜' を返す。
+ *  言語が英語のときは国際モールスの表を引く(Issue #208) */
 export function decodeMorse(code: string): string | null {
-  return DECODE[code] ?? null
+  return (currentLocale() === 'en' ? DECODE_INTL[code] : DECODE[code]) ?? null
 }
 
 /** 内部表記の符号を表示用(・ －)にする */
@@ -167,10 +214,7 @@ export interface MorseState {
 }
 
 export type MorseEvent =
-  | { type: 'emergency' }
-  | { type: 'exit' }
-  | { type: 'send'; text: string }
-  | null
+  { type: 'emergency' } | { type: 'exit' } | { type: 'send'; text: string } | null
 
 export interface MorseResult {
   state: MorseState

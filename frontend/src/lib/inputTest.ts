@@ -1,3 +1,4 @@
+import { t } from './i18n'
 // 入力テスト(介助者メニュー)の記録と整形。副作用なし(時刻は引数で受け取る)。
 // 正本: docs/platforms.md / Issue #7
 //
@@ -75,14 +76,14 @@ export const isInputTestIgnoredKey = (key: string) => key === 'Tab'
 
 /** key の表示。空白(Space)や空は見えないので名前で示す */
 export function formatKeyName(key: string): string {
-  if (key === '') return 'なし'
+  if (key === '') return t('なし')
   if (key === ' ') return 'Space'
   return key
 }
 
 export function formatHold(holdMs: number | null, pressing: boolean): string {
   if (holdMs !== null) return `${holdMs} ms`
-  return pressing ? '押している間' : '不明'
+  return pressing ? t('押している間') : t('不明')
 }
 
 // ---- ポインター(マウス・ペン・タッチ)の押下。Issue #180 ----
@@ -204,27 +205,27 @@ export const isPointerPressing = (state: PointerTestState) =>
 /** ボタンの表示。マウスの左・右・中央・戻る・進む。タッチとペン先は button 0 なので種別で示す */
 export function formatPointerButton(button: number, pointerType: string): string {
   if (button === 0) {
-    if (pointerType === 'touch') return 'タッチ'
-    if (pointerType === 'pen') return 'ペン先'
-    return '左'
+    if (pointerType === 'touch') return t('タッチ')
+    if (pointerType === 'pen') return t('ペン先')
+    return t('左')
   }
-  if (button === 1) return '中央'
-  if (button === 2) return pointerType === 'pen' ? 'ペンの右ボタン' : '右'
-  if (button === 3) return '戻る'
-  if (button === 4) return '進む'
-  if (button === 5 && pointerType === 'pen') return 'ペンの消しゴム'
-  if (button === -1) return 'ボタンなし'
-  return `そのほかのボタン ${button}`
+  if (button === 1) return t('中央')
+  if (button === 2) return pointerType === 'pen' ? t('ペンの右ボタン') : t('右')
+  if (button === 3) return t('戻る')
+  if (button === 4) return t('進む')
+  if (button === 5 && pointerType === 'pen') return t('ペンの消しゴム')
+  if (button === -1) return t('ボタンなし')
+  return t('そのほかのボタン {button}', { button })
 }
 
 export function formatPointerType(pointerType: string): string {
-  if (pointerType === 'mouse') return 'マウス'
-  if (pointerType === 'touch') return 'タッチ'
-  if (pointerType === 'pen') return 'ペン'
-  return pointerType === '' ? 'なし' : pointerType
+  if (pointerType === 'mouse') return t('マウス')
+  if (pointerType === 'touch') return t('タッチ')
+  if (pointerType === 'pen') return t('ペン')
+  return pointerType === '' ? t('なし') : pointerType
 }
 
 export function formatPointerHold(record: PointerTestRecord, pressing: boolean): string {
-  if (record.canceled) return '取り消し'
+  if (record.canceled) return t('取り消し')
   return formatHold(record.holdMs, pressing)
 }

@@ -2,6 +2,7 @@
 // 緊急詳細は「先頭=戻る、緊急項目なし」を構造で保証するビルダー。副作用は持たない。
 // 正本: docs/requirements.md §2, §4
 
+import { currentLocale, t, tx } from './i18n'
 import {
   PAIN_INTENSITY_WORDS,
   PAIN_PHRASE_GROUPS,
@@ -205,6 +206,16 @@ export const SCREEN_TITLES: Record<ScreenId, string> = {
   morse: 'モールス入力',
 }
 
+/** 画面の題を現在の言語で返す(Issue #208)。SCREEN_TITLES は日本語の正本 */
+export function screenTitle(id: ScreenId): string {
+  return tx(SCREEN_TITLES[id])
+}
+
+/** 画面の案内を現在の言語で返す(Issue #208)。SCREEN_GUIDANCE は日本語の正本 */
+export function screenGuidance(id: ScreenId): string {
+  return tx(SCREEN_GUIDANCE[id])
+}
+
 export interface BreadcrumbItem {
   title: string
   /** 移動先。祖先だけが持つ。現在地と、移動先が現在地自身の動的要素は持たない。 */
@@ -223,9 +234,7 @@ export function buildScreenBreadcrumb(
     path.unshift(current)
   }
   const items: BreadcrumbItem[] = path.map((id, index) =>
-    index === path.length - 1
-      ? { title: SCREEN_TITLES[id] }
-      : { title: SCREEN_TITLES[id], screen: id },
+    index === path.length - 1 ? { title: screenTitle(id) } : { title: screenTitle(id), screen: id },
   )
   if (screen === 'painIntensity' && dynamic?.painLabel) {
     // 選んだ場所のラベルは痛い場所の選択階層にあたる。移動先は、その場所を選んだ画面
@@ -277,26 +286,23 @@ export const SCREEN_GUIDANCE: Record<ScreenId, string> = {
   morse: '短押し・長押しで文字を入力します。',
 }
 
-const EMERGENCY_ITEM: MenuItem = {
-  id: 'emergency',
-  label: '緊急',
-  icon: 'emergency',
-  action: { type: 'emergency' },
+function makeEmergencyItem(): MenuItem {
+  return { id: 'emergency', label: t('緊急'), icon: 'emergency', action: { type: 'emergency' } }
 }
 
 // 戻るは常に { type: 'back' } のみ（遷移先は PARENT_SCREEN から解決する）。
 function makeBackItem(): MenuItem {
-  return { id: 'back', label: '戻る', icon: 'back', action: { type: 'back' } }
+  return { id: 'back', label: t('戻る'), icon: 'back', action: { type: 'back' } }
 }
 
 /** ホーム画面: 先頭は緊急。他はここでしか組み立てない。 */
 function homeScreen(items: MenuItem[]): MenuItem[] {
-  return [EMERGENCY_ITEM, ...items]
+  return [makeEmergencyItem(), ...items]
 }
 
 /** 通常下位画面共通: 先頭は戻る、2番目は緊急。 */
 function subScreen(items: MenuItem[]): MenuItem[] {
-  return [makeBackItem(), EMERGENCY_ITEM, ...items]
+  return [makeBackItem(), makeEmergencyItem(), ...items]
 }
 
 function message(
@@ -333,8 +339,8 @@ function buildPreview(screen: ScreenId, phrases?: PhraseSets, morseEnabled?: boo
     .filter((item) => item.action.type !== 'emergency' && item.action.type !== 'back')
     .map((item) => item.label)
   if (contentLabels.length === 0) return ''
-  if (contentLabels.length <= PREVIEW_ITEM_COUNT) return contentLabels.join('・')
-  return `${contentLabels.slice(0, PREVIEW_ITEM_COUNT).join('・')}…`
+  if (contentLabels.length <= PREVIEW_ITEM_COUNT) return contentLabels.join(tx('・'))
+  return `${contentLabels.slice(0, PREVIEW_ITEM_COUNT).join(tx('・'))}…`
 }
 
 function navigate(
@@ -412,23 +418,23 @@ export function buildHomeMenu(options: HomeMenuOptions = {}): MenuItem[] {
   return homeScreen([
     // 緊急の次に常設(Issue #123)。聞き逃されたとき、同じ選択をやり直さずに直前の伝達をもう一度伝える。
     // 伝達が無いときも位置を空けない(出入りで はい・いいえ の位置を動かさない)
-    { id: 'repeat', label: 'もう一度', icon: 'repeat', action: { type: 'repeat' } },
+    { id: 'repeat', label: t('もう一度'), icon: 'repeat', action: { type: 'repeat' } },
     // はい・いいえ は添字 2・3。2 列・4 列・5 列のどの格子でも同じ段で左右に隣り合う(Issue #126)
-    message('yes', 'はい', 'はい。', { icon: 'yes' }),
-    message('no', 'いいえ', 'いいえ。', { icon: 'no' }),
+    message('yes', t('はい'), t('はい。'), { icon: 'yes' }),
+    message('no', t('いいえ'), t('いいえ。'), { icon: 'no' }),
     // 並びは 返事 → 不快 → 要望(Issue #93 で 快 として分離、#203 段階 3 で 返事 に改名)。
     // 続けて・やめて・変えて(質問への受動の答え)を先に、要望(会話寄り)を後ろに置く。
     // アイコンは段階 7 で `reply` に差し替えた(旧 `comfort` の笑顔は §6.2 で廃止。
     // 絵そのものは未採用なので、採用されるまでは何も出ない)
-    navigate('reply-nav', '返事', 'reply', { phrases: options.phrases, icon: 'reply' }),
-    navigate('discomfort-nav', '不快', 'discomfort', {
+    navigate('reply-nav', t('返事'), 'reply', { phrases: options.phrases, icon: 'reply' }),
+    navigate('discomfort-nav', t('不快'), 'discomfort', {
       phrases: options.phrases,
       icon: 'discomfort',
     }),
-    navigate('requests-nav', '要望', 'requests', { phrases: options.phrases, icon: 'requests' }),
+    navigate('requests-nav', t('要望'), 'requests', { phrases: options.phrases, icon: 'requests' }),
     // その他は常に最後(#203 段階 6)。文字盤・モールスは、この中へ移った。
     // ホームはモールスの有無にかかわらず常に 8 項目(旧: モールス ON で 9 項目・10 マス)
-    navigate('home-other-nav', 'その他', 'homeOther', {
+    navigate('home-other-nav', t('その他'), 'homeOther', {
       phrases: options.phrases,
       morseEnabled: options.morseEnabled,
       icon: 'more',
@@ -445,12 +451,12 @@ export function buildHomeMenu(options: HomeMenuOptions = {}): MenuItem[] {
 export function buildHomeOtherMenu(options: HomeMenuOptions = {}): MenuItem[] {
   const { phrases, morseEnabled } = options
   return subScreen([
-    navigate('feelings-nav', '気持ち', 'feelingsMain', { phrases, icon: 'feelings' }),
-    navigate('greetings-nav', 'あいさつ', 'greetingsMain', { phrases, icon: 'greet' }),
-    navigate('surroundings-nav', 'まわり', 'surroundingsMain', { phrases }),
-    navigate('questions-nav', '聞きたい', 'questionsMain', { phrases, icon: 'question' }),
-    navigate('letters-nav', '文字盤', 'letters', { phrases, icon: 'letters' }),
-    ...(morseEnabled ? [navigate('morse-nav', 'モールス', 'morse', { icon: 'morse' })] : []),
+    navigate('feelings-nav', t('気持ち'), 'feelingsMain', { phrases, icon: 'feelings' }),
+    navigate('greetings-nav', t('あいさつ'), 'greetingsMain', { phrases, icon: 'greet' }),
+    navigate('surroundings-nav', t('まわり'), 'surroundingsMain', { phrases }),
+    navigate('questions-nav', t('聞きたい'), 'questionsMain', { phrases, icon: 'question' }),
+    navigate('letters-nav', t('文字盤'), 'letters', { phrases, icon: 'letters' }),
+    ...(morseEnabled ? [navigate('morse-nav', t('モールス'), 'morse', { icon: 'morse' })] : []),
   ])
 }
 
@@ -476,13 +482,14 @@ export function buildUrgentDetailMenu(selectedDetails: readonly string[] = []): 
     ...URGENT_DETAIL_ITEMS.filter(({ label }) => !selectedDetails.includes(label)).map(
       ({ id, label }) => ({
         id,
-        label,
+        // 表示は現在の言語。action の label は保存・照合に使う正本なので日本語のまま(Issue #208)
+        label: tx(label),
         action: { type: 'emergencyDetail' as const, label },
       }),
     ),
     // 本人が自分で緊急を解除する入口(Issue #108)。詳細候補より後ろ(末尾)に置き、ここでは解除しない。
     // 次の確認画面で「解除する」を選んだときだけ解除する(誤操作で緊急が消えないようにする)
-    navigate('emergency-release-nav', '緊急を解除', 'emergencyRelease'),
+    navigate('emergency-release-nav', t('緊急を解除'), 'emergencyRelease'),
   ]
 }
 
@@ -493,7 +500,7 @@ export function buildUrgentDetailMenu(selectedDetails: readonly string[] = []): 
 export function buildEmergencyReleaseMenu(): MenuItem[] {
   return [
     makeBackItem(),
-    { id: 'emergency-release', label: '解除する', action: { type: 'emergencyRelease' } },
+    { id: 'emergency-release', label: t('解除する'), action: { type: 'emergencyRelease' } },
   ]
 }
 
@@ -503,9 +510,9 @@ export function buildEmergencyReleaseMenu(): MenuItem[] {
 // 体の向きを変えたい が並び、「その他」は最後。トイレは要望へ移した。
 export function buildDiscomfortMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen([
-    navigate('pain-nav', '痛い', 'painLocation', { phrases, icon: 'pain' }),
+    navigate('pain-nav', t('痛い'), 'painLocation', { phrases, icon: 'pain' }),
     ...phraseItems('discomfort', phrases),
-    navigate('discomfort-other-nav', 'その他', 'discomfortOther', { phrases, icon: 'more' }),
+    navigate('discomfort-other-nav', t('その他'), 'discomfortOther', { phrases, icon: 'more' }),
   ])
 }
 
@@ -514,7 +521,7 @@ export function buildDiscomfortMenu(phrases?: PhraseSets): MenuItem[] {
 export function buildDiscomfortOtherMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen([
     ...phraseItems('discomfortOther', phrases),
-    navigate('discomfort-more-nav', 'その他', 'discomfortMore', { phrases, icon: 'more' }),
+    navigate('discomfort-more-nav', t('その他'), 'discomfortMore', { phrases, icon: 'more' }),
   ])
 }
 
@@ -535,12 +542,12 @@ export function buildDiscomfortMoreMenu(phrases?: PhraseSets): MenuItem[] {
 export function buildPainLocationMenu(phrases?: PhraseSets): MenuItem[] {
   const chest = phrasesFor('painLocation', phrases).find((p) => p.id === 'chest')
   return subScreen([
-    navigate('pain-head-nav', '頭・首', 'painHead', { phrases, icon: 'part-head' }),
+    navigate('pain-head-nav', t('頭・首'), 'painHead', { phrases, icon: 'part-head' }),
     ...(chest ? [painItem(chest)] : []),
-    navigate('pain-back-nav', '肩・背中・腰', 'painBack', { phrases, icon: 'part-back' }),
-    navigate('pain-belly-nav', 'おなか・お尻', 'painBelly', { phrases, icon: 'part-belly' }),
-    navigate('pain-arm-nav', '腕・手', 'painArm', { phrases, icon: 'part-arm' }),
-    navigate('pain-leg-nav', '脚・足', 'painLeg', { phrases, icon: 'part-leg' }),
+    navigate('pain-back-nav', t('肩・背中・腰'), 'painBack', { phrases, icon: 'part-back' }),
+    navigate('pain-belly-nav', t('おなか・お尻'), 'painBelly', { phrases, icon: 'part-belly' }),
+    navigate('pain-arm-nav', t('腕・手'), 'painArm', { phrases, icon: 'part-arm' }),
+    navigate('pain-leg-nav', t('脚・足'), 'painLeg', { phrases, icon: 'part-leg' }),
   ])
 }
 
@@ -570,7 +577,8 @@ export function buildPainLegMenu(phrases?: PhraseSets): MenuItem[] {
 }
 
 /** 緊急の詳細として帯に入れる痛みの文。伝える文から終わりの「です。」を除く(例: 胸がとても痛いです。 → 胸がとても痛い) */
-const painDetail = (text: string): string => text.replace(/です。?$/, '')
+const painDetail = (text: string): string =>
+  currentLocale() === 'en' ? text.replace(/\.$/, '') : text.replace(/です。?$/, '')
 
 /**
  * 痛みの強さ(Issue #12): 戻る / 緊急 / 場所だけ / 少し / かなり / とても。
@@ -584,13 +592,16 @@ export function buildPainIntensityMenu(pain?: PainChoice): MenuItem[] {
   const intensityItem = (intensity: PainIntensity): MenuItem =>
     message(
       `pain-${intensity}`,
-      PAIN_INTENSITY_WORDS[intensity],
+      tx(PAIN_INTENSITY_WORDS[intensity]),
       composePainText(pain.text, intensity),
       // 帯には、伝える文から終わりの「です。」を除いた形を入れる(例: 胸がとても痛い)
       { tone: tone(intensity), detail: painDetail(composePainText(pain.text, intensity)) },
     )
   return subScreen([
-    message('pain-only', '場所だけ', pain.text, { tone: pain.tone, detail: painDetail(pain.text) }),
+    message('pain-only', t('場所だけ'), pain.text, {
+      tone: pain.tone,
+      detail: painDetail(pain.text),
+    }),
     intensityItem('little'),
     intensityItem('quite'),
     intensityItem('very'),
@@ -608,11 +619,11 @@ export function buildPainIntensityMenu(pain?: PainChoice): MenuItem[] {
  */
 export function buildReplyMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen([
-    message('continue', '続けて', '続けてください。'),
-    message('stop', 'やめて', 'やめてください。'),
-    message('change', '変えて', '変えてください。'),
+    message('continue', t('続けて'), t('続けてください。')),
+    message('stop', t('やめて'), t('やめてください。')),
+    message('change', t('変えて'), t('変えてください。')),
     ...phraseItems('reply', phrases),
-    navigate('reply-more-nav', 'その他', 'replyMore', { phrases, icon: 'more' }),
+    navigate('reply-more-nav', t('その他'), 'replyMore', { phrases, icon: 'more' }),
   ])
 }
 
@@ -620,7 +631,7 @@ export function buildReplyMenu(phrases?: PhraseSets): MenuItem[] {
 export function buildReplyMoreMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen([
     ...phraseItems('replyMore', phrases),
-    navigate('reply-more2-nav', 'その他', 'replyMore2', { phrases, icon: 'more' }),
+    navigate('reply-more2-nav', t('その他'), 'replyMore2', { phrases, icon: 'more' }),
   ])
 }
 
@@ -639,7 +650,7 @@ export function buildReplyMore2Menu(phrases?: PhraseSets): MenuItem[] {
 export function buildRequestsMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen([
     ...phraseItems('moodRequest', phrases),
-    navigate('requests-more-nav', 'その他', 'requestsMore', { phrases, icon: 'more' }),
+    navigate('requests-more-nav', t('その他'), 'requestsMore', { phrases, icon: 'more' }),
   ])
 }
 
@@ -648,7 +659,7 @@ export function buildRequestsMenu(phrases?: PhraseSets): MenuItem[] {
 export function buildRequestsMoreMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen([
     ...phraseItems('requestsMore', phrases),
-    navigate('requests-more2-nav', 'その他', 'requestsMore2', { phrases, icon: 'more' }),
+    navigate('requests-more2-nav', t('その他'), 'requestsMore2', { phrases, icon: 'more' }),
   ])
 }
 
@@ -667,7 +678,7 @@ export function buildRequestsMore2Menu(phrases?: PhraseSets): MenuItem[] {
 export function buildFeelingsMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen([
     ...phraseItems('feelings', phrases),
-    navigate('feelings-more-nav', 'その他', 'feelingsMore', { phrases, icon: 'more' }),
+    navigate('feelings-more-nav', t('その他'), 'feelingsMore', { phrases, icon: 'more' }),
   ])
 }
 
@@ -685,7 +696,7 @@ export function buildFeelingsMoreMenu(phrases?: PhraseSets): MenuItem[] {
 export function buildGreetingsMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen([
     ...phraseItems('greetings', phrases),
-    navigate('greetings-more-nav', 'その他', 'greetingsMore', { phrases, icon: 'more' }),
+    navigate('greetings-more-nav', t('その他'), 'greetingsMore', { phrases, icon: 'more' }),
   ])
 }
 
@@ -700,7 +711,7 @@ export function buildGreetingsMoreMenu(phrases?: PhraseSets): MenuItem[] {
 export function buildSurroundingsMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen([
     ...phraseItems('surroundings', phrases),
-    navigate('surroundings-more-nav', 'その他', 'surroundingsMore', { phrases, icon: 'more' }),
+    navigate('surroundings-more-nav', t('その他'), 'surroundingsMore', { phrases, icon: 'more' }),
   ])
 }
 
@@ -716,7 +727,7 @@ export function buildSurroundingsMoreMenu(phrases?: PhraseSets): MenuItem[] {
 export function buildQuestionsMenu(phrases?: PhraseSets): MenuItem[] {
   return subScreen([
     ...phraseItems('questions', phrases),
-    navigate('questions-more-nav', 'その他', 'questionsMore', { phrases, icon: 'more' }),
+    navigate('questions-more-nav', t('その他'), 'questionsMore', { phrases, icon: 'more' }),
   ])
 }
 
@@ -727,6 +738,22 @@ export function buildQuestionsMoreMenu(phrases?: PhraseSets): MenuItem[] {
 }
 
 /** 文字盤の行。清音 46 字 + 長音「ー」(requirements.md §4.6)。濁点・半濁点・小書きは置かない */
+/** 英語の文字盤(Issue #208): アルファベット順の行→文字の2段選びは日本語と同じ。
+ *  行は A-E / F-J / K-O / P-T / U-Z の 5〜6 字。行段階は 戻る・緊急・1字消す・6 行・確定 = 10 項目で
+ *  専用 15 セル格子に収まり、文字段階は最大 6 字 + 戻る・緊急 = 8 項目(1画面8項目以内)に収まる */
+export const LETTER_ROWS_EN: { name: string; chars: string[] }[] = [
+  { name: 'A-E', chars: ['A', 'B', 'C', 'D', 'E'] },
+  { name: 'F-J', chars: ['F', 'G', 'H', 'I', 'J'] },
+  { name: 'K-O', chars: ['K', 'L', 'M', 'N', 'O'] },
+  { name: 'P-T', chars: ['P', 'Q', 'R', 'S', 'T'] },
+  { name: 'U-Z', chars: ['U', 'V', 'W', 'X', 'Y', 'Z'] },
+]
+
+/** 現在の言語の文字盤の行。日本語は LETTER_ROWS(五十音)、英語は LETTER_ROWS_EN */
+export function letterRows(): { name: string; chars: string[] }[] {
+  return currentLocale() === 'en' ? LETTER_ROWS_EN : LETTER_ROWS
+}
+
 export const LETTER_ROWS: { name: string; chars: string[] }[] = [
   { name: 'あ行', chars: ['あ', 'い', 'う', 'え', 'お'] },
   { name: 'か行', chars: ['か', 'き', 'く', 'け', 'こ'] },
@@ -746,21 +773,22 @@ export const LETTER_ROWS: { name: string; chars: string[] }[] = [
  * スクロールなしで出す(gridLayout.ts の letters)
  */
 export function buildLettersMenu(): MenuItem[] {
-  const rowItems: MenuItem[] = LETTER_ROWS.map((row, index) => ({
+  const rowItems: MenuItem[] = letterRows().map((row, index) => ({
     id: `letter-row-${index}`,
     label: row.name,
     action: { type: 'letterRow', row: index },
   }))
   return subScreen([
-    { id: 'backspace', label: '1字消す', action: { type: 'letterBackspace' } },
+    { id: 'backspace', label: t('1字消す'), action: { type: 'letterBackspace' } },
     ...rowItems,
-    { id: 'commit', label: '確定', action: { type: 'letterCommit' } },
+    { id: 'commit', label: t('確定'), action: { type: 'letterCommit' } },
   ])
 }
 
 /** 文字盤の文字段階: 戻る(行段階へ) / 緊急 / その行の文字 */
 export function buildLettersRowMenu(row = 0): MenuItem[] {
-  const chars = LETTER_ROWS[row]?.chars ?? LETTER_ROWS[0].chars
+  const rows = letterRows()
+  const chars = rows[row]?.chars ?? rows[0].chars
   return subScreen(
     chars.map((char) => ({
       id: `letter-${char}`,
