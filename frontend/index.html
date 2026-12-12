@@ -26,10 +26,20 @@
         }
         try {
           var raw = localStorage.getItem('libra')
-          var theme = raw ? JSON.parse(raw).theme : undefined
+          var parsed = raw ? JSON.parse(raw) : undefined
+          var theme = parsed ? parsed.theme : undefined
           var resolved =
             theme === 'light' || theme === 'dark' ? theme : fallbackToSystemPreference()
           document.documentElement.dataset.theme = resolved
+          // Issue #208: 言語も描画より前に決める。保存済みの locale があればそれ、無ければ
+          // 端末の言語(navigator.language)が英語なら英語、それ以外は日本語(lib/i18n の detectLocale と同じ規則)
+          var locale = parsed ? parsed.locale : undefined
+          if (locale !== 'ja' && locale !== 'en') {
+            var nav = (navigator.language || '').toLowerCase()
+            locale = nav === 'en' || nav.indexOf('en-') === 0 ? 'en' : 'ja'
+          }
+          document.documentElement.lang = locale
+          if (locale === 'en') document.title = 'Libra - Bedside Communication'
         } catch (e) {
           // localStorage/JSON が失敗しても、OS設定の検知自体は諦めない
           document.documentElement.dataset.theme = fallbackToSystemPreference()

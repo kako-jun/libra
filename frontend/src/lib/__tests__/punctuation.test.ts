@@ -90,7 +90,10 @@ describe('Issue #46 EMERGENCY_MESSAGE は単一の正本', () => {
     expect(EMERGENCY_MESSAGE).toBe('緊急です。来てください。')
     const app = read('App.tsx')
     expect(app).not.toMatch(/const\s+EMERGENCY_MESSAGE\s*=/)
-    expect(app).toMatch(/import\s*\{[^}]*\bEMERGENCY_MESSAGE\b[^}]*\}\s*from\s*'\.\/lib\/phrases'/)
+    // Issue #208: App は言語に追従する emergencyMessage()(phrases.ts が正本)を import する
+    expect(app).toMatch(
+      /import\s*\{[^}]*\b(?:EMERGENCY_MESSAGE|emergencyMessage)\b[^}]*\}\s*from\s*'\.\/lib\/phrases'/,
+    )
     // 「緊急です。来てください」の直書きはどこにも無い(phrases.ts の定義だけ)
     for (const file of ['App.tsx', 'PhraseEditor.tsx', 'lib/menus.ts', 'lib/guidance.ts']) {
       expect(read(file), file).not.toContain('緊急です。来てください')
@@ -445,17 +448,20 @@ describe('Issue #46 文言の規則(静的検査)', () => {
     // Issue #103: WAKE_LOCK_LABELS は介助者メニューと一緒に CaregiverMenu.tsx へ分離した
     const app = read('CaregiverMenu.tsx')
     expect(app).toMatch(/active: '画面を消さない設定: できています',/)
-    const bad = [...app.matchAll(/'画面を消さない設定: できていません — ([^']*)'/g)].map((m) => m[1])
+    const bad = [...app.matchAll(/'画面を消さない設定: できていません — ([^']*)'/g)].map(
+      (m) => m[1],
+    )
     expect(bad.length).toBe(3)
     for (const b of bad) expect(b.endsWith('。')).toBe(true)
   })
 
   it('データタブ(DataSection)の状態文は全て句点で終わる', () => {
     const src = read('DataSection.tsx')
-    const statuses = [...src.matchAll(/text: [`']([^`']*)[`'],?/g)].map((m) => m[1])
+    // Issue #208: 状態文は辞書引きの text: t('…') で出す形になったので、t( も許す
+    const statuses = [...src.matchAll(/text: (?:t\(\s*)?[`']([^`']*)[`'],?/g)].map((m) => m[1])
     expect(statuses.length).toBeGreaterThanOrEqual(5)
     for (const s of statuses) expect(endsWithKuten(s), s).toBe(true)
-    const messages = [...src.matchAll(/return '([^']*)'/g)].map((m) => m[1])
+    const messages = [...src.matchAll(/return (?:t\()?'([^']*)'\)?/g)].map((m) => m[1])
     expect(messages.length).toBe(6) // 失敗の理由別の文
     for (const s of messages) expect(endsWithKuten(s), s).toBe(true)
   })

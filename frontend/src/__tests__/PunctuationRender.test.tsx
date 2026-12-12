@@ -28,7 +28,9 @@ import { DEFAULT_SETTINGS, type Settings } from '../lib/settings'
 
 const KUTEN_END = /。$/
 const PUNCT_END = /[。、．，.,！!？?]$/
-const HAS_JAPANESE = /[぀-ヿ一-鿿]/
+// Issue #208: 英語のモールス凡例(英語文+符号の「・」「－」)は日本語の本文ではないので、
+// 走査の対象は「ひらがな・漢字を含む日本語の文」に限る(カタカナだけの「・」等は除く)
+const HAS_JAPANESE = /[ぁ-ん一-鿿]/
 
 /** 「項目名: 値」の値が語なら句読点なし、文(「 — 」で指示が続く)なら「。」で終わる、の違反を返す */
 export function stateValueViolations(labels: Record<string, string>): string[] {
@@ -89,6 +91,19 @@ export function scanJsx(file: string, source: string): JsxFinding[] {
       (ts.isStringLiteral(last.expression) || ts.isNoSubstitutionTemplateLiteral(last.expression))
     ) {
       return last.expression.text.trim()
+    }
+    // Issue #208: 文言は辞書引きの {t('…')} / {tx('…')} で出すようになった。
+    // 第 1 引数の文字列リテラル(=日本語の原文)を、直接の文字列と同じく走査の対象にする
+    if (
+      ts.isJsxExpression(last) &&
+      last.expression &&
+      ts.isCallExpression(last.expression) &&
+      (last.expression.expression.getText(sf) === 't' ||
+        last.expression.expression.getText(sf) === 'tx') &&
+      last.expression.arguments.length >= 1 &&
+      ts.isStringLiteral(last.expression.arguments[0])
+    ) {
+      return last.expression.arguments[0].text.trim()
     }
     return null // {式}・子要素で終わるものは対象外
   }
@@ -196,7 +211,9 @@ describe('Issue #46 JSX テキストの静的走査(本文は句点・ラベル�
     expect(findings.filter((f) => f.kind === 'body').length).toBeGreaterThanOrEqual(10)
     expect(findings.filter((f) => f.kind === 'label').length).toBeGreaterThanOrEqual(5)
     // モールス凡例・PhraseEditor の注意書きを含む
-    expect(findings.some((f) => f.tag === 'li' && f.text.includes('パネルで選ぶ画面へ戻る'))).toBe(true)
+    expect(findings.some((f) => f.tag === 'li' && f.text.includes('パネルで選ぶ画面へ戻る'))).toBe(
+      true,
+    )
     expect(findings.some((f) => f.tag === 'p' && f.text.includes('末尾に、とても'))).toBe(true)
   })
 

@@ -82,7 +82,7 @@ libra/
 
 localStorage に3つのキーで保存する。
 
-- `libra`: 介助者の設定（枠が移る間隔・文字サイズ・テーマ等）。実装: `frontend/src/lib/settings.ts`
+- `libra`: 介助者の設定（枠が移る間隔・文字サイズ・テーマ等）。実装: `frontend/src/lib/settings.ts`。Issue #208 で `locale`（言語。キーが無ければ端末の言語から検出）と `phrasesEn`（英語で編集したフレーズ。日本語の編集は従来どおり `phrases` で、旧保存値の編集は日本語の編集として扱う）を追加した（キーの追加だけの後方互換）。`locale` は設定の書き出し・取り込みには含めない
 - `libra:emergency`: 緊急状態（下記）
 - `libra:photo`: 好きな画像（data URL。長辺 480px に縮小して保存。Issue #122）。実装: `frontend/src/lib/photo.ts`。設定（`libra`）とは別キーで、設定の書き出し・取り込みには含めない。端末の外へは送らない
 
