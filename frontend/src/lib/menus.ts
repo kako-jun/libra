@@ -2,7 +2,7 @@
 // 緊急詳細は「先頭=戻る、緊急項目なし」を構造で保証するビルダー。副作用は持たない。
 // 正本: docs/requirements.md §2, §4
 
-import { currentLocale, t, tx } from './i18n'
+import { currentLocale, t, tx, type Locale } from './i18n'
 import {
   PAIN_INTENSITY_WORDS,
   PAIN_PHRASE_GROUPS,
@@ -333,8 +333,13 @@ const PREVIEW_ITEM_COUNT = 6
  *  超えるときだけ先頭 PREVIEW_ITEM_COUNT 項目＋末尾に「…」(本当に省略したときだけ付ける。Issue #74)。
  *  遷移項目(要望・気分など)も名前で並べる(矢印は付けない)。ハードコードしない
  *  ことで menus.ts の項目定義を変更しても自動で追従する。 */
-function buildPreview(screen: ScreenId, phrases?: PhraseSets, morseEnabled?: boolean): string {
-  const items = buildMenu(screen, { phrases, morseEnabled })
+function buildPreview(
+  screen: ScreenId,
+  phrases?: PhraseSets,
+  morseEnabled?: boolean,
+  loc?: Locale,
+): string {
+  const items = buildMenu(screen, { phrases, morseEnabled, locale: loc })
   const contentLabels = items
     .filter((item) => item.action.type !== 'emergency' && item.action.type !== 'back')
     .map((item) => item.label)
@@ -347,16 +352,21 @@ function navigate(
   id: string,
   label: string,
   screen: ScreenId,
-  options: { phrases?: PhraseSets; icon?: TileIconKey; morseEnabled?: boolean } = {},
+  options: {
+    phrases?: PhraseSets
+    icon?: TileIconKey
+    morseEnabled?: boolean
+    locale?: Locale
+  } = {},
 ): MenuItem {
-  const { phrases, icon, morseEnabled } = options
+  const { phrases, icon, morseEnabled, locale } = options
   return {
     id,
     label,
     ...(icon ? { icon } : {}),
     action: { type: 'navigate', screen },
     // morseEnabled は、遷移先(ホームの「その他」)の中身の予告にモールスを含めるかどうかだけに使う
-    preview: buildPreview(screen, phrases, morseEnabled),
+    preview: buildPreview(screen, phrases, morseEnabled, locale),
   }
 }
 
@@ -378,8 +388,12 @@ function painItem(p: {
 
 /** 介助者が編集できるフレーズ項目(Issue #8)。編集内容がなければ既定値。
  *  アイコンはフレーズの `icon` フィールドから通す(id では決めない。Issue #194・#203 段階 7) */
-function phraseItems(group: PhraseGroup, phrases?: PhraseSets): MenuItem[] {
-  return phrasesFor(group, phrases).map((p) =>
+function phraseItems(
+  group: PhraseGroup,
+  phrases?: PhraseSets,
+  loc: Locale = currentLocale(),
+): MenuItem[] {
+  return phrasesFor(group, phrases, loc).map((p) =>
     PAIN_PHRASE_GROUPS.includes(group)
       ? // 痛い場所(胸と細かい部位)は、選んだあとに強さを選ぶ(Issue #12・#203 段階 5)
         painItem(p)
@@ -408,6 +422,9 @@ export interface HomeMenuOptions {
   morseEnabled?: boolean
   /** 介助者が編集したフレーズ(Issue #8)。省略時は既定のプリセット */
   phrases?: PhraseSets
+  /** phrases が属する言語(Issue #208)。App は phraseSetsForLocale(settings, localeSignal()) と
+   *  対で localeSignal() を渡す。省略時は現在の表示言語(phrases が表示言語の sets である前提) */
+  locale?: Locale
   /** 緊急詳細ですでに伝えた状態。候補と選択済み表示を重複させないため除外する。 */
   emergencyDetails?: readonly string[]
   /** 文字盤の文字段階(lettersRow)で表示する行の添字(LETTER_ROWS)。省略時は先頭の行 */
@@ -426,16 +443,26 @@ export function buildHomeMenu(options: HomeMenuOptions = {}): MenuItem[] {
     // 続けて・やめて・変えて(質問への受動の答え)を先に、要望(会話寄り)を後ろに置く。
     // アイコンは段階 7 で `reply` に差し替えた(旧 `comfort` の笑顔は §6.2 で廃止。
     // 絵そのものは未採用なので、採用されるまでは何も出ない)
-    navigate('reply-nav', t('返事'), 'reply', { phrases: options.phrases, icon: 'reply' }),
+    navigate('reply-nav', t('返事'), 'reply', {
+      phrases: options.phrases,
+      locale: options.locale,
+      icon: 'reply',
+    }),
     navigate('discomfort-nav', t('不快'), 'discomfort', {
       phrases: options.phrases,
+      locale: options.locale,
       icon: 'discomfort',
     }),
-    navigate('requests-nav', t('要望'), 'requests', { phrases: options.phrases, icon: 'requests' }),
+    navigate('requests-nav', t('要望'), 'requests', {
+      phrases: options.phrases,
+      locale: options.locale,
+      icon: 'requests',
+    }),
     // その他は常に最後(#203 段階 6)。文字盤・モールスは、この中へ移った。
     // ホームはモールスの有無にかかわらず常に 8 項目(旧: モールス ON で 9 項目・10 マス)
     navigate('home-other-nav', t('その他'), 'homeOther', {
       phrases: options.phrases,
+      locale: options.locale,
       morseEnabled: options.morseEnabled,
       icon: 'more',
     }),
@@ -449,13 +476,13 @@ export function buildHomeMenu(options: HomeMenuOptions = {}): MenuItem[] {
  * (モールスは最後の項目なので、出さなければ末尾が空きマスになる)
  */
 export function buildHomeOtherMenu(options: HomeMenuOptions = {}): MenuItem[] {
-  const { phrases, morseEnabled } = options
+  const { phrases, morseEnabled, locale: loc } = options
   return subScreen([
-    navigate('feelings-nav', t('気持ち'), 'feelingsMain', { phrases, icon: 'feelings' }),
-    navigate('greetings-nav', t('あいさつ'), 'greetingsMain', { phrases, icon: 'greet' }),
-    navigate('surroundings-nav', t('まわり'), 'surroundingsMain', { phrases }),
-    navigate('questions-nav', t('聞きたい'), 'questionsMain', { phrases, icon: 'question' }),
-    navigate('letters-nav', t('文字盤'), 'letters', { phrases, icon: 'letters' }),
+    navigate('feelings-nav', t('気持ち'), 'feelingsMain', { phrases, locale: loc, icon: 'feelings' }),
+    navigate('greetings-nav', t('あいさつ'), 'greetingsMain', { phrases, locale: loc, icon: 'greet' }),
+    navigate('surroundings-nav', t('まわり'), 'surroundingsMain', { phrases, locale: loc }),
+    navigate('questions-nav', t('聞きたい'), 'questionsMain', { phrases, locale: loc, icon: 'question' }),
+    navigate('letters-nav', t('文字盤'), 'letters', { phrases, locale: loc, icon: 'letters' }),
     ...(morseEnabled ? [navigate('morse-nav', t('モールス'), 'morse', { icon: 'morse' })] : []),
   ])
 }
@@ -508,27 +535,27 @@ export function buildEmergencyReleaseMenu(): MenuItem[] {
 // 介助者が編集して超える場合は介助者メニューで警告する(phrases.ts)。
 // 不快(#203 段階 4): 痛い→ の次に 苦しい(赤)・息ができない(赤)・痰を取ってほしい・
 // 体の向きを変えたい が並び、「その他」は最後。トイレは要望へ移した。
-export function buildDiscomfortMenu(phrases?: PhraseSets): MenuItem[] {
+export function buildDiscomfortMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
   return subScreen([
-    navigate('pain-nav', t('痛い'), 'painLocation', { phrases, icon: 'pain' }),
-    ...phraseItems('discomfort', phrases),
-    navigate('discomfort-other-nav', t('その他'), 'discomfortOther', { phrases, icon: 'more' }),
+    navigate('pain-nav', t('痛い'), 'painLocation', { phrases, locale: loc, icon: 'pain' }),
+    ...phraseItems('discomfort', phrases, loc),
+    navigate('discomfort-other-nav', t('その他'), 'discomfortOther', { phrases, locale: loc, icon: 'more' }),
   ])
 }
 
 /** 不快 › その他(#203 段階 4): 赤い 4 つ(気分が悪い・吐きそう・管が抜けた・落ちそう)を先にまとめ、
  *  熱っぽい(赤でない)が続き、「その他」は最後 */
-export function buildDiscomfortOtherMenu(phrases?: PhraseSets): MenuItem[] {
+export function buildDiscomfortOtherMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
   return subScreen([
-    ...phraseItems('discomfortOther', phrases),
-    navigate('discomfort-more-nav', t('その他'), 'discomfortMore', { phrases, icon: 'more' }),
+    ...phraseItems('discomfortOther', phrases, loc),
+    navigate('discomfort-more-nav', t('その他'), 'discomfortMore', { phrases, locale: loc, icon: 'more' }),
   ])
 }
 
 /** 不快 › その他 › その他(#203 段階 4): 暑い・寒い・喉が渇いた・かゆい・眠れない・しびれる。
  *  すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
-export function buildDiscomfortMoreMenu(phrases?: PhraseSets): MenuItem[] {
-  return subScreen(phraseItems('discomfortMore', phrases))
+export function buildDiscomfortMoreMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
+  return subScreen(phraseItems('discomfortMore', phrases, loc))
 }
 
 /**
@@ -539,41 +566,48 @@ export function buildDiscomfortMoreMenu(phrases?: PhraseSets): MenuItem[] {
  * 胸の編集内容はそのまま使う。それ以外の旧項目は画面に出ない。phrases.ts の注記を見る)。
  * 胸が保存一覧に無いときは、胸の項目を出さない(画面は 7 項目になる)
  */
-export function buildPainLocationMenu(phrases?: PhraseSets): MenuItem[] {
-  const chest = phrasesFor('painLocation', phrases).find((p) => p.id === 'chest')
+export function buildPainLocationMenu(
+  phrases?: PhraseSets,
+  loc: Locale = currentLocale(),
+): MenuItem[] {
+  const chest = phrasesFor('painLocation', phrases, loc).find((p) => p.id === 'chest')
   return subScreen([
-    navigate('pain-head-nav', t('頭・首'), 'painHead', { phrases, icon: 'part-head' }),
+    navigate('pain-head-nav', t('頭・首'), 'painHead', { phrases, locale: loc, icon: 'part-head' }),
     ...(chest ? [painItem(chest)] : []),
-    navigate('pain-back-nav', t('肩・背中・腰'), 'painBack', { phrases, icon: 'part-back' }),
-    navigate('pain-belly-nav', t('おなか・お尻'), 'painBelly', { phrases, icon: 'part-belly' }),
-    navigate('pain-arm-nav', t('腕・手'), 'painArm', { phrases, icon: 'part-arm' }),
-    navigate('pain-leg-nav', t('脚・足'), 'painLeg', { phrases, icon: 'part-leg' }),
+    navigate('pain-back-nav', t('肩・背中・腰'), 'painBack', { phrases, locale: loc, icon: 'part-back' }),
+    navigate('pain-belly-nav', t('おなか・お尻'), 'painBelly', { phrases, locale: loc, icon: 'part-belly' }),
+    navigate('pain-arm-nav', t('腕・手'), 'painArm', { phrases, locale: loc, icon: 'part-arm' }),
+    navigate('pain-leg-nav', t('脚・足'), 'painLeg', { phrases, locale: loc, icon: 'part-leg' }),
   ])
 }
 
 /** 痛い場所の細かい部位(#203 段階 5)。まとまりごとに 6 か所、どれも選ぶと強さの画面へ進む */
-function buildPainSitesMenu(group: PhraseGroup, phrases?: PhraseSets): MenuItem[] {
-  return subScreen(phraseItems(group, phrases))
+function buildPainSitesMenu(
+  group: PhraseGroup,
+  phrases?: PhraseSets,
+  loc: Locale = currentLocale(),
+): MenuItem[] {
+  return subScreen(phraseItems(group, phrases, loc))
 }
 
-export function buildPainHeadMenu(phrases?: PhraseSets): MenuItem[] {
-  return buildPainSitesMenu('painHead', phrases)
+export function buildPainHeadMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
+  return buildPainSitesMenu('painHead', phrases, loc)
 }
 
-export function buildPainBackMenu(phrases?: PhraseSets): MenuItem[] {
-  return buildPainSitesMenu('painBack', phrases)
+export function buildPainBackMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
+  return buildPainSitesMenu('painBack', phrases, loc)
 }
 
-export function buildPainBellyMenu(phrases?: PhraseSets): MenuItem[] {
-  return buildPainSitesMenu('painBelly', phrases)
+export function buildPainBellyMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
+  return buildPainSitesMenu('painBelly', phrases, loc)
 }
 
-export function buildPainArmMenu(phrases?: PhraseSets): MenuItem[] {
-  return buildPainSitesMenu('painArm', phrases)
+export function buildPainArmMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
+  return buildPainSitesMenu('painArm', phrases, loc)
 }
 
-export function buildPainLegMenu(phrases?: PhraseSets): MenuItem[] {
-  return buildPainSitesMenu('painLeg', phrases)
+export function buildPainLegMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
+  return buildPainSitesMenu('painLeg', phrases, loc)
 }
 
 /** 緊急の詳細として帯に入れる痛みの文。伝える文から終わりの「です。」を除く(例: 胸がとても痛いです。 → 胸がとても痛い) */
@@ -586,6 +620,9 @@ const painDetail = (text: string): string =>
  * 「とても」は緊急色。例: 不快→痛い→胸→とても →「胸がとても痛いです」。
  */
 export function buildPainIntensityMenu(pain?: PainChoice): MenuItem[] {
+  // pain の文は、表示言語のメニュー(App が localeSignal() の sets で組んだ画面)から選ばれた
+  // 項目そのものなので、その言語は構築上つねに表示言語と一致する。composePainText /
+  // painDetail が現在の言語(currentLocale)で引くのはこの前提による(Issue #208 round 2 S1)
   if (!pain) return subScreen([])
   const tone = (intensity?: PainIntensity): Tone | undefined =>
     intensity === 'very' ? 'urgent' : pain.tone
@@ -617,27 +654,27 @@ export function buildPainIntensityMenu(pain?: PainChoice): MenuItem[] {
  * 気分(旧 快 › 気分)は段階 3 の表に無いため、ここには入口を置かない(8 マスで満ちる)。
  * 段階 6 で その他 › 気持ち へ移した(buildFeelingsMenu。menu-tree.md §8)。
  */
-export function buildReplyMenu(phrases?: PhraseSets): MenuItem[] {
+export function buildReplyMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
   return subScreen([
     message('continue', t('続けて'), t('続けてください。')),
     message('stop', t('やめて'), t('やめてください。')),
     message('change', t('変えて'), t('変えてください。')),
-    ...phraseItems('reply', phrases),
-    navigate('reply-more-nav', t('その他'), 'replyMore', { phrases, icon: 'more' }),
+    ...phraseItems('reply', phrases, loc),
+    navigate('reply-more-nav', t('その他'), 'replyMore', { phrases, locale: loc, icon: 'more' }),
   ])
 }
 
 /** 返事 › その他(すべて編集できる言葉 replyMore)。最後に「その他」へ進む */
-export function buildReplyMoreMenu(phrases?: PhraseSets): MenuItem[] {
+export function buildReplyMoreMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
   return subScreen([
-    ...phraseItems('replyMore', phrases),
-    navigate('reply-more2-nav', t('その他'), 'replyMore2', { phrases, icon: 'more' }),
+    ...phraseItems('replyMore', phrases, loc),
+    navigate('reply-more2-nav', t('その他'), 'replyMore2', { phrases, locale: loc, icon: 'more' }),
   ])
 }
 
 /** 返事 › その他 › その他(すべて編集できる言葉 replyMore2)。これ以上「その他」は置かない */
-export function buildReplyMore2Menu(phrases?: PhraseSets): MenuItem[] {
-  return subScreen(phraseItems('replyMore2', phrases))
+export function buildReplyMore2Menu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
+  return subScreen(phraseItems('replyMore2', phrases, loc))
 }
 
 /**
@@ -647,27 +684,27 @@ export function buildReplyMore2Menu(phrases?: PhraseSets): MenuItem[] {
  * 大丈夫は #203 段階 3 で 返事 › その他(replyMore の既定)へ移した。
  * ありがとうは段階 4 で あいさつ(greetings)へ駐車した(phrases.ts の greetings の注記を見る)。
  */
-export function buildRequestsMenu(phrases?: PhraseSets): MenuItem[] {
+export function buildRequestsMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
   return subScreen([
-    ...phraseItems('moodRequest', phrases),
-    navigate('requests-more-nav', t('その他'), 'requestsMore', { phrases, icon: 'more' }),
+    ...phraseItems('moodRequest', phrases, loc),
+    navigate('requests-more-nav', t('その他'), 'requestsMore', { phrases, locale: loc, icon: 'more' }),
   ])
 }
 
 /** 要望 › その他(#203 段階 4): 静かにしてほしい・話したい・家族に会いたい・先生と話したい・
  *  薬がほしい。すべて編集でき、赤い言葉は無い。「その他」は最後 */
-export function buildRequestsMoreMenu(phrases?: PhraseSets): MenuItem[] {
+export function buildRequestsMoreMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
   return subScreen([
-    ...phraseItems('requestsMore', phrases),
-    navigate('requests-more2-nav', t('その他'), 'requestsMore2', { phrases, icon: 'more' }),
+    ...phraseItems('requestsMore', phrases, loc),
+    navigate('requests-more2-nav', t('その他'), 'requestsMore2', { phrases, locale: loc, icon: 'more' }),
   ])
 }
 
 /** 要望 › その他 › その他(#203 段階 4): 口を湿らせてほしい・体を拭いてほしい・そばにいてほしい・
  *  一人にしてほしい・手を握ってほしい・ベッドを起こしてほしい。すべて編集でき、赤い言葉は無い。
  *  これ以上「その他」は置かない */
-export function buildRequestsMore2Menu(phrases?: PhraseSets): MenuItem[] {
-  return subScreen(phraseItems('requestsMore2', phrases))
+export function buildRequestsMore2Menu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
+  return subScreen(phraseItems('requestsMore2', phrases, loc))
 }
 
 /**
@@ -675,17 +712,17 @@ export function buildRequestsMore2Menu(phrases?: PhraseSets): MenuItem[] {
  * `feelings`(保存キーは変えない)。助けて(赤)・不安・さみしい・こわい・つらい が並び、「その他」は最後。
  * 画面 ID は保存キーと衝突させないため feelingsMain(phrases.ts の PHRASE_GROUP_SCREEN の注記を見る)
  */
-export function buildFeelingsMenu(phrases?: PhraseSets): MenuItem[] {
+export function buildFeelingsMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
   return subScreen([
-    ...phraseItems('feelings', phrases),
-    navigate('feelings-more-nav', t('その他'), 'feelingsMore', { phrases, icon: 'more' }),
+    ...phraseItems('feelings', phrases, loc),
+    navigate('feelings-more-nav', t('その他'), 'feelingsMore', { phrases, locale: loc, icon: 'more' }),
   ])
 }
 
 /** 気持ち › その他(#203 段階 6): うれしい・落ち着かない・悲しい・腹が立つ・疲れた・安心した。
  *  すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
-export function buildFeelingsMoreMenu(phrases?: PhraseSets): MenuItem[] {
-  return subScreen(phraseItems('feelingsMore', phrases))
+export function buildFeelingsMoreMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
+  return subScreen(phraseItems('feelingsMore', phrases, loc))
 }
 
 /**
@@ -693,48 +730,48 @@ export function buildFeelingsMoreMenu(phrases?: PhraseSets): MenuItem[] {
  * ありがとう・おはよう・おやすみ・ごめんね・またね が並び、「その他」は最後。
  * 画面 ID は保存キー(greetings)と衝突させないため greetingsMain
  */
-export function buildGreetingsMenu(phrases?: PhraseSets): MenuItem[] {
+export function buildGreetingsMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
   return subScreen([
-    ...phraseItems('greetings', phrases),
-    navigate('greetings-more-nav', t('その他'), 'greetingsMore', { phrases, icon: 'more' }),
+    ...phraseItems('greetings', phrases, loc),
+    navigate('greetings-more-nav', t('その他'), 'greetingsMore', { phrases, locale: loc, icon: 'more' }),
   ])
 }
 
 /** あいさつ › その他(#203 段階 6): こんにちは・おかえり・いってらっしゃい・よろしく・お疲れさま・
  *  大好き。すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
-export function buildGreetingsMoreMenu(phrases?: PhraseSets): MenuItem[] {
-  return subScreen(phraseItems('greetingsMore', phrases))
+export function buildGreetingsMoreMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
+  return subScreen(phraseItems('greetingsMore', phrases, loc))
 }
 
 /** まわり(#203 段階 6): まぶしい・暗い・カーテン・テレビ・音楽 が並び、「その他」は最後。
  *  画面 ID は保存キー(surroundings)と衝突させないため surroundingsMain */
-export function buildSurroundingsMenu(phrases?: PhraseSets): MenuItem[] {
+export function buildSurroundingsMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
   return subScreen([
-    ...phraseItems('surroundings', phrases),
-    navigate('surroundings-more-nav', t('その他'), 'surroundingsMore', { phrases, icon: 'more' }),
+    ...phraseItems('surroundings', phrases, loc),
+    navigate('surroundings-more-nav', t('その他'), 'surroundingsMore', { phrases, locale: loc, icon: 'more' }),
   ])
 }
 
 /** まわり › その他(#203 段階 6): 窓・エアコン・布団・眼鏡・携帯電話・写真。
  *  すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
-export function buildSurroundingsMoreMenu(phrases?: PhraseSets): MenuItem[] {
-  return subScreen(phraseItems('surroundingsMore', phrases))
+export function buildSurroundingsMoreMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
+  return subScreen(phraseItems('surroundingsMore', phrases, loc))
 }
 
 /** 聞きたい(#203 段階 6): いま何時・今日は何日・家族はいつ来る・これから何をする・
  *  体はどうなっている が並び、「その他」は最後。
  *  画面 ID は保存キー(questions)と衝突させないため questionsMain */
-export function buildQuestionsMenu(phrases?: PhraseSets): MenuItem[] {
+export function buildQuestionsMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
   return subScreen([
-    ...phraseItems('questions', phrases),
-    navigate('questions-more-nav', t('その他'), 'questionsMore', { phrases, icon: 'more' }),
+    ...phraseItems('questions', phrases, loc),
+    navigate('questions-more-nav', t('その他'), 'questionsMore', { phrases, locale: loc, icon: 'more' }),
   ])
 }
 
 /** 聞きたい › その他(#203 段階 6): いつ帰れる・ここはどこ・外の天気・家は大丈夫・何の薬・
  *  検査の結果。すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
-export function buildQuestionsMoreMenu(phrases?: PhraseSets): MenuItem[] {
-  return subScreen(phraseItems('questionsMore', phrases))
+export function buildQuestionsMoreMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
+  return subScreen(phraseItems('questionsMore', phrases, loc))
 }
 
 /** 文字盤の行。清音 46 字 + 長音「ー」(requirements.md §4.6)。濁点・半濁点・小書きは置かない */
@@ -812,55 +849,55 @@ export function buildMenu(screen: ScreenId, homeOptions: HomeMenuOptions = {}): 
     case 'emergencyRelease':
       return buildEmergencyReleaseMenu()
     case 'discomfort':
-      return buildDiscomfortMenu(homeOptions.phrases)
+      return buildDiscomfortMenu(homeOptions.phrases, homeOptions.locale)
     case 'discomfortOther':
-      return buildDiscomfortOtherMenu(homeOptions.phrases)
+      return buildDiscomfortOtherMenu(homeOptions.phrases, homeOptions.locale)
     case 'discomfortMore':
-      return buildDiscomfortMoreMenu(homeOptions.phrases)
+      return buildDiscomfortMoreMenu(homeOptions.phrases, homeOptions.locale)
     case 'painLocation':
-      return buildPainLocationMenu(homeOptions.phrases)
+      return buildPainLocationMenu(homeOptions.phrases, homeOptions.locale)
     case 'painHead':
-      return buildPainHeadMenu(homeOptions.phrases)
+      return buildPainHeadMenu(homeOptions.phrases, homeOptions.locale)
     case 'painBack':
-      return buildPainBackMenu(homeOptions.phrases)
+      return buildPainBackMenu(homeOptions.phrases, homeOptions.locale)
     case 'painBelly':
-      return buildPainBellyMenu(homeOptions.phrases)
+      return buildPainBellyMenu(homeOptions.phrases, homeOptions.locale)
     case 'painArm':
-      return buildPainArmMenu(homeOptions.phrases)
+      return buildPainArmMenu(homeOptions.phrases, homeOptions.locale)
     case 'painLeg':
-      return buildPainLegMenu(homeOptions.phrases)
+      return buildPainLegMenu(homeOptions.phrases, homeOptions.locale)
     case 'painIntensity':
       return buildPainIntensityMenu(homeOptions.pain)
     case 'reply':
-      return buildReplyMenu(homeOptions.phrases)
+      return buildReplyMenu(homeOptions.phrases, homeOptions.locale)
     case 'replyMore':
-      return buildReplyMoreMenu(homeOptions.phrases)
+      return buildReplyMoreMenu(homeOptions.phrases, homeOptions.locale)
     case 'replyMore2':
-      return buildReplyMore2Menu(homeOptions.phrases)
+      return buildReplyMore2Menu(homeOptions.phrases, homeOptions.locale)
     case 'requests':
-      return buildRequestsMenu(homeOptions.phrases)
+      return buildRequestsMenu(homeOptions.phrases, homeOptions.locale)
     case 'requestsMore':
-      return buildRequestsMoreMenu(homeOptions.phrases)
+      return buildRequestsMoreMenu(homeOptions.phrases, homeOptions.locale)
     case 'requestsMore2':
-      return buildRequestsMore2Menu(homeOptions.phrases)
+      return buildRequestsMore2Menu(homeOptions.phrases, homeOptions.locale)
     case 'homeOther':
       return buildHomeOtherMenu(homeOptions)
     case 'feelingsMain':
-      return buildFeelingsMenu(homeOptions.phrases)
+      return buildFeelingsMenu(homeOptions.phrases, homeOptions.locale)
     case 'feelingsMore':
-      return buildFeelingsMoreMenu(homeOptions.phrases)
+      return buildFeelingsMoreMenu(homeOptions.phrases, homeOptions.locale)
     case 'greetingsMain':
-      return buildGreetingsMenu(homeOptions.phrases)
+      return buildGreetingsMenu(homeOptions.phrases, homeOptions.locale)
     case 'greetingsMore':
-      return buildGreetingsMoreMenu(homeOptions.phrases)
+      return buildGreetingsMoreMenu(homeOptions.phrases, homeOptions.locale)
     case 'surroundingsMain':
-      return buildSurroundingsMenu(homeOptions.phrases)
+      return buildSurroundingsMenu(homeOptions.phrases, homeOptions.locale)
     case 'surroundingsMore':
-      return buildSurroundingsMoreMenu(homeOptions.phrases)
+      return buildSurroundingsMoreMenu(homeOptions.phrases, homeOptions.locale)
     case 'questionsMain':
-      return buildQuestionsMenu(homeOptions.phrases)
+      return buildQuestionsMenu(homeOptions.phrases, homeOptions.locale)
     case 'questionsMore':
-      return buildQuestionsMoreMenu(homeOptions.phrases)
+      return buildQuestionsMoreMenu(homeOptions.phrases, homeOptions.locale)
     case 'letters':
       return buildLettersMenu()
     case 'lettersRow':

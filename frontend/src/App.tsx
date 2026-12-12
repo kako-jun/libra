@@ -399,6 +399,7 @@ export default function App() {
       emergencyDetails: emergencyDetails(),
       letterRow: letterRow(),
       phrases: phraseSetsForLocale(settings(), localeSignal()),
+      locale: localeSignal(),
       morseEnabled: settings().morseEnabled,
       pain: painChoice(),
     }),
@@ -726,6 +727,7 @@ export default function App() {
               emergencyDetails: emergencyDetails(),
               letterRow: letterRow(),
               phrases: phraseSetsForLocale(settings(), localeSignal()),
+      locale: localeSignal(),
               morseEnabled: settings().morseEnabled,
               pain: painChoice(),
             })[0]

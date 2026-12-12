@@ -31,9 +31,11 @@ import {
   PHRASE_GROUPS,
   composePainText,
   emergencyMessage,
+  isOverItemLimit,
   normalizePhraseSets,
   phraseProblem,
   phrasesFor,
+  screenItemCount,
   type Phrase,
   type PhraseSets,
 } from '../phrases'
@@ -462,6 +464,36 @@ describe('F24: 編集済みフレーズの言語ごとの分離', () => {
     expect(phrasesFor('reply', phraseSetsForLocale(settings, 'ja'))).toEqual([
       { id: 'j', label: 'まって', text: 'まって。' },
     ])
+  })
+})
+
+describe('F24b: screenItemCount / isOverItemLimit / メニュー構築への言語の引き回し(round 2 S1)', () => {
+  // 「はい」は日本語では予約語(使えない)だが、英語のまとまりでは通常の言葉として使える。
+  // 画面の言語(ambient)が日本語でも、英語の sets は英語の規則で数え・組まなければならない
+  const enSets: PhraseSets = {
+    reply: [
+      { id: 'a', label: 'はい', text: 'Yes, that is fine.' },
+      { id: 'b', label: 'Hold on', text: 'Hold on.' },
+      { id: 'c', label: 'Not sure', text: 'I am not sure.' },
+    ],
+  }
+
+  it('screenItemCount / isOverItemLimit は、渡された loc の規則で数える(ambient に引きずられない)', () => {
+    setLocale('ja')
+    // reply の固定項目は 6。英語では 3 件とも使えるので 9 件で目安(8)超過、日本語では
+    // 「はい」が落ちて 8 件で超過しない
+    expect(screenItemCount('reply', enSets, 'en')).toBe(9)
+    expect(isOverItemLimit('reply', enSets, 'en')).toBe(true)
+    expect(screenItemCount('reply', enSets, 'ja')).toBe(8)
+    expect(isOverItemLimit('reply', enSets, 'ja')).toBe(false)
+  })
+
+  it('buildMenu は HomeMenuOptions.locale と対になった sets で組む', () => {
+    setLocale('ja')
+    const enLabels = buildMenu('reply', { phrases: enSets, locale: 'en' }).map((i) => i.label)
+    expect(enLabels).toContain('はい')
+    const jaLabels = buildMenu('reply', { phrases: enSets, locale: 'ja' }).map((i) => i.label)
+    expect(jaLabels).not.toContain('はい')
   })
 })
 

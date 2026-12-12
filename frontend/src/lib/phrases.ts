@@ -561,20 +561,34 @@ export const PAIN_PHRASE_GROUPS: PhraseGroup[] = [
   'painLeg',
 ]
 
-/** その画面の総項目数(緊急・戻る・遷移項目を含む) */
-export function screenItemCount(group: PhraseGroup, sets?: PhraseSets): number {
+/**
+ * その画面の総項目数(緊急・戻る・遷移項目を含む)。
+ * loc は sets が属する言語(phrasesFor / phraseProblem と同じ規則。Issue #208 レビュー round 2)。
+ * 省略時は現在の表示言語で、呼び出し側が表示言語の sets を渡す場合に限る
+ */
+export function screenItemCount(
+  group: PhraseGroup,
+  sets?: PhraseSets,
+  loc: Locale = currentLocale(),
+): number {
   // 痛い画面に出る painLocation のフレーズは胸(id 'chest')だけなので、数えるのも胸だけ
   // (段階 5 より前の保存一覧の胸以外の項目は画面に出ない。上の DEFAULT_PHRASES の注記を見る)。
   // これにより、旧一覧を保存した端末でも痛い画面は 8 項目を超えない
   if (group === 'painLocation') {
-    return FIXED_ITEM_COUNT[group] + (phrasesFor(group, sets).some((p) => p.id === 'chest') ? 1 : 0)
+    return (
+      FIXED_ITEM_COUNT[group] + (phrasesFor(group, sets, loc).some((p) => p.id === 'chest') ? 1 : 0)
+    )
   }
-  return FIXED_ITEM_COUNT[group] + phrasesFor(group, sets).length
+  return FIXED_ITEM_COUNT[group] + phrasesFor(group, sets, loc).length
 }
 
 /** 目安(SCREEN_ITEM_LIMIT)を超えているか。超えたら2段階化か削除を促す */
-export function isOverItemLimit(group: PhraseGroup, sets?: PhraseSets): boolean {
-  return screenItemCount(group, sets) > SCREEN_ITEM_LIMIT
+export function isOverItemLimit(
+  group: PhraseGroup,
+  sets?: PhraseSets,
+  loc: Locale = currentLocale(),
+): boolean {
+  return screenItemCount(group, sets, loc) > SCREEN_ITEM_LIMIT
 }
 
 /** 絵文字などのサロゲートペアを途中で切らずに、文字数で切り詰める */

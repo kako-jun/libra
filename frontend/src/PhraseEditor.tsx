@@ -163,14 +163,14 @@ export default function PhraseEditor(props: PhraseEditorProps) {
   const [group, setGroup] = createSignal<PhraseGroup>('discomfort')
   // 編集は言語ごとに分けて持つ(Issue #208)。日本語の編集は settings.phrases、英語は settings.phrasesEn
   const sets = () => phraseSetsForLocale(props.settings, localeSignal())
-  const overGroups = () => PHRASE_GROUPS.filter((g) => isOverItemLimit(g, sets()))
+  const overGroups = () => PHRASE_GROUPS.filter((g) => isOverItemLimit(g, sets(), localeSignal()))
 
   // 編集中のまとまりで、編集したために出ていない既定の言葉(#203 段階 8)
-  const missingDefaults = () => missingDefaultPhrases(group(), sets())
+  const missingDefaults = () => missingDefaultPhrases(group(), sets(), localeSignal())
   const missingUrgent = () => missingDefaults().filter((p) => p.tone === 'urgent')
 
   // 編集中の一覧。編集が無いグループは既定値(編集した時点で既定のコピーから始める)
-  const list = () => phrasesFor(group(), sets())
+  const list = () => phrasesFor(group(), sets(), localeSignal())
 
   const save = (next: Phrase[]) => {
     const merged = { ...sets(), [group()]: next }
@@ -276,7 +276,7 @@ export default function PhraseEditor(props: PhraseEditorProps) {
                 .map((g) =>
                   t('{group}は{count}件', {
                     group: phraseGroupLabel(g),
-                    count: screenItemCount(g, sets()),
+                    count: screenItemCount(g, sets(), localeSignal()),
                   }),
                 )
                 .join(tx('、')),
