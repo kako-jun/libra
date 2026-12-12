@@ -858,6 +858,10 @@ const EXCLUDED: Record<string, string> = {
   'lib/i18n/en.ts': '辞書そのもの。全文が英語の訳で、日本語はキー側にしか現れない',
   'env.d.ts': '型宣言のみで、利用者に見える文言を持たない',
   'test-setup.ts': 'テストの土台で、利用者に見える文言を持たない',
+  'icons/registry.ts':
+    'アイコン定義(画像の import と登録表)。利用者に見える文言は持たず、日本語はコメントにだけ現れる',
+  'icons/svgReference.ts':
+    'アイコン定義(SVG 参照データ)。利用者に見える文言は持たず、日本語はコメントにだけ現れる',
 }
 
 describe('E21: 対象外の明示', () => {
@@ -866,6 +870,36 @@ describe('E21: 対象外の明示', () => {
       expect(reason, file).not.toBe('')
       expect(SOURCES[file], file).toBeUndefined()
     }
+  })
+
+  it('src/ の全ソースファイル(.ts/.tsx)が走査対象か対象外のどちらかに入っている(round 2 N2)', async () => {
+    // 「全コンポーネント・全 lib」という冒頭の主張を、実ファイルの列挙で裏付ける。
+    // __tests__ ディレクトリとテストファイル自身は対象外(利用者に見える文言の正本ではない)
+    // @ts-expect-error node:fs の型定義は無い(実行時には存在する)
+    const fs = (await import('node:fs')) as {
+      readdirSync: (path: string) => string[]
+      statSync: (path: string) => { isDirectory: () => boolean }
+    }
+    const cwd = (globalThis as unknown as { process: { cwd: () => string } }).process.cwd()
+    const found: string[] = []
+    const walk = (dir: string, prefix: string) => {
+      for (const name of fs.readdirSync(dir)) {
+        if (name === '__tests__') continue
+        const path = `${dir}/${name}`
+        if (fs.statSync(path).isDirectory()) {
+          walk(path, `${prefix}${name}/`)
+        } else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) {
+          found.push(`${prefix}${name}`)
+        }
+      }
+    }
+    walk(`${cwd}/src`, '')
+    expect(found.length).toBeGreaterThan(0)
+    const covered = new Set([...Object.keys(SOURCES), ...Object.keys(EXCLUDED)])
+    expect(
+      found.filter((file) => !covered.has(file)),
+      'SOURCES にも EXCLUDED にも無いファイル(主張と実態のずれ)',
+    ).toEqual([])
   })
 })
 
