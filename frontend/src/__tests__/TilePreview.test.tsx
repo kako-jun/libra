@@ -30,6 +30,8 @@ describe('予告の候補(項目の単位)', () => {
     expect(previewCandidates(['あ行・', 'か行…']).items(2).join('')).toBe('あ行・か行…')
   })
 
+  // 既知の制限: ラベル自体に ', ' を含む英語項目(例: "Shoulders, back and waist")も
+  // 区切りで分割され、疑似項目として扱われる(区切り方式に固有。TilePreview.tsx の doc 参照)
   it('英語の予告は ", " を後ろに付けたまま項目に分け、項目の単位で省ける(Issue #208)', () => {
     const enItems = splitPreviewItems('It hurts, I feel very ill, Clear my phlegm, More')
     expect(enItems).toEqual(['It hurts, ', 'I feel very ill, ', 'Clear my phlegm, ', 'More'])
