@@ -3,6 +3,7 @@
 // 取り込みは esuna と違い、ファイルに無い項目を今の値のまま残す(正本: docs/requirements.md §6 介助者操作の「設定全体を JSON ファイルで書き出し・取り込み」)。
 
 import { Show, createEffect, createSignal } from 'solid-js'
+import { t } from './lib/i18n'
 import {
   BACKUP_MAX_BYTES,
   backupFileName,
@@ -19,17 +20,17 @@ export const RELOAD_DELAY_MS = 1500
 export function failureMessage(reason: BackupFailure | 'too-large'): string {
   switch (reason) {
     case 'empty':
-      return 'ファイルが空です。このアプリで保存したファイルを選んでください。'
+      return t('ファイルが空です。このアプリで保存したファイルを選んでください。')
     case 'too-large':
-      return 'ファイルが大きすぎます。このアプリで保存したファイルを選んでください。'
+      return t('ファイルが大きすぎます。このアプリで保存したファイルを選んでください。')
     case 'not-json':
-      return 'ファイルを読めませんでした。このアプリで保存したファイルを選んでください。'
+      return t('ファイルを読めませんでした。このアプリで保存したファイルを選んでください。')
     case 'not-libra':
-      return 'このアプリで保存したファイルではありません。'
+      return t('このアプリで保存したファイルではありません。')
     case 'version':
-      return 'このファイルの形式には対応していません。'
+      return t('このファイルの形式には対応していません。')
     default:
-      return 'ファイルの中身が正しくありません。'
+      return t('ファイルの中身が正しくありません。')
   }
 }
 
@@ -74,7 +75,13 @@ export function DataSection(props: DataSectionProps) {
     link.remove()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
     setPending(null)
-    setStatus({ text: `ファイルの保存を始めました。ファイル名は ${link.download} です。ダウンロードの一覧で確認してください。`, ok: true })
+    setStatus({
+      text: t(
+        'ファイルの保存を始めました。ファイル名は {name} です。ダウンロードの一覧で確認してください。',
+        { name: link.download },
+      ),
+      ok: true,
+    })
   }
 
   // 状態の文を出し、失敗でも成功でもフォーカスを移して、固定フッターの下に隠れず見える位置へ寄せる
@@ -118,7 +125,10 @@ export function DataSection(props: DataSectionProps) {
     }
     setPending({ name: file.name, settings: result.settings })
     setStatus({
-      text: `「${file.name}」を取り込みます。ファイルにある項目は、ファイルの内容に書き換わります。よろしいですか。`,
+      text: t(
+        '「{name}」を取り込みます。ファイルにある項目は、ファイルの内容に書き換わります。よろしいですか。',
+        { name: file.name },
+      ),
       ok: true,
     })
   }
@@ -128,11 +138,11 @@ export function DataSection(props: DataSectionProps) {
     if (!current) return
     setPending(null)
     if (!props.applySettings(current.settings)) {
-      showStatus({ text: '保存できませんでした。今の設定は変わっていません。', ok: false })
+      showStatus({ text: t('保存できませんでした。今の設定は変わっていません。'), ok: false })
       return
     }
     setDone(true)
-    setStatus({ text: '取り込みました。アプリを読み込み直します。', ok: true })
+    setStatus({ text: t('取り込みました。アプリを読み込み直します。'), ok: true })
     // 押したボタンは使えなくなるので、フォーカスを状態の文へ移す
     statusEl?.focus()
     if (!reloadScheduled) {
@@ -144,28 +154,30 @@ export function DataSection(props: DataSectionProps) {
 
   const cancelImport = () => {
     setPending(null)
-    setStatus({ text: '取り込みをやめました。今の設定は変わっていません。', ok: true })
+    setStatus({ text: t('取り込みをやめました。今の設定は変わっていません。'), ok: true })
     importButton?.focus()
   }
 
   return (
-    <section class="data-section" aria-label="設定データ">
+    <section class="data-section" aria-label={t('設定データ')}>
       <p class="caregiver-lead">
-        この端末の設定と定型文を、ファイルに保存します。端末を替えるときや、データを消す前に使います。
+        {t(
+          'この端末の設定と定型文を、ファイルに保存します。端末を替えるときや、データを消す前に使います。',
+        )}
       </p>
 
       <div class="caregiver-item data-group">
-        <p class="caregiver-lead data-label">含まれるもの</p>
+        <p class="caregiver-lead data-label">{t('含まれるもの')}</p>
         <ul class="data-list data-included">
-          <li>書き換えた定型文</li>
-          <li>スキャンの速さ・選び方</li>
-          <li>モールスの設定</li>
-          <li>音と振動・表示の設定</li>
+          <li>{t('書き換えた定型文')}</li>
+          <li>{t('スキャンの速さ・選び方')}</li>
+          <li>{t('モールスの設定')}</li>
+          <li>{t('音と振動・表示の設定')}</li>
         </ul>
-        <p class="caregiver-lead data-label">含まれないもの</p>
+        <p class="caregiver-lead data-label">{t('含まれないもの')}</p>
         <ul class="data-list data-excluded">
-          <li>好きな画像</li>
-          <li>緊急の状態</li>
+          <li>{t('好きな画像')}</li>
+          <li>{t('緊急の状態')}</li>
         </ul>
       </div>
 
@@ -175,31 +187,36 @@ export function DataSection(props: DataSectionProps) {
             !
           </span>
           <span class="caregiver-status-text">
-            <span>ファイルには、この端末の設定と定型文が入ります。</span>
-            <span>他の人に見せないでください。安全な場所に置いてください。</span>
+            <span>{t('ファイルには、この端末の設定と定型文が入ります。')}</span>
+            <span>{t('他の人に見せないでください。安全な場所に置いてください。')}</span>
           </span>
         </p>
       </div>
 
       <div class="caregiver-item data-group">
-        <p class="caregiver-lead data-label">書き出すとき</p>
+        <p class="caregiver-lead data-label">{t('書き出すとき')}</p>
         <ol class="data-list data-steps-export">
-          <li>「ファイルに保存」を押します。</li>
-          <li>ダウンロードに、ファイルが保存されます。</li>
+          <li>{t('「ファイルに保存」を押します。')}</li>
+          <li>{t('ダウンロードに、ファイルが保存されます。')}</li>
         </ol>
-        <p class="caregiver-lead data-label">取り込むとき</p>
+        <p class="caregiver-lead data-label">{t('取り込むとき')}</p>
         <ol class="data-list data-steps-import">
-          <li>「ファイルを選んで取り込み」を押します。</li>
-          <li>保存したファイルを選びます。</li>
-          <li>確認で「はい、取り込む」を押します。</li>
+          <li>{t('「ファイルを選んで取り込み」を押します。')}</li>
+          <li>{t('保存したファイルを選びます。')}</li>
+          <li>{t('確認で「はい、取り込む」を押します。')}</li>
         </ol>
         <p class="caregiver-hint">
-          ファイルにない項目は、今のままです。取り込むと、アプリを読み込み直します。
+          {t('ファイルにない項目は、今のままです。取り込むと、アプリを読み込み直します。')}
         </p>
       </div>
 
       <div class="phrase-actions data-actions">
-        <button type="button" class="caregiver-action data-export" onClick={doExport} disabled={done()}>
+        <button
+          type="button"
+          class="caregiver-action data-export"
+          onClick={doExport}
+          disabled={done()}
+        >
           ファイルに保存
         </button>
         <button
@@ -209,7 +226,7 @@ export function DataSection(props: DataSectionProps) {
           disabled={done()}
           onClick={() => fileInput?.click()}
         >
-          ファイルを選んで取り込み
+          {t('ファイルを選んで取り込み')}
         </button>
       </div>
       <input
@@ -251,7 +268,7 @@ export function DataSection(props: DataSectionProps) {
             ref={noButton}
             onClick={cancelImport}
           >
-            いいえ、やめる
+            {t('いいえ、やめる')}
           </button>
           <button type="button" class="caregiver-action data-confirm-yes" onClick={confirmImport}>
             はい、取り込む
