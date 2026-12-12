@@ -65,8 +65,10 @@ export interface HistoryEntry {
 export interface TransmissionState {
   /** いまの画面 */
   screen: ScreenId
-  /** 直前に伝えたこと(伝達欄の最新)。何も伝えていないときは defaultMessage() */
-  message: string
+  /** 直前に伝えたこと(伝達欄の最新)。何も伝えていないときは null(初期文の文字列では
+   * 持たない。言語を切り替えても「何も伝えていない」ことが構造で分かるようにするため。
+   * 表示側は null のとき現在の言語の defaultMessage() を出す) */
+  message: string | null
   /** 直前に伝えたことの色 */
   messageTone: Tone
   /** 伝達履歴(古い順)。端末のメモリ内だけに持ち、保存しない */
@@ -142,7 +144,7 @@ const result = (
 export function initialTransmissionState(restored: EmergencyState | null): TransmissionState {
   return {
     screen: 'home',
-    message: restored?.sub ?? defaultMessage(),
+    message: restored?.sub ?? null,
     messageTone: restored?.subTone ?? 'neutral',
     history: restored?.sub
       ? [{ text: restored.sub, tone: restored.subTone ?? 'neutral', emergency: false }]
@@ -202,7 +204,7 @@ export function goToScreen(state: TransmissionState, next: ScreenId): Transition
 
 /** 「もう一度」で伝え直せるものがあるか(直前の伝達、または緊急の呼び出し) */
 export const canRepeat = (state: TransmissionState): boolean =>
-  state.message !== defaultMessage() || state.emergencyActive
+  state.message !== null || state.emergencyActive
 
 /**
  * 通常の伝達完了。緊急状態は専用領域に残したまま、後続伝達を別の結果領域へ出す。
@@ -264,7 +266,7 @@ export function raiseEmergency(state: TransmissionState, rawDetail?: string): Tr
       ...next,
       emergencyDetails: [],
       emergencySub: null,
-      message: defaultMessage(),
+      message: null,
       messageTone: 'neutral',
     }
     // 詳細つきで立つときは、主文と詳細を 1 つの文で読む(2 回に分けると後の読み上げが前を切る)
@@ -322,7 +324,7 @@ export function clearEmergency(
     emergencyDetails: [],
     emergencySub: null,
     historyBack: 0,
-    message: defaultMessage(),
+    message: null,
     messageTone: 'neutral',
   })
   // 画面遷移はしないので screenChanged は false(既定値)
@@ -353,10 +355,11 @@ function releaseEmergency(state: TransmissionState): TransitionResult {
 function repeatTransmission(state: TransmissionState): TransitionResult {
   let next: TransmissionState = { ...state, historyBack: 0 }
   const effects: TransmissionEffect[] = []
-  if (next.message !== defaultMessage() && !(next.emergencyActive && next.repeatTargetsEmergency)) {
+  const lastMessage = next.message
+  if (lastMessage !== null && !(next.emergencyActive && next.repeatTargetsEmergency)) {
     // 直前の伝達の出し直しは自分で選んだ操作なので、振動の合図は出さない(Issue #219)。
     // 読み上げと表示の点滅で伝える
-    effects.push({ type: 'announce', text: next.message, shortText: next.message })
+    effects.push({ type: 'announce', text: lastMessage, shortText: lastMessage })
     next = {
       ...next,
       repeatedMessage: true,
@@ -461,7 +464,7 @@ export function runMenuAction(state: TransmissionState, item: MenuItem): Transit
  * 最新は緊急の記録ではない最後の伝達(緊急中は、直前の伝達の後に詳細の記録が続くことがある)
  */
 export const liveIndex = (state: TransmissionState): number =>
-  state.message === defaultMessage() ? -1 : state.history.findLastIndex((entry) => !entry.emergency)
+  state.message === null ? -1 : state.history.findLastIndex((entry) => !entry.emergency)
 
 /** いまの最新を除いた、振り返れる伝達(古い順) */
 export const olderEntries = (state: TransmissionState): HistoryEntry[] =>

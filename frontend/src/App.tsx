@@ -308,6 +308,13 @@ export default function App() {
   const [painChoice, setPainChoice] = createSignal<PainChoice | undefined>(undefined)
   // 文字盤の文字段階で表示している行(LETTER_ROWS の添字)
   const [letterRow, setLetterRow] = createSignal(0)
+  // 言語で行数が変わる(日本語 10 行・英語 5 行)ので、切り替えで行の範囲外になったら
+  // 最後の行へ寄せる(パンくずの行名が undefined になり、行メニューだけ先頭へ倒れる
+  // 不一致を防ぐ。Issue #208)
+  createEffect(() => {
+    const rows = letterRows()
+    if (letterRow() >= rows.length) setLetterRow(rows.length - 1)
+  })
   /** 現在の伝達状態を TransmissionState として取り出す(遷移の純関数へ渡す) */
   const txState = (): TransmissionState => ({
     screen: screen(),
@@ -353,12 +360,14 @@ export default function App() {
   /** いまの最新より前にある伝達の件数(= 戻れる最大の件数) */
   const olderCount = createMemo(() => olderEntries().length)
   const pastEntry = createMemo(() => pastEntryOf(txState()))
-  const displayedMessage = createMemo(() => pastEntry()?.text ?? message())
+  // 何も伝えていないとき(message が null)は、現在の言語の初期文を表示用に返す。
+  // 状態に初期文の文字列を持たないので、言語を切り替えても初期文が追従する(Issue #208)
+  const displayedMessage = createMemo(() => pastEntry()?.text ?? message() ?? defaultMessage())
   /** 伝達欄の背景色は、表示中の内容が持つ色で決める(Issue #135)。何も出していないときは通常の色 */
   const displayedTone = createMemo<Tone>(() => {
     const past = pastEntry()
     if (past) return past.tone
-    return message() === defaultMessage() ? 'neutral' : messageTone()
+    return message() === null ? 'neutral' : messageTone()
   })
   createEffect(() => {
     document.documentElement.dataset.messageTone = displayedTone()
@@ -1215,10 +1224,10 @@ export default function App() {
           {/* 見出しの残りの高さ。h1 はこの箱に全文が収まる大きさにする(lib/fitHeading.ts) */}
           <div class="message-panel-text">
             {/* h1 は常に DOM に置く(大きさの再計算が h1 の親を監視するため)。最新が空のときだけ隠す */}
-            <h1 ref={headingEl} hidden={pastEntry() === null && message() === defaultMessage()}>
+            <h1 ref={headingEl} hidden={pastEntry() === null && message() === null}>
               {displayedMessage()}
             </h1>
-            <Show when={pastEntry() === null && message() === defaultMessage()}>
+            <Show when={pastEntry() === null && message() === null}>
               <p class="message-panel-none">{t('まだ伝えたことはありません。')}</p>
             </Show>
           </div>

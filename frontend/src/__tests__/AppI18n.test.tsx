@@ -8,11 +8,14 @@ import App from '../App'
 import { setLocale } from '../lib/i18n'
 import {
   chooseRadio,
+  closeCaregiverMenu,
   openCaregiverMenu,
+  panelLabel,
   radioByName,
   selectCaregiverTab,
   setSettings,
   setupApp,
+  shownMessage,
   spoken,
   tap,
   teardownApp,
@@ -113,6 +116,54 @@ describe('C9: 介助者メニューの言語セレクタ', () => {
     const panel = selectCaregiverTab(container, 'Display')
     expect(radioByName(panel, 'English').checked).toBe(true)
     expect(radioByName(panel, '日本語').checked).toBe(false)
+  })
+})
+
+describe('言語切り替えと伝達欄(Issue #208 レビュー)', () => {
+  it('何も伝えていない欄は切り替え先の言語の案内になり、「もう一度」は何もしない', () => {
+    setSettings({ locale: 'ja', voiceMode: 'full' })
+    const { container } = render(() => <App />)
+    const noneText = () => container.querySelector('.message-panel-none')?.textContent ?? null
+    expect(noneText()).toBe('まだ伝えたことはありません。')
+    expect(shownMessage(container)).toBeNull()
+
+    openCaregiverMenu(container)
+    const panel = selectCaregiverTab(container, '表示')
+    chooseRadio(panel, 'English')
+    closeCaregiverMenu(container)
+
+    // 欄は英語の案内になり、初期文が英語で隠れて出る(日本語の初期文が残らない)
+    expect(noneText()).toBe('Nothing has been said yet.')
+    expect(shownMessage(container)).toBeNull()
+    expect(container.querySelector('.message-panel h1')?.textContent).toBe(
+      'What you choose will appear here in large letters.',
+    )
+
+    // 「もう一度」は切り替え前と同じく何もしない(初期文を伝達として読み上げない・印を付けない)
+    const before = spoken().length
+    tap(container, 'Say mine again')
+    const added = spoken().slice(before)
+    expect(added).not.toContain('What you choose will appear here in large letters.')
+    expect(panelLabel(container)).toBe('What you just said')
+    expect(noneText()).toBe('Nothing has been said yet.')
+    expect(shownMessage(container)).toBeNull()
+  })
+
+  it('文字盤の行は、言語を切り替えるとその言語の行の範囲に収まる', () => {
+    const { container } = render(() => <App />)
+    tap(container, 'その他')
+    tap(container, '文字盤')
+    tap(container, 'わ行')
+    const breadcrumb = () =>
+      container.querySelector('.screen-breadcrumb')?.textContent?.replace(/\s+/g, ' ') ?? ''
+    expect(breadcrumb()).toContain('わ行')
+    expect(tileLabels(container)).toContain('わ')
+
+    // 日本語 10 行の最後(添字 9)は英語 5 行の範囲外。切り替えで最後の行(U-Z)へ寄る
+    setLocale('en')
+    expect(breadcrumb()).toContain('U-Z')
+    expect(tileLabels(container)).toContain('U')
+    expect(tileLabels(container)).toContain('Z')
   })
 })
 
