@@ -3,10 +3,6 @@
 // 機械的に拾って固定する。辞書引きを通らない日本語は、理由を書いた許容リスト
 // (正本の定数・言語で分岐する枝・符号そのもの等)に挙げたものだけを認める。
 // 許容リストの項目は「実際に現れたもの」だけに限る(陳腐化したらこの検査が落ちる)。
-//
-// SUSPECTED_UNTRANSLATED に挙げた 3 件は、辞書に
-// 英訳があるのに t() を通さず JSX に直書きされている、利用者に見える未訳文字列
-// (実装側のバグ疑い)。直ったらこのリストから外すこと(外し忘れると陳腐化で落ちる)。
 import { describe, expect, it } from 'vitest'
 import appSrc from '../../App.tsx?raw'
 import caregiverMenuSrc from '../../CaregiverMenu.tsx?raw'
@@ -442,16 +438,6 @@ const ALLOW: Record<string, string[]> = {
   ],
 }
 
-/** 辞書に英訳があるのに t() を通っていない、利用者に見える未訳文字列(実装バグ疑い)。
- * 直ったらここから外れる(陳腐化の検査で気づけるよう、通常の許容とは分けておく) */
-const SUSPECTED_UNTRANSLATED: Record<string, string[]> = {
-  // DataSection の書き出しボタンと取り込み確認ボタンが JSX 直書き(辞書には
-  // 'ファイルに保存' → 'Save to a file'、'はい、取り込む' → 'Yes, import' がある)
-  'DataSection.tsx': ['JSX:ファイルに保存', 'JSX:はい、取り込む'],
-  // CaregiverMenu の写真を消すボタンが JSX 直書き(辞書には '画像を消す' → 'Remove photo' がある)
-  'CaregiverMenu.tsx': ['JSX:画像を消す'],
-}
-
 const SOURCES: Record<string, string> = {
   'App.tsx': appSrc,
   'CaregiverMenu.tsx': caregiverMenuSrc,
@@ -470,7 +456,7 @@ describe('E21: 辞書引きを通らない日本語は許容リストのもの�
   for (const [file, src] of Object.entries(SOURCES)) {
     it(file, () => {
       const hits = uncoveredJapanese(src)
-      const allowed = new Set([...(ALLOW[file] ?? []), ...(SUSPECTED_UNTRANSLATED[file] ?? [])])
+      const allowed = new Set(ALLOW[file] ?? [])
       // 許容していない日本語が増えていないこと
       expect(
         hits.filter((h) => !allowed.has(h)),

@@ -217,7 +217,7 @@ export function DataSection(props: DataSectionProps) {
           onClick={doExport}
           disabled={done()}
         >
-          ファイルに保存
+          {t('ファイルに保存')}
         </button>
         <button
           type="button"
@@ -271,7 +271,7 @@ export function DataSection(props: DataSectionProps) {
             {t('いいえ、やめる')}
           </button>
           <button type="button" class="caregiver-action data-confirm-yes" onClick={confirmImport}>
-            はい、取り込む
+            {t('はい、取り込む')}
           </button>
         </div>
       </Show>

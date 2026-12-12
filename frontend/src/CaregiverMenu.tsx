@@ -718,7 +718,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                   </button>
                   <Show when={props.photo()}>
                     <button type="button" class="caregiver-action" onClick={props.onRemovePhoto}>
-                      画像を消す
+                      {t('画像を消す')}
                     </button>
                   </Show>
                 </div>
