@@ -5,9 +5,23 @@ const HEIGHT_SLACK_PX = 1.5
 /** 字が箱の左右からはみ出すかを調べるときの、丸め誤差の許容(px) */
 const EDGE_SLACK_PX = 0.25
 
-/** 項目の単位(「・」を後ろに付けたまま)に分ける */
+/**
+ * 項目の単位(区切りを後ろに付けたまま)に分ける。区切りは日本語の「・」と、
+ * 英語の予告(menus.ts の buildPreview が tx('・') で繋ぐ)で使う ', ' の両方に対応する。
+ * どちらの区切りも含まなければ全体が 1 項目。
+ */
 export function splitPreviewItems(text: string): string[] {
-  return text.split(/(?<=・)/).filter((part) => part !== '')
+  if (text.includes('・')) return text.split(/(?<=・)/).filter((part) => part !== '')
+  if (text.includes(', ')) return text.split(/(?<=, )/).filter((part) => part !== '')
+  return text === '' ? [] : [text]
+}
+
+/** 項目の末尾の区切り(「・」/ ', ')と省略の「…」を落とす */
+const stripItemTail = (item: string): string => {
+  if (item.endsWith('…')) return item.slice(0, -1)
+  if (item.endsWith('・')) return item.slice(0, -1)
+  if (item.endsWith(', ')) return item.slice(0, -2)
+  return item
 }
 
 /**
@@ -15,7 +29,7 @@ export function splitPreviewItems(text: string): string[] {
  * 返すのは「改行できる場所(<wbr>)で区切った文字列の並び」。
  */
 export function previewCandidates(items: string[]) {
-  const dot = (item: string) => item.replace(/[・…]$/, '')
+  const dot = (item: string) => stripItemTail(item)
   return {
     /** 全部 */
     full: items,
@@ -35,11 +49,15 @@ export function previewCandidates(items: string[]) {
 /**
  * 下の画面へ進むタイルの予告。
  *
- * - 見える文字列(aria-hidden): 「・」の後ろにだけ改行できる場所(<wbr>)を置く(2 行の予告は
- *   word-break: keep-all なので、Safari でも語の途中では改行しない)。入りきらないときは、入る項目までに
- *   して「…」を付ける。1 行(低いセル)でも 2 行でも同じ規則。CSS の省略(line-clamp / text-overflow)に
- *   任せると、中央揃えで「…」が右へはみ出して欠け、3 行目の字の上端が点のように残り、1 行では語の
- *   途中で切れる。
+ * - 見える文字列(aria-hidden): 項目の断片(splitPreviewItems が区切りを後ろに付けたまま分けた
+ *   単位)の後ろすべてに改行できる場所(<wbr>)を置く。区切りは日本語の「・」と英語の ', ' の
+ *   両方(2 行の予告は word-break: keep-all なので、Safari でも語の途中では改行しない)。
+ *   入りきらないときは、入る項目までにして「…」を付ける。1 行(低いセル)でも 2 行でも同じ規則。
+ *   CSS の省略(line-clamp / text-overflow)に任せると、中央揃えで「…」が右へはみ出して欠け、
+ *   3 行目の字の上端が点のように残り、1 行では語の途中で切れる。
+ * - 既知の制限(Issue #208): 区切りで分ける方式のため、英語のラベル自体に ', ' を含む項目
+ *   (例: "Shoulders, back and waist")は、項目の途中でも別の項目のように分割される。
+ *   表示が項目の途中で改行・省略されうるだけで、全文は下の見えない要素にそのまま残る。
  * - 1〜2 項目しか入らないとき(長いフレーズを編集したとき)は、次の項目を文字の途中まで見せる。
  * - 全文は、見えない要素に 1 回だけ持つ(省いた分も読み上げ・支援技術から読める。見える方は読ませない)。
  *
@@ -96,7 +114,7 @@ export default function TilePreview(props: { text: string }) {
       render(candidates.items(kept))
       return
     }
-    const next = Array.from(items[kept].replace(/[・…]$/, '')).length
+    const next = Array.from(stripItemTail(items[kept])).length
     for (let c = next - 1; c >= 2; c -= 1) {
       if (fits(candidates.partial(kept, c))) return
     }

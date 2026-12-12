@@ -28,6 +28,17 @@ libra/
 - 音声: Web Speech API
 - レイアウト: `#app` と `.app-shell` は `height: 100%`（`body` が `position: fixed; inset: 0` で高さを確定するので、その連鎖で受ける。`100dvh` は dvh 非対応ブラウザで body より高くなり下端が切れるため使わない）で固定し、`overflow: hidden` を実際に効かせる。垂直方向の溢れは、セル数を超えた画面の `.grid-board`（`overflow-y: auto`。文字盤の行段階は Issue #121 で専用の 15 セル格子に収めたので溢れない）だけが引き受け、document 自体はスクロールしない（`html, body` は `overflow: hidden`、`body` は `position: fixed; inset: 0`。`html/body` に 100vh 基準の高さを置かない。Issue #84）。スキャン対象が変わるたびに `scrollIntoView({block:'nearest'})` で追従させる
 
+### 多言語化（i18n、Issue #208）
+
+実装は `frontend/src/lib/i18n/`（`index.ts` が本体、`ja.ts` / `en.ts` が辞書）。依存は増やさず、自作の軽い型付き辞書 + `t()` + 言語 signal で済ませる。
+
+- **辞書の設計**: キーは日本語の原文文字列そのもの。`ja.ts` はキーと値が同じ恒等辞書（日本語が基準言語で、日本語表示は外出し前と同一になる）。`en.ts` は全キーを持たなければならず、欠けると `en.ts` 自身の型注釈 `Record<keyof typeof JA, string>` で型エラーになる。`t(key, params)` は文中の `{name}` を params で置換する（ICU 的な機能は持たない）。コードにリテラルで書かれた文は `t()` で引く
+- **`tx()` を使う場面**: 既定フレーズのラベル・文やグループ名など、リテラルでない動的な文字列は `tx(value)` で引く。辞書に無い文字列はそのまま返すので、介助者が編集した言葉・本人が入力した文字などの利用者が作った文字列は自動翻訳されない（`phrases.ts` の `phrasesFor` / `emergencyMessage` がこの経路）
+- **現在の言語**: `lib/i18n` の signal（`locale` / `setLocale` / `currentLocale`）が正本で、切り替えると `t()` を読んでいる画面はその場で描き直される。永続化は設定の `locale`（`lib/settings.ts`）で、キーが無い（未設定）ときは起動時に `detectLocale()` が `navigator.language` から決める（`en` / `en-*` なら英語、それ以外は日本語）。`locale` は設定の書き出し・取り込みに含めない（`exportSettingsJson` が除き、`parseBackup` も取り込まない。取り込んだ端末の言語が勝手に変わらないため）
+- **定型フレーズの既定と編集**: 既定フレーズは使う場所で `tx()` により辞書訳される。介助者の編集は言語ごとに分けて保存する（日本語の編集は `phrases`、英語の編集は `phrasesEn`。`phraseSetsForLocale` / `withPhraseSetsForLocale`）。#208 より前の編集は `phrases` にあるので、そのまま日本語の編集として扱う（移行処理は無い）
+- **読み上げ・文書・オフライン**: 読み上げの言語タグは `speechLang()`（`ja-JP` / `en-US`）が返し、`SpeechSynthesisUtterance.lang` に渡す。`setLocale` は `<html lang>` と `<title>` も切り替える。初回描画より前のちらつきを避けるため、`frontend/index.html` の事前スクリプトも同じ規則（保存済み `locale` → 端末の言語検出）で `lang` とタイトルを先に決める。辞書は静的に import してバンドル（= precache）に入るので、言語切り替えはオフラインでも動く
+- **言語を足す手順**: ①新しい辞書ファイル（例 `xx.ts`）を作り、全キーの訳を入れる（型が欠けを検出する） ②`Locale` 型と `LOCALES`、`dictionaries` に足す ③`detectLocale` の判定と、介助者メニューの言語セレクタ（`CaregiverMenu.tsx` の `LOCALE_OPTIONS` / `LOCALE_LABELS`）に足す ④`speechLang` と `formatNumber` の言語タグ、`index.html` 事前スクリプトの検出規則を合わせる ⑤その言語の文字盤（`menus.ts` の `LETTER_ROWS` 相当）とモールス符号表（`morse.ts` の `DECODE` 相当）をどうするか決める ⑥同梱フォント（BIZ UDGothic）がその文字体系を収録しているか確認する ⑦辞書・検出・フレーズまわりのテスト（`lib/__tests__/i18n*.test.ts`）にその言語の分を足す
+
 ## Backend
 
 **Issue #67 で確定: 現在の機能はバックエンドを必要としない。** 緊急・はい/いいえ・スキャン・文字盤・フレーズ編集・介助者メニュー・設定・オフラインを含むすべての現行機能は、フロントエンド単体（localStorage + Service Worker）で成立する（`requirements.md` §8 の原則どおり、伝達機能をバックエンドの可用性に依存させない）。フロントエンドはバックエンドを呼ばない。
@@ -82,7 +93,7 @@ libra/
 
 localStorage に3つのキーで保存する。
 
-- `libra`: 介助者の設定（枠が移る間隔・文字サイズ・テーマ等）。実装: `frontend/src/lib/settings.ts`
+- `libra`: 介助者の設定（枠が移る間隔・文字サイズ・テーマ等）。実装: `frontend/src/lib/settings.ts`。Issue #208 で `locale`（言語。キーが無ければ端末の言語から検出）と `phrasesEn`（英語で編集したフレーズ。日本語の編集は従来どおり `phrases` で、旧保存値の編集は日本語の編集として扱う）を追加した（キーの追加だけの後方互換）。`locale` は設定の書き出し・取り込みには含めない
 - `libra:emergency`: 緊急状態（下記）
 - `libra:photo`: 好きな画像（data URL。長辺 480px に縮小して保存。Issue #122）。実装: `frontend/src/lib/photo.ts`。設定（`libra`）とは別キーで、設定の書き出し・取り込みには含めない。端末の外へは送らない
 

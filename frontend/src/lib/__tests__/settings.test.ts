@@ -33,6 +33,7 @@ describe('normalizeSettings', () => {
       highContrast: true,
       theme: 'dark',
       phrases: {},
+      phrasesEn: {},
       phrasesVersion: 1,
       hapticsEnabled: false,
       hapticsStrength: 'strong',
@@ -102,7 +103,9 @@ describe('normalizeSettings', () => {
     it.each(['0', null, Number.NaN, Number.NEGATIVE_INFINITY])(
       '数値でない値・有限でない値(%s)は既定値にフォールバックする',
       (value) => {
-        expect(normalizeSettings({ debounceMs: value }).debounceMs).toBe(DEFAULT_SETTINGS.debounceMs)
+        expect(normalizeSettings({ debounceMs: value }).debounceMs).toBe(
+          DEFAULT_SETTINGS.debounceMs,
+        )
       },
     )
     it('既定値は 500 のまま', () => {
@@ -114,7 +117,9 @@ describe('normalizeSettings', () => {
     })
     it('取り込みの 0.1 秒未満は、今の値に関わらず 100 になる', () => {
       const text = JSON.stringify({ app: 'libra', version: 1, debounceMs: 0 })
-      expect(parseSettingsJson(text, { ...DEFAULT_SETTINGS, debounceMs: 1200 })?.debounceMs).toBe(100)
+      expect(parseSettingsJson(text, { ...DEFAULT_SETTINGS, debounceMs: 1200 })?.debounceMs).toBe(
+        100,
+      )
     })
     it('上限(3000)はそのまま通過する', () => {
       expect(normalizeSettings({ debounceMs: 3000 }).debounceMs).toBe(3000)
@@ -404,7 +409,10 @@ describe('saveSettings', () => {
       window.localStorage.setItem('libra:photo', 'data:image/png;base64,AAAA')
       window.localStorage.setItem('libra:emergency', '{"active":true}')
       const exported = JSON.parse(exportSettingsJson(DEFAULT_SETTINGS))
-      expect(Object.keys(exported).sort()).toEqual(['app', 'version', ...SETTINGS_KEYS].sort())
+      // 言語(locale)は書き出しに含めない(Issue #208。取り込みで言語が変わらないように)
+      expect(Object.keys(exported).sort()).toEqual(
+        ['app', 'version', ...SETTINGS_KEYS.filter((k) => k !== 'locale')].sort(),
+      )
       expect(JSON.stringify(exported)).not.toContain('AAAA')
       expect(JSON.stringify(exported)).not.toContain('active')
     })
@@ -425,7 +433,8 @@ describe('saveSettings', () => {
       }
       for (const which of ['min', 'mid', 'max'] as const) {
         const settings: Settings = { ...DEFAULT_SETTINGS }
-        for (const key of numberKeys) (settings as unknown as Record<string, unknown>)[key] = pick(key, which)
+        for (const key of numberKeys)
+          (settings as unknown as Record<string, unknown>)[key] = pick(key, which)
         // 語の区切りは文字の確定 + 余白以上(取り込み後の正規化の結果と同じ形)
         const expected = normalizeSettings(settings)
         const back = roundtrip(expected)
@@ -441,8 +450,30 @@ describe('saveSettings', () => {
           expect(roundtrip(settings), `${key}=${option}`).toEqual({ ok: true, settings })
         }
       }
-      const flags = { hapticsEnabled: false, morseEnabled: true, auditoryScan: true, highContrast: true }
-      const all = { ...DEFAULT_SETTINGS, ...flags, intervalMs: 2000, headHoldMultiplier: 2, debounceMs: 700, minHoldMs: 300, morseDashMs: 700, morseLetterGapMs: 1800, morseWordGapMs: 5000, activateOn: 'release', pressMode: 'anywhere', hapticsStrength: 'strong', scanSignalMode: 'off', voiceMode: 'full', fontSize: 'large', theme: 'dark' } as Settings
+      const flags = {
+        hapticsEnabled: false,
+        morseEnabled: true,
+        auditoryScan: true,
+        highContrast: true,
+      }
+      const all = {
+        ...DEFAULT_SETTINGS,
+        ...flags,
+        intervalMs: 2000,
+        headHoldMultiplier: 2,
+        debounceMs: 700,
+        minHoldMs: 300,
+        morseDashMs: 700,
+        morseLetterGapMs: 1800,
+        morseWordGapMs: 5000,
+        activateOn: 'release',
+        pressMode: 'anywhere',
+        hapticsStrength: 'strong',
+        scanSignalMode: 'off',
+        voiceMode: 'full',
+        fontSize: 'large',
+        theme: 'dark',
+      } as Settings
       expect(roundtrip(all)).toEqual({ ok: true, settings: all })
     })
 
@@ -458,7 +489,12 @@ describe('saveSettings', () => {
     })
 
     it('取り込み後の正規化が、文字の間隔との組み合わせで語の間隔を引き上げる', () => {
-      const text = JSON.stringify({ app: 'libra', version: 1, morseLetterGapMs: 3000, morseWordGapMs: 1500 })
+      const text = JSON.stringify({
+        app: 'libra',
+        version: 1,
+        morseLetterGapMs: 3000,
+        morseWordGapMs: 1500,
+      })
       const back = parseBackup(text)
       expect(back.ok && back.settings.morseWordGapMs).toBe(3500)
     })
@@ -484,7 +520,10 @@ describe('saveSettings', () => {
         ['空配列', []],
       ]
       it.each(cases)('%s', (_name, list) => {
-        const settings = { ...DEFAULT_SETTINGS, phrases: { painLocation: list } } as unknown as Settings
+        const settings = {
+          ...DEFAULT_SETTINGS,
+          phrases: { painLocation: list },
+        } as unknown as Settings
         const result = parseBackup(exportSettingsJson(settings))
         expect(result.ok).toBe(true)
         // ファイルの中身は、リロード後にアプリが実際に使う内容(正規化後)と一致する
@@ -498,8 +537,14 @@ describe('saveSettings', () => {
         expect(parseBackup(unknown)).toEqual({ ok: false, reason: 'invalid' })
         // 全グループ = PHRASE_GROUPS の 8 件(#203 段階 3 で reply / replyMore / replyMore2 が増えた)
         const all = {
-          reply: [], replyMore: [], replyMore2: [],
-          feelings: [], discomfort: [], painLocation: [], discomfortOther: [], moodRequest: [],
+          reply: [],
+          replyMore: [],
+          replyMore2: [],
+          feelings: [],
+          discomfort: [],
+          painLocation: [],
+          discomfortOther: [],
+          moodRequest: [],
         }
         const text = JSON.stringify({ app: 'libra', version: 1, phrases: all })
         expect(parseBackup(text).ok).toBe(true)
@@ -508,23 +553,30 @@ describe('saveSettings', () => {
       it('TC-11: parseBackup は全 8 グループのバックアップを受け入れる(#203 段階 3)', () => {
         const one = (id: string) => [{ id, label: 'x', text: 'x。' }]
         const phrases = {
-          reply: one('r1'), replyMore: one('r2'), replyMore2: one('r3'),
-          feelings: one('f1'), discomfort: one('d1'), painLocation: one('p1'),
-          discomfortOther: one('d2'), moodRequest: one('m1'),
+          reply: one('r1'),
+          replyMore: one('r2'),
+          replyMore2: one('r3'),
+          feelings: one('f1'),
+          discomfort: one('d1'),
+          painLocation: one('p1'),
+          discomfortOther: one('d2'),
+          moodRequest: one('m1'),
         }
         const text = JSON.stringify({ app: 'libra', version: 1, phrases })
         const result = parseBackup(text)
         expect(result.ok).toBe(true)
         if (result.ok) {
-          expect(Object.keys(result.settings.phrases).sort()).toEqual(
-            Object.keys(phrases).sort(),
-          )
+          expect(Object.keys(result.settings.phrases).sort()).toEqual(Object.keys(phrases).sort())
         }
       })
 
       it('TC-11: 段階 3 以前のバックアップ(旧 5 グループだけ)も受け入れる', () => {
         const all = {
-          feelings: [], discomfort: [], painLocation: [], discomfortOther: [], moodRequest: [],
+          feelings: [],
+          discomfort: [],
+          painLocation: [],
+          discomfortOther: [],
+          moodRequest: [],
         }
         const text = JSON.stringify({ app: 'libra', version: 1, phrases: all })
         expect(parseBackup(text).ok).toBe(true)
@@ -532,7 +584,9 @@ describe('saveSettings', () => {
 
       it('TC-11: 旧グループ名 comfort を含むバックアップは invalid', () => {
         const text = JSON.stringify({
-          app: 'libra', version: 1, phrases: { comfort: [] },
+          app: 'libra',
+          version: 1,
+          phrases: { comfort: [] },
         })
         expect(parseBackup(text)).toEqual({ ok: false, reason: 'invalid' })
       })
@@ -606,9 +660,7 @@ describe('saveSettings', () => {
 
     it('scanSignalMode の不正値は、今の設定(base)の値のままになる', () => {
       const base = { ...DEFAULT_SETTINGS, scanSignalMode: 'off' as const }
-      expect(normalizeSettings({ scanSignalMode: 'sometimes' }, base).scanSignalMode).toBe(
-        'off',
-      )
+      expect(normalizeSettings({ scanSignalMode: 'sometimes' }, base).scanSignalMode).toBe('off')
       expect(normalizeSettings({}, base).scanSignalMode).toBe('off')
     })
 
@@ -713,7 +765,9 @@ describe('Issue #117: resetSettingsSection(タブごとに初期値へ戻す)', 
     theme: 'dark',
     highContrast: true,
     phrases: { moodRequest: [{ id: 'x', label: 'えっくす', text: 'えっくす。' }] },
+    phrasesEn: { moodRequest: [{ id: 'x', label: 'ecks', text: 'ecks.' }] },
     phrasesVersion: 0,
+    locale: 'en',
   }
   const SECTIONS = Object.keys(SETTINGS_SECTION_KEYS) as SettingsSection[]
   const ALL_KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]
@@ -753,9 +807,11 @@ describe('Issue #117: resetSettingsSection(タブごとに初期値へ戻す)', 
       ['voiceMode', 'hapticsEnabled', 'hapticsStrength', 'scanSignalMode'].sort(),
     )
     expect([...SETTINGS_SECTION_KEYS.display].sort()).toEqual(
-      ['fontSize', 'theme', 'highContrast'].sort(),
+      ['fontSize', 'theme', 'highContrast', 'locale'].sort(),
     )
-    expect([...SETTINGS_SECTION_KEYS.phrases].sort()).toEqual(['phrases', 'phrasesVersion'].sort())
+    expect([...SETTINGS_SECTION_KEYS.phrases].sort()).toEqual(
+      ['phrases', 'phrasesEn', 'phrasesVersion'].sort(),
+    )
   })
 
   it.each(['scan', 'input', 'feedback', 'display', 'phrases'] as const)(

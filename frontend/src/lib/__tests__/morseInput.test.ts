@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMorseInput, type MorseInputConfig } from '../morseInput'
 import { MORSE_WORD_SEPARATOR, type MorseEvent, type MorseState, type MorseSymbol } from '../morse'
+import { setLocale } from '../i18n'
 
 const config: MorseInputConfig = {
   noiseMs: 30,
@@ -338,5 +339,56 @@ describe('morseInput: SOS は休まず続けた符号の末尾だけ(Issue #57)'
       vi.advanceTimersByTime(1600)
       expect(h.events).toEqual([{ type: 'send', text: 'あ' }])
     })
+  })
+})
+
+// Issue #208 レビュー round 2 (M1): 英語では短点5つが「5」になり、exit は短点8つ。
+// 実際の押下/解放と時計(createMorseInput の commit 経路)で確認する
+describe('morseInput: 英語の操作符号(Issue #208 round 2)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+  })
+  afterEach(() => {
+    setLocale('ja')
+    vi.useRealTimers()
+  })
+
+  const sendSymbols = (h: ReturnType<typeof setup>, code: string, gapMs = 150) => {
+    for (const symbol of code) {
+      h.press(symbol === '-' ? 600 : 100)
+      vi.advanceTimersByTime(gapMs)
+    }
+  }
+
+  it('英語: 短点5つは exit にならず、確定すると「5」になる', () => {
+    setLocale('en')
+    const h = setup()
+    h.input.start('')
+    sendSymbols(h, '.....')
+    expect(h.events).toEqual([])
+    vi.advanceTimersByTime(1600)
+    expect(h.events).toEqual([])
+    expect(h.last().text).toBe('5')
+  })
+
+  it('英語: 短点8つは確定待ちのあと exit になる', () => {
+    setLocale('en')
+    const h = setup()
+    h.input.start('')
+    sendSymbols(h, '........')
+    expect(h.events).toEqual([])
+    vi.advanceTimersByTime(1600)
+    expect(h.events).toEqual([{ type: 'exit' }])
+  })
+
+  it('日本語: 短点5つは従来どおり確定待ちのあと exit になる(回帰)', () => {
+    setLocale('ja')
+    const h = setup()
+    h.input.start('')
+    sendSymbols(h, '.....')
+    expect(h.events).toEqual([])
+    vi.advanceTimersByTime(1600)
+    expect(h.events).toEqual([{ type: 'exit' }])
   })
 })

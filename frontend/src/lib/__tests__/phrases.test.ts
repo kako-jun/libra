@@ -115,17 +115,17 @@ describe('緊急と取り違える項目・画面の項目数', () => {
     ['テレビ', '緊急です。来てください。'],
     ['テレビ', '緊急です。来て ください'],
   ])('ラベル「%s」/ 全文「%s」は表示に使えない', (label, text) => {
-    expect(phraseProblem({ id: 'a', label, text })).not.toBeNull()
+    expect(phraseProblem({ id: 'a', label, text }, 'ja')).not.toBeNull()
   })
 
   it('全角のはい・いいえも予約ラベルとして弾く', () => {
-    expect(phraseProblem({ id: 'a', label: 'はい', text: 'x' })).not.toBeNull()
-    expect(phraseProblem({ id: 'a', label: ' いいえ ', text: 'x' })).not.toBeNull()
+    expect(phraseProblem({ id: 'a', label: 'はい', text: 'x' }, 'ja')).not.toBeNull()
+    expect(phraseProblem({ id: 'a', label: ' いいえ ', text: 'x' }, 'ja')).not.toBeNull()
   })
 
   it('「取り消し」は予約ラベルではない。その名前のフレーズを作れて、画面の項目になる(Issue #125)', () => {
     const phrase = { id: 'custom-1', label: '取り消し', text: 'さっきのは取り消します。' }
-    expect(phraseProblem(phrase)).toBeNull()
+    expect(phraseProblem(phrase, 'ja')).toBeNull()
     const phrases = normalizePhraseSets({ moodRequest: [phrase] })
     expect(phrasesFor('moodRequest', phrases).map((p) => p.label)).toEqual(['取り消し'])
     const item = buildMenu('requests', { phrases }).find((i) => i.label === '取り消し')
@@ -133,7 +133,7 @@ describe('緊急と取り違える項目・画面の項目数', () => {
   })
 
   it('普通のフレーズは使える', () => {
-    expect(phraseProblem({ id: 'a', label: 'テレビ', text: 'テレビを見たいです' })).toBeNull()
+    expect(phraseProblem({ id: 'a', label: 'テレビ', text: 'テレビを見たいです' }, 'ja')).toBeNull()
   })
 
   it('長さの丸めは絵文字を途中で切らない', () => {
@@ -223,7 +223,8 @@ describe('composePainText(痛みの強さ)', () => {
   it('既定の痛い場所はすべて強さを入れられる(「痛いです」を含む)', () => {
     // 胸(painLocation)と細かい部位 30 か所の全部(#203 段階 5)
     for (const group of PAIN_PHRASE_GROUPS) {
-      for (const p of DEFAULT_PHRASES[group]) expect(p.text, `${group}/${p.id}`).toContain('痛いです')
+      for (const p of DEFAULT_PHRASES[group])
+        expect(p.text, `${group}/${p.id}`).toContain('痛いです')
     }
   })
 
@@ -334,9 +335,9 @@ describe('missingDefaultPhrases(#203 段階 8: 編集済みのまとまりで出
     const saved = DEFAULT_PHRASES.discomfortOther.map((p) =>
       p.id === 'feverish' ? { ...p, label: '' } : p,
     )
-    expect(missingDefaultPhrases('discomfortOther', { discomfortOther: saved }).map((p) => p.id)).toEqual([
-      'feverish',
-    ])
+    expect(
+      missingDefaultPhrases('discomfortOther', { discomfortOther: saved }).map((p) => p.id),
+    ).toEqual(['feverish'])
   })
 
   it('既定の id で表示に使える保存値があれば、その既定は欠けに数えない', () => {

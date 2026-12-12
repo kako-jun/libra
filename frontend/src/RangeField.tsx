@@ -1,4 +1,5 @@
 import { createUniqueId, type JSX } from 'solid-js'
+import { tx } from './lib/i18n'
 
 interface RangeFieldProps {
   /** 矢印の読み上げ名に使う設定名(「<name>を減らす」「<name>を増やす」) */
@@ -37,7 +38,7 @@ export default function RangeField(props: RangeFieldProps) {
         <button
           type="button"
           class="caregiver-range-step"
-          aria-label={`${props.name}を減らす`}
+          aria-label={tx('{name}を減らす', { name: props.name })}
           disabled={props.value <= lowest()}
           onClick={() => stepBy(-1)}
         >
@@ -62,7 +63,7 @@ export default function RangeField(props: RangeFieldProps) {
         <button
           type="button"
           class="caregiver-range-step"
-          aria-label={`${props.name}を増やす`}
+          aria-label={tx('{name}を増やす', { name: props.name })}
           disabled={props.value >= props.max}
           onClick={() => stepBy(1)}
         >

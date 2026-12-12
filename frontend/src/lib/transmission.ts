@@ -13,7 +13,8 @@ import {
   type ScreenId,
   type Tone,
 } from './menus'
-import { EMERGENCY_MESSAGE } from './phrases'
+import { emergencyMessage } from './phrases'
+import { t, tx } from './i18n'
 import {
   EMERGENCY_DETAIL_MAX_LENGTH,
   EMERGENCY_DETAILS_MAX_COUNT,
@@ -25,16 +26,20 @@ import type { FeedbackEvent } from './feedback'
 export const DEFAULT_MESSAGE = '選んだ内容がここに大きく出ます。'
 /** 本人が緊急を解除したときに伝達欄へ出す文(Issue #108) */
 export const EMERGENCY_RELEASED_MESSAGE = '緊急を解除しました。'
+/** 伝達欄の初期文を現在の言語で返す(Issue #208)。defaultMessage() は日本語の正本 */
+export const defaultMessage = (): string => tx(DEFAULT_MESSAGE)
 /**
  * 本人が緊急を解除したときの伝達文。選んだ詳細があれば文に含め、解除した後も緊急の中身が分かるようにする
  * (例「緊急を解除しました。息ができない・痛いと伝えていました。」)。詳細が無ければ「緊急を解除しました。」
  */
 export const emergencyReleasedMessage = (details: readonly string[]) =>
   details.length === 0
-    ? EMERGENCY_RELEASED_MESSAGE
-    : `緊急を解除しました。${details.join('・')}と伝えていました。`
+    ? tx(EMERGENCY_RELEASED_MESSAGE)
+    : t('緊急を解除しました。{details}と伝えていました。', {
+        details: details.map((d) => tx(d)).join(tx('・')),
+      })
 /** 緊急の詳細を伝達履歴に積むときの文(読み上げと同じ、緊急の主文(EMERGENCY_MESSAGE)＋詳細) */
-export const emergencyDetailHistoryText = (label: string) => `${EMERGENCY_MESSAGE}${label}`
+export const emergencyDetailHistoryText = (label: string) => `${emergencyMessage()}${tx(label)}`
 /** 振り返れる伝達の件数の上限(Issue #120)。古いものから捨てる */
 export const HISTORY_MAX = 50
 
@@ -60,8 +65,10 @@ export interface HistoryEntry {
 export interface TransmissionState {
   /** いまの画面 */
   screen: ScreenId
-  /** 直前に伝えたこと(伝達欄の最新)。何も伝えていないときは DEFAULT_MESSAGE */
-  message: string
+  /** 直前に伝えたこと(伝達欄の最新)。何も伝えていないときは null(初期文の文字列では
+   * 持たない。言語を切り替えても「何も伝えていない」ことが構造で分かるようにするため。
+   * 表示側は null のとき現在の言語の defaultMessage() を出す) */
+  message: string | null
   /** 直前に伝えたことの色 */
   messageTone: Tone
   /** 伝達履歴(古い順)。端末のメモリ内だけに持ち、保存しない */
@@ -137,7 +144,7 @@ const result = (
 export function initialTransmissionState(restored: EmergencyState | null): TransmissionState {
   return {
     screen: 'home',
-    message: restored?.sub ?? DEFAULT_MESSAGE,
+    message: restored?.sub ?? null,
     messageTone: restored?.subTone ?? 'neutral',
     history: restored?.sub
       ? [{ text: restored.sub, tone: restored.subTone ?? 'neutral', emergency: false }]
@@ -160,7 +167,12 @@ export function initialTransmissionState(restored: EmergencyState | null): Trans
 }
 
 /** 履歴へ1件積む(上限を超えたら古いものから捨てる)。表示は必ず最新(0)に戻す */
-function pushHistory(state: TransmissionState, text: string, tone: Tone, emergency = false): TransmissionState {
+function pushHistory(
+  state: TransmissionState,
+  text: string,
+  tone: Tone,
+  emergency = false,
+): TransmissionState {
   return {
     ...state,
     history: [...state.history, { text, tone, emergency }].slice(-HISTORY_MAX),
@@ -192,7 +204,7 @@ export function goToScreen(state: TransmissionState, next: ScreenId): Transition
 
 /** 「もう一度」で伝え直せるものがあるか(直前の伝達、または緊急の呼び出し) */
 export const canRepeat = (state: TransmissionState): boolean =>
-  state.message !== DEFAULT_MESSAGE || state.emergencyActive
+  state.message !== null || state.emergencyActive
 
 /**
  * 通常の伝達完了。緊急状態は専用領域に残したまま、後続伝達を別の結果領域へ出す。
@@ -219,10 +231,7 @@ export function completeTransmission(
     const home = goToScreen(moved, 'home')
     return result(
       home.state,
-      [
-        { type: 'announce', text, shortText: text },
-        ...home.effects,
-      ],
+      [{ type: 'announce', text, shortText: text }, ...home.effects],
       home.screenChanged,
     )
   }
@@ -230,10 +239,7 @@ export function completeTransmission(
   const home = goToScreen(shown, 'home')
   return result(
     home.state,
-    [
-      { type: 'announce', text, shortText: text },
-      ...home.effects,
-    ],
+    [{ type: 'announce', text, shortText: text }, ...home.effects],
     home.screenChanged,
   )
 }
@@ -255,27 +261,40 @@ export function raiseEmergency(state: TransmissionState, rawDetail?: string): Tr
   next = clearRepeatMarks(next)
   if (!alreadyActive) {
     // 緊急の呼び出しを伝達履歴に積む。本人が後で解除しても、後から来た介助者が矢印で振り返れる
-    next = pushHistory(next, EMERGENCY_MESSAGE, 'urgent', true)
-    next = { ...next, emergencyDetails: [], emergencySub: null, message: DEFAULT_MESSAGE, messageTone: 'neutral' }
+    next = pushHistory(next, emergencyMessage(), 'urgent', true)
+    next = {
+      ...next,
+      emergencyDetails: [],
+      emergencySub: null,
+      message: null,
+      messageTone: 'neutral',
+    }
     // 詳細つきで立つときは、主文と詳細を 1 つの文で読む(2 回に分けると後の読み上げが前を切る)
     effects.push({
       type: 'announce',
-      text: detail === undefined ? EMERGENCY_MESSAGE : `${EMERGENCY_MESSAGE}${detail}`,
-      shortText: EMERGENCY_MESSAGE,
+      text: detail === undefined ? emergencyMessage() : `${emergencyMessage()}${tx(detail)}`,
+      shortText: emergencyMessage(),
     })
   } else if (detail === undefined) {
     effects.push({ type: 'feedback', event: 'emergency' })
   } else {
     // 詳細を足すのは自分で選んだ操作なので、振動の合図は出さない(Issue #219)。
     // 読み上げでだけ知らせる
-    effects.push({ type: 'announce', text: `${EMERGENCY_MESSAGE}${detail}`, shortText: detail })
+    effects.push({
+      type: 'announce',
+      text: `${emergencyMessage()}${tx(detail)}`,
+      shortText: tx(detail),
+    })
   }
   if (detail === undefined) {
     const moved = goToScreen(next, 'urgentDetail')
     return result(moved.state, [...effects, ...moved.effects], moved.screenChanged)
   }
   // S1: 見出しは変えず、詳細を積み上げ式(重複なし)で見出し下に表示する。同じ言葉は二重に積まない
-  if (!next.emergencyDetails.includes(detail) && next.emergencyDetails.length < EMERGENCY_DETAILS_MAX_COUNT) {
+  if (
+    !next.emergencyDetails.includes(detail) &&
+    next.emergencyDetails.length < EMERGENCY_DETAILS_MAX_COUNT
+  ) {
     next = { ...next, emergencyDetails: [...next.emergencyDetails, detail] }
     // 詳細も伝達履歴に積む(解除の後でも、何が起きたかを介助者が振り返れる)
     next = pushHistory(next, emergencyDetailHistoryText(detail), 'urgent', true)
@@ -294,7 +313,10 @@ export function raiseEmergency(state: TransmissionState, rawDetail?: string): Tr
  * 解除では出す(緊急の一生の一部)。本人による解除は自分で選んだ操作なので出さない
  * (withClearedFeedback = false。本人による解除は releaseEmergency が使う)
  */
-export function clearEmergency(state: TransmissionState, withClearedFeedback = true): TransitionResult {
+export function clearEmergency(
+  state: TransmissionState,
+  withClearedFeedback = true,
+): TransitionResult {
   const next = clearRepeatMarks({
     ...state,
     repeatTargetsEmergency: false,
@@ -302,7 +324,7 @@ export function clearEmergency(state: TransmissionState, withClearedFeedback = t
     emergencyDetails: [],
     emergencySub: null,
     historyBack: 0,
-    message: DEFAULT_MESSAGE,
+    message: null,
     messageTone: 'neutral',
   })
   // 画面遷移はしないので screenChanged は false(既定値)
@@ -333,18 +355,24 @@ function releaseEmergency(state: TransmissionState): TransitionResult {
 function repeatTransmission(state: TransmissionState): TransitionResult {
   let next: TransmissionState = { ...state, historyBack: 0 }
   const effects: TransmissionEffect[] = []
-  if (next.message !== DEFAULT_MESSAGE && !(next.emergencyActive && next.repeatTargetsEmergency)) {
+  const lastMessage = next.message
+  if (lastMessage !== null && !(next.emergencyActive && next.repeatTargetsEmergency)) {
     // 直前の伝達の出し直しは自分で選んだ操作なので、振動の合図は出さない(Issue #219)。
     // 読み上げと表示の点滅で伝える
-    effects.push({ type: 'announce', text: next.message, shortText: next.message })
-    next = { ...next, repeatedMessage: true, repeatedEmergency: false, repeatPulse: next.repeatPulse + 1 }
+    effects.push({ type: 'announce', text: lastMessage, shortText: lastMessage })
+    next = {
+      ...next,
+      repeatedMessage: true,
+      repeatedEmergency: false,
+      repeatPulse: next.repeatPulse + 1,
+    }
   } else if (next.emergencyActive) {
     const details = next.emergencyDetails
     effects.push({ type: 'feedback', event: 'emergency' })
     effects.push({
       type: 'announce',
-      text: `${EMERGENCY_MESSAGE}${details.join('、')}`,
-      shortText: EMERGENCY_MESSAGE,
+      text: `${emergencyMessage()}${details.map((d) => tx(d)).join(tx('、'))}`,
+      shortText: emergencyMessage(),
     })
     next = { ...next, repeatedEmergency: true, repeatPulse: next.repeatPulse + 1 }
   }
@@ -396,7 +424,12 @@ export function runMenuAction(state: TransmissionState, item: MenuItem): Transit
       // 強さの画面の「戻る」で戻れるよう、いまの画面(選んだ画面)を一緒に覚える(#203 段階 5)
       const chosen: TransmissionState = {
         ...state,
-        painChoice: { label: action.label, text: action.text, tone: action.tone, from: state.screen },
+        painChoice: {
+          label: action.label,
+          text: action.text,
+          tone: action.tone,
+          from: state.screen,
+        },
       }
       return goToScreen(chosen, 'painIntensity')
     }
@@ -409,10 +442,7 @@ export function runMenuAction(state: TransmissionState, item: MenuItem): Transit
       const moved = goToScreen(appended, 'letters')
       return result(
         moved.state,
-        [
-          { type: 'announce', text: action.char, shortText: action.char },
-          ...moved.effects,
-        ],
+        [{ type: 'announce', text: action.char, shortText: action.char }, ...moved.effects],
         moved.screenChanged,
       )
     }
@@ -434,9 +464,7 @@ export function runMenuAction(state: TransmissionState, item: MenuItem): Transit
  * 最新は緊急の記録ではない最後の伝達(緊急中は、直前の伝達の後に詳細の記録が続くことがある)
  */
 export const liveIndex = (state: TransmissionState): number =>
-  state.message === DEFAULT_MESSAGE
-    ? -1
-    : state.history.findLastIndex((entry) => !entry.emergency)
+  state.message === null ? -1 : state.history.findLastIndex((entry) => !entry.emergency)
 
 /** いまの最新を除いた、振り返れる伝達(古い順) */
 export const olderEntries = (state: TransmissionState): HistoryEntry[] =>
@@ -475,11 +503,27 @@ export function applyIdleLap(
   if (state.screen === 'home' || state.screen === 'morse') {
     return { state, effects: [], screenChanged: false, returnedHome: false }
   }
-  if (held) return { state: { ...state, idleSteps: 0 }, effects: [], screenChanged: false, returnedHome: false }
+  if (held)
+    return {
+      state: { ...state, idleSteps: 0 },
+      effects: [],
+      screenChanged: false,
+      returnedHome: false,
+    }
   const lap = advanceIdleSteps(state.idleSteps, itemCount)
   if (!lap.returnHome) {
-    return { state: { ...state, idleSteps: lap.steps }, effects: [], screenChanged: false, returnedHome: false }
+    return {
+      state: { ...state, idleSteps: lap.steps },
+      effects: [],
+      screenChanged: false,
+      returnedHome: false,
+    }
   }
   const home = goToScreen({ ...state, idleSteps: lap.steps }, 'home')
-  return { state: home.state, effects: home.effects, screenChanged: home.screenChanged, returnedHome: true }
+  return {
+    state: home.state,
+    effects: home.effects,
+    screenChanged: home.screenChanged,
+    returnedHome: true,
+  }
 }

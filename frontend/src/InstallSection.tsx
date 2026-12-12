@@ -7,6 +7,7 @@ import {
   type InstallGuide,
   type InstallState,
 } from './lib/install'
+import { tx } from './lib/i18n'
 
 const STEPS: Record<InstallGuide, readonly string[]> = {
   ios: ['共有ボタンを押します。', '「ホーム画面に追加」を選びます。', '「追加」を押します。'],
@@ -47,25 +48,25 @@ export default function InstallSection() {
               <span class="caregiver-status-mark" aria-hidden="true">
                 ✓
               </span>
-              <span class="caregiver-status-text">アプリはインストール済みです。</span>
+              <span class="caregiver-status-text">{tx('アプリはインストール済みです。')}</span>
             </p>
           </Match>
           <Match when={state() === 'prompt'}>
-            <p class="caregiver-lead">この端末にアプリとしてインストールできます。</p>
+            <p class="caregiver-lead">{tx('この端末にアプリとしてインストールできます。')}</p>
             <div class="phrase-actions">
               <button
                 type="button"
                 class="caregiver-action install-button"
                 onClick={() => void promptInstall()}
               >
-                アプリをインストール
+                {tx('アプリをインストール')}
               </button>
             </div>
           </Match>
           <Match when={state() === 'manual'}>
-            <p class="caregiver-lead">アプリとしてインストールする手順です。</p>
+            <p class="caregiver-lead">{tx('アプリとしてインストールする手順です。')}</p>
             <ul class="install-steps">
-              <For each={STEPS[getInstallGuide()]}>{(step) => <li>{step}</li>}</For>
+              <For each={STEPS[getInstallGuide()]}>{(step) => <li>{tx(step)}</li>}</For>
             </ul>
           </Match>
         </Switch>

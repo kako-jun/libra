@@ -9,7 +9,6 @@ import {
   MAX_PHRASES_PER_GROUP,
   PAIN_PHRASE_GROUPS,
   PHRASE_GROUPS,
-  PHRASE_GROUP_LABELS,
   PHRASE_LABEL_MAX,
   PHRASE_TEXT_MAX,
   SCREEN_ITEM_LIMIT,
@@ -22,7 +21,9 @@ import {
   type Phrase,
   type PhraseGroup,
 } from './lib/phrases'
-import type { Settings } from './lib/settings'
+import { phraseSetsForLocale, type Settings } from './lib/settings'
+import { locale as localeSignal, t, tx } from './lib/i18n'
+import { phraseGroupLabel } from './lib/phrases'
 
 /**
  * 編集先の一覧(Issue #145)。ホームからのパネルの階層を字下げで示す。name は実際のパネル名。
@@ -121,7 +122,7 @@ function PhraseTargetList(props: {
           <li>
             <Show
               when={node.group}
-              fallback={<span class="phrase-target-parent">{node.name}</span>}
+              fallback={<span class="phrase-target-parent">{tx(node.name)}</span>}
             >
               {(target) => (
                 <label class="phrase-target-option">
@@ -129,11 +130,11 @@ function PhraseTargetList(props: {
                     type="radio"
                     name="phrase-target"
                     value={target()}
-                    aria-label={PHRASE_GROUP_LABELS[target()]}
+                    aria-label={phraseGroupLabel(target())}
                     checked={props.selected === target()}
                     onChange={() => props.onSelect(target())}
                   />
-                  <span>{node.name}</span>
+                  <span>{tx(node.name)}</span>
                 </label>
               )}
             </Show>
@@ -160,20 +161,24 @@ interface PhraseEditorProps {
 
 export default function PhraseEditor(props: PhraseEditorProps) {
   const [group, setGroup] = createSignal<PhraseGroup>('discomfort')
-  const overGroups = () => PHRASE_GROUPS.filter((g) => isOverItemLimit(g, props.settings.phrases))
+  // 編集は言語ごとに分けて持つ(Issue #208)。日本語の編集は settings.phrases、英語は settings.phrasesEn
+  const sets = () => phraseSetsForLocale(props.settings, localeSignal())
+  const overGroups = () => PHRASE_GROUPS.filter((g) => isOverItemLimit(g, sets(), localeSignal()))
 
   // 編集中のまとまりで、編集したために出ていない既定の言葉(#203 段階 8)
-  const missingDefaults = () => missingDefaultPhrases(group(), props.settings.phrases)
+  const missingDefaults = () => missingDefaultPhrases(group(), sets(), localeSignal())
   const missingUrgent = () => missingDefaults().filter((p) => p.tone === 'urgent')
 
   // 編集中の一覧。編集が無いグループは既定値(編集した時点で既定のコピーから始める)
-  const list = () => phrasesFor(group(), props.settings.phrases)
+  const list = () => phrasesFor(group(), sets(), localeSignal())
 
-  const save = (next: Phrase[]) =>
-    props.updateSettings({ phrases: { ...props.settings.phrases, [group()]: next } })
+  const save = (next: Phrase[]) => {
+    const merged = { ...sets(), [group()]: next }
+    props.updateSettings(localeSignal() === 'en' ? { phrasesEn: merged } : { phrases: merged })
+  }
 
   // 編集中に空欄になった項目も一覧には残す(消さずに入力を続けられる)。表示には使われない。
-  const editable = () => props.settings.phrases[group()] ?? list()
+  const editable = () => sets()[group()] ?? list()
 
   const update = (index: number, patch: Partial<Phrase>) =>
     save(
@@ -204,14 +209,15 @@ export default function PhraseEditor(props: PhraseEditorProps) {
   }
 
   return (
-    <section class="phrase-editor" aria-label="フレーズ編集">
+    <section class="phrase-editor" aria-label={t('フレーズ編集')}>
       <p class="phrase-note">
-        緊急・戻る・はい・いいえ・続けて/やめて/変えて
-        の位置と内容は変えられません。ここで編集できるのは下のフレーズだけです。
+        {t(
+          '緊急・戻る・はい・いいえ・続けて/やめて/変えて の位置と内容は変えられません。ここで編集できるのは下のフレーズだけです。',
+        )}
       </p>
 
       <div class="phrase-target">
-        <span id="phrase-target-label">編集する画面</span>
+        <span id="phrase-target-label">{t('編集する画面')}</span>
         <div role="radiogroup" aria-labelledby="phrase-target-label">
           <PhraseTargetList nodes={PHRASE_TARGET_TREE} selected={group()} onSelect={setGroup} />
         </div>
@@ -219,16 +225,17 @@ export default function PhraseEditor(props: PhraseEditorProps) {
 
       <Show when={PAIN_PHRASE_GROUPS.includes(group())}>
         <p class="phrase-note">
-          痛い場所を選ぶと、続けて強さを選びます。強さは「場所だけ・少し・かなり・とても」の4つです。伝える文に
-          「痛いです」を含めると「胸がとても痛いです。」のように強さが入ります。含まない文は、句点で終わるなら句点の前に「…変です、とても。」のように、句点がなければ末尾に、とてもと付きます。
+          {t(
+            '痛い場所を選ぶと、続けて強さを選びます。強さは「場所だけ・少し・かなり・とても」の4つです。伝える文に 「痛いです」を含めると「胸がとても痛いです。」のように強さが入ります。含まない文は、句点で終わるなら句点の前に「…変です、とても。」のように、句点がなければ末尾に、とてもと付きます。',
+          )}
         </p>
       </Show>
 
       <Show when={group() === 'painLocation'}>
         <p class="phrase-note">
-          この一覧から痛い画面に出るのは「胸」だけです。頭・首などのまとまりと細かい部位は、それぞれの編集先で編集します。編集先は、不快
-          › 痛い › 頭・首 などです。段階 5
-          より前に保存した一覧の胸以外の項目、たとえば頭・おなか・背中腰・手足・その他は、保存には残りますが画面には出ません。部位は新しいまとまりの画面に移りました。
+          {t(
+            'この一覧から痛い画面に出るのは「胸」だけです。頭・首などのまとまりと細かい部位は、それぞれの編集先で編集します。編集先は、不快 › 痛い › 頭・首 などです。段階 5 より前に保存した一覧の胸以外の項目、たとえば頭・おなか・背中腰・手足・その他は、保存には残りますが画面には出ません。部位は新しいまとまりの画面に移りました。',
+          )}
         </p>
       </Show>
 
@@ -237,32 +244,44 @@ export default function PhraseEditor(props: PhraseEditorProps) {
           「初期値に戻す」(タブ全体を戻す既存の操作)への案内だけを出す */}
       <Show when={missingDefaults().length > 0}>
         <p class="caregiver-status warn">
-          この画面の言葉は、この端末で編集してあります。そのため、あとから加わった次の言葉は出ていません:{' '}
-          {missingDefaults()
-            .map((p) => p.label)
-            .join('、')}
-          。
+          {t(
+            'この画面の言葉は、この端末で編集してあります。そのため、あとから加わった次の言葉は出ていません:{labels}。',
+            {
+              labels: missingDefaults()
+                .map((p) => tx(p.label))
+                .join(tx('、')),
+            },
+          )}
           <Show when={missingUrgent().length > 0}>
             {' '}
-            このうち
-            {missingUrgent()
-              .map((p) => `「${p.label}」`)
-              .join('・')}
-            は、押すと緊急になる言葉です。
+            {t('このうち{labels}は、押すと緊急になる言葉です。', {
+              labels: missingUrgent()
+                .map((p) => t('「{label}」', { label: tx(p.label) }))
+                .join(tx('・')),
+            })}
           </Show>{' '}
-          出ていない言葉を出すには、このタブの下にある「初期値に戻す」で、言葉を最初の並びに戻してください。ほかの画面で編集した言葉も、すべて最初の並びに戻ります。
+          {t(
+            '出ていない言葉を出すには、このタブの下にある「初期値に戻す」で、言葉を最初の並びに戻してください。ほかの画面で編集した言葉も、すべて最初の並びに戻ります。',
+          )}
         </p>
       </Show>
 
       <Show when={overGroups().length > 0}>
         <p class="caregiver-status warn" role="alert">
-          目安の {SCREEN_ITEM_LIMIT} 件を超えている画面があります:{' '}
-          {overGroups()
-            .map(
-              (g) => `${PHRASE_GROUP_LABELS[g]}は${screenItemCount(g, props.settings.phrases)}件`,
-            )
-            .join('、')}
-          。選ぶものが多すぎて緊急に届くまで時間がかかるため、件数を減らしてください。
+          {t(
+            '目安の {limit} 件を超えている画面があります:{list}。選ぶものが多すぎて緊急に届くまで時間がかかるため、件数を減らしてください。',
+            {
+              limit: SCREEN_ITEM_LIMIT,
+              list: overGroups()
+                .map((g) =>
+                  t('{group}は{count}件', {
+                    group: phraseGroupLabel(g),
+                    count: screenItemCount(g, sets(), localeSignal()),
+                  }),
+                )
+                .join(tx('、')),
+            },
+          )}
         </p>
       </Show>
 
@@ -271,8 +290,8 @@ export default function PhraseEditor(props: PhraseEditorProps) {
           {(phrase, index) => (
             <li class="phrase-row">
               <label>
-                <span>表示ラベル</span>
-                <span class="caregiver-hint">短く書いてください。</span>
+                <span>{t('表示ラベル')}</span>
+                <span class="caregiver-hint">{t('短く書いてください。')}</span>
                 <input
                   type="text"
                   maxLength={PHRASE_LABEL_MAX}
@@ -281,7 +300,7 @@ export default function PhraseEditor(props: PhraseEditorProps) {
                 />
               </label>
               <label>
-                <span>伝える文</span>
+                <span>{t('伝える文')}</span>
                 <input
                   type="text"
                   maxLength={PHRASE_TEXT_MAX}
@@ -293,31 +312,34 @@ export default function PhraseEditor(props: PhraseEditorProps) {
                 when={
                   PAIN_PHRASE_GROUPS.includes(group()) &&
                   phrase().text.trim() !== '' &&
-                  !phrase().text.includes('痛いです')
+                  !phrase().text.includes('痛いです') &&
+                  !phrase().text.includes('hurts')
                 }
               >
                 <p class="phrase-note" role="note">
-                  この文には「痛いです」が無いので、強さは「、とても」の形で付きます。句点で終わる文は句点の前に、句点がない文は末尾に付きます。
+                  {t(
+                    'この文には「痛いです」が無いので、強さは「、とても」の形で付きます。句点で終わる文は句点の前に、句点がない文は末尾に付きます。',
+                  )}
                 </p>
               </Show>
               {/* アイコンの付いた言葉には、その旨を常に出す(#203 §6.1)。
                   ラベルを書き換えると update() がアイコンを外す */}
               <Show when={phrase().icon}>
                 <p class="phrase-note" role="note">
-                  絵が付いています。ラベルを変えると外れます。
+                  {t('絵が付いています。ラベルを変えると外れます。')}
                 </p>
               </Show>
               {/* 赤い言葉(tone: 'urgent')は、項目の横に常に出す(menu-tree.md §4.4)。
                   ラベルや文を変えても tone は残るので、赤い既定の言葉は書き換えても赤いまま */}
               <Show when={phrase().tone === 'urgent'}>
                 <p class="phrase-note" role="note">
-                  押すと緊急になります。
+                  {t('押すと緊急になります。')}
                 </p>
               </Show>
-              <Show when={phraseProblem(phrase())}>
+              <Show when={phraseProblem(phrase(), localeSignal())}>
                 {(problem) => (
                   <p class="caregiver-status warn" role="note">
-                    このフレーズは表示されません: {problem()}
+                    {t('このフレーズは表示されません:')} {problem()}
                   </p>
                 )}
               </Show>
@@ -326,7 +348,7 @@ export default function PhraseEditor(props: PhraseEditorProps) {
                   type="button"
                   disabled={index === 0}
                   onClick={() => move(index, -1)}
-                  aria-label="上へ"
+                  aria-label={t('上へ')}
                 >
                   ↑
                 </button>
@@ -334,12 +356,12 @@ export default function PhraseEditor(props: PhraseEditorProps) {
                   type="button"
                   disabled={index === editable().length - 1}
                   onClick={() => move(index, 1)}
-                  aria-label="下へ"
+                  aria-label={t('下へ')}
                 >
                   ↓
                 </button>
-                <button type="button" onClick={() => remove(index)} aria-label="削除">
-                  削除
+                <button type="button" onClick={() => remove(index)} aria-label={t('削除')}>
+                  {t('削除')}
                 </button>
               </div>
             </li>
@@ -354,7 +376,7 @@ export default function PhraseEditor(props: PhraseEditorProps) {
           onClick={add}
           disabled={editable().length >= MAX_PHRASES_PER_GROUP}
         >
-          フレーズを追加
+          {t('フレーズを追加')}
         </button>
       </div>
     </section>

@@ -90,7 +90,10 @@ describe('Issue #46 EMERGENCY_MESSAGE は単一の正本', () => {
     expect(EMERGENCY_MESSAGE).toBe('緊急です。来てください。')
     const app = read('App.tsx')
     expect(app).not.toMatch(/const\s+EMERGENCY_MESSAGE\s*=/)
-    expect(app).toMatch(/import\s*\{[^}]*\bEMERGENCY_MESSAGE\b[^}]*\}\s*from\s*'\.\/lib\/phrases'/)
+    // Issue #208: App は言語に追従する emergencyMessage()(phrases.ts が正本)を import する
+    expect(app).toMatch(
+      /import\s*\{[^}]*\b(?:EMERGENCY_MESSAGE|emergencyMessage)\b[^}]*\}\s*from\s*'\.\/lib\/phrases'/,
+    )
     // 「緊急です。来てください」の直書きはどこにも無い(phrases.ts の定義だけ)
     for (const file of ['App.tsx', 'PhraseEditor.tsx', 'lib/menus.ts', 'lib/guidance.ts']) {
       expect(read(file), file).not.toContain('緊急です。来てください')
@@ -266,35 +269,35 @@ describe('Issue #46 phraseProblem', () => {
     '緊急です.来てください.',
   ]
   it.each(emergencyLike)('緊急文と同一視して拒否: 「%s」', (text) => {
-    expect(phraseProblem({ id: 'a', label: 'テスト', text })).toBe(
+    expect(phraseProblem({ id: 'a', label: 'テスト', text }, 'ja')).toBe(
       '緊急の表示と同じ文は使えません。',
     )
   })
 
   it('通常文は許可され、句点の有無で結果が変わらない', () => {
     for (const text of ['苦しいです', '苦しいです。', '苦しいです、助けて', 'ありがとう。']) {
-      expect(phraseProblem({ id: 'a', label: 'ラベル', text })).toBeNull()
+      expect(phraseProblem({ id: 'a', label: 'ラベル', text }, 'ja')).toBeNull()
     }
     for (const base of ['苦しいです', '来てください', '緊急です', '緊急です。来て']) {
-      const a = phraseProblem({ id: 'a', label: 'L', text: base })
-      const b = phraseProblem({ id: 'a', label: 'L', text: `${base}。` })
+      const a = phraseProblem({ id: 'a', label: 'L', text: base }, 'ja')
+      const b = phraseProblem({ id: 'a', label: 'L', text: `${base}。` }, 'ja')
       expect(b).toBe(a)
     }
   })
 
   it('既定フレーズは全て問題なし', () => {
     for (const g of PHRASE_GROUPS) {
-      for (const p of DEFAULT_PHRASES[g]) expect(phraseProblem(p), p.id).toBeNull()
+      for (const p of DEFAULT_PHRASES[g]) expect(phraseProblem(p, 'ja'), p.id).toBeNull()
     }
   })
 
   it('理由の文は句点で終わる', () => {
     const reasons = [
-      phraseProblem({ id: 'a', label: '', text: 'x' }),
-      phraseProblem({ id: 'a', label: 'x', text: ' ' }),
-      phraseProblem({ id: 'a', label: 'はい', text: 'x' }),
-      phraseProblem({ id: 'a', label: '緊急ボタン', text: 'x' }),
-      phraseProblem({ id: 'a', label: 'x', text: EMERGENCY_MESSAGE }),
+      phraseProblem({ id: 'a', label: '', text: 'x' }, 'ja'),
+      phraseProblem({ id: 'a', label: 'x', text: ' ' }, 'ja'),
+      phraseProblem({ id: 'a', label: 'はい', text: 'x' }, 'ja'),
+      phraseProblem({ id: 'a', label: '緊急ボタン', text: 'x' }, 'ja'),
+      phraseProblem({ id: 'a', label: 'x', text: EMERGENCY_MESSAGE }, 'ja'),
     ]
     for (const r of reasons) {
       expect(r).not.toBeNull()
@@ -445,17 +448,20 @@ describe('Issue #46 文言の規則(静的検査)', () => {
     // Issue #103: WAKE_LOCK_LABELS は介助者メニューと一緒に CaregiverMenu.tsx へ分離した
     const app = read('CaregiverMenu.tsx')
     expect(app).toMatch(/active: '画面を消さない設定: できています',/)
-    const bad = [...app.matchAll(/'画面を消さない設定: できていません — ([^']*)'/g)].map((m) => m[1])
+    const bad = [...app.matchAll(/'画面を消さない設定: できていません — ([^']*)'/g)].map(
+      (m) => m[1],
+    )
     expect(bad.length).toBe(3)
     for (const b of bad) expect(b.endsWith('。')).toBe(true)
   })
 
   it('データタブ(DataSection)の状態文は全て句点で終わる', () => {
     const src = read('DataSection.tsx')
-    const statuses = [...src.matchAll(/text: [`']([^`']*)[`'],?/g)].map((m) => m[1])
+    // Issue #208: 状態文は辞書引きの text: t('…') で出す形になったので、t( も許す
+    const statuses = [...src.matchAll(/text: (?:t\(\s*)?[`']([^`']*)[`'],?/g)].map((m) => m[1])
     expect(statuses.length).toBeGreaterThanOrEqual(5)
     for (const s of statuses) expect(endsWithKuten(s), s).toBe(true)
-    const messages = [...src.matchAll(/return '([^']*)'/g)].map((m) => m[1])
+    const messages = [...src.matchAll(/return (?:t\()?'([^']*)'\)?/g)].map((m) => m[1])
     expect(messages.length).toBe(6) // 失敗の理由別の文
     for (const s of messages) expect(endsWithKuten(s), s).toBe(true)
   })

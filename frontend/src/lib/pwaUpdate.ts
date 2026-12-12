@@ -8,6 +8,7 @@
 // （こちらは reload するだけ、あちらは判定を再計算するだけ）。
 
 import type { BusyLevel } from './appBusy'
+import { tx } from './i18n'
 
 /** reload ループ防止のクールダウン（ミリ秒）。 */
 export const UPDATE_COOLDOWN_MS = 10_000
@@ -124,8 +125,7 @@ export function createUpdateFlow(deps: UpdateFlowDeps): UpdateFlow {
       busy: deps.isBusy(),
       emergency: deps.isEmergency(),
     })
-    const isHard = (state: ReturnType<typeof stateNow>) =>
-      state.emergency || state.busy === 'hard'
+    const isHard = (state: ReturnType<typeof stateNow>) => state.emergency || state.busy === 'hard'
     const waitForIdle = () => {
       if (disposed) return
       const state = stateNow()
@@ -194,7 +194,7 @@ export function showUpdateOverlay(doc: Document = document): void {
   overlay.className = 'pwa-update-overlay'
   const message = doc.createElement('div')
   message.className = 'pwa-update-overlay-message'
-  message.textContent = UPDATE_OVERLAY_TEXT
+  message.textContent = tx(UPDATE_OVERLAY_TEXT)
   overlay.appendChild(message)
   doc.body.appendChild(overlay)
 }

@@ -11,19 +11,21 @@ import {
 import {
   buildMenu,
   buildScreenBreadcrumb,
-  LETTER_ROWS,
+  letterRows,
   PARENT_SCREEN,
-  SCREEN_GUIDANCE,
-  SCREEN_TITLES,
+  screenGuidance,
+  screenTitle,
   type PainChoice,
   type ScreenId,
   transmissionTone,
   type Tone,
 } from './lib/menus'
+import { detectLocale, locale as localeSignal, setLocale, speechLang, t, tx } from './lib/i18n'
 import { computeBusy, registerAppBusy } from './lib/appBusy'
 import { press, resync, startScan, tick, type ScanConfig, type ScanState } from './lib/scan'
 import {
   loadSettings,
+  phraseSetsForLocale,
   resetSettingsSection,
   saveSettings,
   type Settings,
@@ -47,13 +49,8 @@ import { lapProgress, timeProgress } from './lib/idleProgress'
 import { clearPhoto, fileToPhotoDataUrl, loadPhoto, savePhoto } from './lib/photo'
 import { fetchUsageCount } from './lib/appInfo'
 import { createSwitchInput } from './lib/switchInput'
-import { EMERGENCY_MESSAGE } from './lib/phrases'
-import {
-  EMERGENCY_REPEAT_MS,
-  canVibrate,
-  playFeedback,
-  type FeedbackEvent,
-} from './lib/feedback'
+import { emergencyMessage } from './lib/phrases'
+import { EMERGENCY_REPEAT_MS, canVibrate, playFeedback, type FeedbackEvent } from './lib/feedback'
 import { MORSE_MAX_HOLD_MS, createMorseInput } from './lib/morseInput'
 import {
   effectiveDashMs,
@@ -68,8 +65,8 @@ import { INITIAL_INPUT_TEST, INITIAL_POINTER_TEST } from './lib/inputTest'
 import { createInputDispatch, isCaregiverTabNavKey } from './lib/inputDispatch'
 import { clearEmergencyState, loadEmergencyState, saveEmergencyState } from './lib/emergencyState'
 import {
-  DEFAULT_MESSAGE,
   applyIdleLap,
+  defaultMessage,
   canRepeat as canRepeatState,
   clearEmergency as clearEmergencyTransition,
   completeTransmission as completeTransmissionTransition,
@@ -107,7 +104,6 @@ const MORSE_PRESS_ANYWHERE_MODE_HINT = 'どこを押しても、符号を入力�
 /** 介助者メニュー内の操作が途絶えたときに自動で閉じるまでの時間(requirements.md §6) */
 const CAREGIVER_MENU_IDLE_TIMEOUT_MS = 60000
 
-
 /**
  * 伝達の読み上げを始める。発話した utterance を返す(音声モードが off / tone のときと、
  * 端末に speechSynthesis が無いときは null。無い環境で utterance だけ返すと、実際には
@@ -129,7 +125,7 @@ function speak(
   }
   if (!window.speechSynthesis) return null
   const utterance = new SpeechSynthesisUtterance(mode === 'short' ? shortText : text)
-  utterance.lang = 'ja-JP'
+  utterance.lang = speechLang()
   utterance.rate = 0.85
   utterance.pitch = 0.9
   window.speechSynthesis.speak(utterance)
@@ -167,6 +163,13 @@ export default function App() {
   const showDevNumbers = new URLSearchParams(window.location.search).has('dev')
 
   const [settings, setSettings] = createSignal<Settings>(loadSettings())
+
+  // Issue #208: 言語。保存済みの選択があればそれ、無ければ端末の言語から決める。
+  // 以後は設定の locale が変わるたびに追従する(介助者メニューの言語切替が updateSettings で保存する)
+  setLocale(settings().locale ?? detectLocale())
+  createEffect(() => {
+    setLocale(settings().locale ?? detectLocale())
+  })
 
   // Issue #3 追加指示: 表示テーマ(ライト/ダーク/OSの設定)。auto は端末の prefers-color-scheme に
   // 追従し、OS側の設定変更にも即座に反応する(matchMedia の change を購読)。
@@ -305,6 +308,13 @@ export default function App() {
   const [painChoice, setPainChoice] = createSignal<PainChoice | undefined>(undefined)
   // 文字盤の文字段階で表示している行(LETTER_ROWS の添字)
   const [letterRow, setLetterRow] = createSignal(0)
+  // 言語で行数が変わる(日本語 10 行・英語 5 行)ので、切り替えで行の範囲外になったら
+  // 最後の行へ寄せる(パンくずの行名が undefined になり、行メニューだけ先頭へ倒れる
+  // 不一致を防ぐ。Issue #208)
+  createEffect(() => {
+    const rows = letterRows()
+    if (letterRow() >= rows.length) setLetterRow(rows.length - 1)
+  })
   /** 現在の伝達状態を TransmissionState として取り出す(遷移の純関数へ渡す) */
   const txState = (): TransmissionState => ({
     screen: screen(),
@@ -350,12 +360,14 @@ export default function App() {
   /** いまの最新より前にある伝達の件数(= 戻れる最大の件数) */
   const olderCount = createMemo(() => olderEntries().length)
   const pastEntry = createMemo(() => pastEntryOf(txState()))
-  const displayedMessage = createMemo(() => pastEntry()?.text ?? message())
+  // 何も伝えていないとき(message が null)は、現在の言語の初期文を表示用に返す。
+  // 状態に初期文の文字列を持たないので、言語を切り替えても初期文が追従する(Issue #208)
+  const displayedMessage = createMemo(() => pastEntry()?.text ?? message() ?? defaultMessage())
   /** 伝達欄の背景色は、表示中の内容が持つ色で決める(Issue #135)。何も出していないときは通常の色 */
   const displayedTone = createMemo<Tone>(() => {
     const past = pastEntry()
     if (past) return past.tone
-    return message() === DEFAULT_MESSAGE ? 'neutral' : messageTone()
+    return message() === null ? 'neutral' : messageTone()
   })
   createEffect(() => {
     document.documentElement.dataset.messageTone = displayedTone()
@@ -386,7 +398,8 @@ export default function App() {
     buildMenu(screen(), {
       emergencyDetails: emergencyDetails(),
       letterRow: letterRow(),
-      phrases: settings().phrases,
+      phrases: phraseSetsForLocale(settings(), localeSignal()),
+      locale: localeSignal(),
       morseEnabled: settings().morseEnabled,
       pain: painChoice(),
     }),
@@ -443,15 +456,15 @@ export default function App() {
   const behaviorNotes = createMemo(() => buildBehaviorNoteMap({ settings: settings() }))
   const currentScreenGuidance = createMemo(() => {
     if (screen() === 'painIntensity' && painChoice()) {
-      return `${painChoice()?.label}の痛みの強さを選んでください。`
+      return t('{label}の痛みの強さを選んでください。', { label: painChoice()?.label ?? '' })
     }
-    return SCREEN_GUIDANCE[screen()]
+    return screenGuidance(screen())
   })
   const screenBreadcrumb = createMemo(() =>
     buildScreenBreadcrumb(screen(), {
       painLabel: painChoice()?.label,
       painFrom: painChoice()?.from,
-      letterRowLabel: LETTER_ROWS[letterRow()]?.name,
+      letterRowLabel: letterRows()[letterRow()]?.name,
     }),
   )
 
@@ -533,7 +546,7 @@ export default function App() {
   const speakScanItemNow = (label: string) => {
     window.speechSynthesis?.cancel()
     const utterance = new SpeechSynthesisUtterance(label.replace(/\n/g, ' '))
-    utterance.lang = 'ja-JP'
+    utterance.lang = speechLang()
     utterance.rate = 1.0
     window.speechSynthesis?.speak(utterance)
   }
@@ -642,7 +655,7 @@ export default function App() {
       if (event.type === 'emergency') {
         // SOS(・・・－－－・・・)の連続9押下: 確定を待たず即緊急(モールス中でも緊急に届く)
         // 並び順に頼らず、緊急のアクションを直接実行する
-        runAction({ id: 'emergency', label: '緊急', action: { type: 'emergency' } })
+        runAction({ id: 'emergency', label: t('緊急'), action: { type: 'emergency' } })
       } else if (event.type === 'exit') {
         goTo('home')
       } else {
@@ -713,7 +726,8 @@ export default function App() {
             const first = buildMenu(effect.screen, {
               emergencyDetails: emergencyDetails(),
               letterRow: letterRow(),
-              phrases: settings().phrases,
+              phrases: phraseSetsForLocale(settings(), localeSignal()),
+      locale: localeSignal(),
               morseEnabled: settings().morseEnabled,
               pain: painChoice(),
             })[0]
@@ -769,19 +783,19 @@ export default function App() {
     try {
       const dataUrl = await fileToPhotoDataUrl(file)
       if (!savePhoto(dataUrl)) {
-        setPhotoStatus('保存できませんでした。もっと小さい画像を選んでください。')
+        setPhotoStatus(t('保存できませんでした。もっと小さい画像を選んでください。'))
         return
       }
       setPhoto(dataUrl)
-      setPhotoStatus('画像を設定しました。')
+      setPhotoStatus(t('画像を設定しました。'))
     } catch {
-      setPhotoStatus('この画像は読み込めませんでした。別の画像を選んでください。')
+      setPhotoStatus(t('この画像は読み込めませんでした。別の画像を選んでください。'))
     }
   }
   const removePhoto = () => {
     clearPhoto()
     setPhoto(null)
-    setPhotoStatus('画像を消しました。')
+    setPhotoStatus(t('画像を消しました。'))
   }
 
   // Issue #117: 開いているタブの設定だけを初期値に戻す。ほかのタブの設定・緊急状態・スキャンには触れない
@@ -1146,14 +1160,14 @@ export default function App() {
             'repeat-pulse-b': repeatedEmergency() && repeatPulse() % 2 === 0,
           }}
           role="status"
-          aria-label="未解除の緊急状態"
+          aria-label={t('未解除の緊急状態')}
         >
-          <p class="emergency-status-message">{EMERGENCY_MESSAGE}</p>
+          <p class="emergency-status-message">{emergencyMessage()}</p>
           <Show when={emergencyDetails().length > 0}>
             <div class="emergency-detail-status">
-              <span class="emergency-detail-label">伝えた状態: </span>
+              <span class="emergency-detail-label">{t('伝えた状態: ')}</span>
               <ul class="emergency-details">
-                <For each={emergencyDetails()}>{(label) => <li>{label}</li>}</For>
+                <For each={emergencyDetails()}>{(label) => <li>{tx(label)}</li>}</For>
               </ul>
             </div>
           </Show>
@@ -1166,7 +1180,7 @@ export default function App() {
             tabindex="-1"
             onClick={pressClearButton}
           >
-            {clearArmed() ? CLEAR_BUTTON_ARMED_LABEL : CLEAR_BUTTON_LABEL}
+            {clearArmed() ? tx(CLEAR_BUTTON_ARMED_LABEL) : tx(CLEAR_BUTTON_LABEL)}
           </button>
         </section>
       </Show>
@@ -1181,7 +1195,7 @@ export default function App() {
           'repeat-pulse-b': repeatedMessage() && repeatPulse() % 2 === 0,
         }}
         aria-live="polite"
-        aria-label="直前に伝えたこと"
+        aria-label={t('直前に伝えたこと')}
       >
         {/* Issue #120/#129: 介助者が過去の伝達を振り返る矢印。その方向に内容があるときだけ出す。
             左右の枠は常に確保し、矢印の出入りで中央の文字を動かさない。スキャン対象ではない(タップ / クリックだけ)。
@@ -1192,7 +1206,7 @@ export default function App() {
             <button
               type="button"
               class="history-nav"
-              aria-label="前の伝達を表示"
+              aria-label={t('前の伝達を表示')}
               onClick={() => stepHistory(1)}
             >
               <svg viewBox="0 0 20 24" aria-hidden="true">
@@ -1204,19 +1218,19 @@ export default function App() {
         <div class="message-panel-body">
           <p class="message-panel-label">
             {pastEntry() !== null
-              ? `過去に伝えたこと　${historyBack()}件前`
+              ? t('過去に伝えたこと　{count}件前', { count: historyBack() })
               : repeatedMessage()
-                ? '直前に伝えたこと　もう一度'
-                : '直前に伝えたこと'}
+                ? t('直前に伝えたこと　もう一度')
+                : t('直前に伝えたこと')}
           </p>
           {/* 見出しの残りの高さ。h1 はこの箱に全文が収まる大きさにする(lib/fitHeading.ts) */}
           <div class="message-panel-text">
             {/* h1 は常に DOM に置く(大きさの再計算が h1 の親を監視するため)。最新が空のときだけ隠す */}
-            <h1 ref={headingEl} hidden={pastEntry() === null && message() === DEFAULT_MESSAGE}>
+            <h1 ref={headingEl} hidden={pastEntry() === null && message() === null}>
               {displayedMessage()}
             </h1>
-            <Show when={pastEntry() === null && message() === DEFAULT_MESSAGE}>
-              <p class="message-panel-none">まだ伝えたことはありません。</p>
+            <Show when={pastEntry() === null && message() === null}>
+              <p class="message-panel-none">{t('まだ伝えたことはありません。')}</p>
             </Show>
           </div>
         </div>
@@ -1225,7 +1239,7 @@ export default function App() {
             <button
               type="button"
               class="history-nav"
-              aria-label="次の伝達を表示"
+              aria-label={t('次の伝達を表示')}
               onClick={() => stepHistory(-1)}
             >
               <svg viewBox="0 0 20 24" aria-hidden="true">
@@ -1236,9 +1250,9 @@ export default function App() {
         </div>
       </section>
 
-      <section class="screen-guide" aria-label="現在の画面">
+      <section class="screen-guide" aria-label={t('現在の画面')}>
         <div class="screen-guide-copy">
-          <nav aria-label="現在地">
+          <nav aria-label={t('現在地')}>
             <ol class="screen-breadcrumb">
               <For each={screenBreadcrumb()}>
                 {(item, index) => (
@@ -1293,11 +1307,11 @@ export default function App() {
             <p class="screen-guide-hint">
               {screen() === 'morse'
                 ? settings().pressMode === 'anywhere'
-                  ? MORSE_PRESS_ANYWHERE_MODE_HINT
-                  : MORSE_PRESS_ANYWHERE_HINT
+                  ? tx(MORSE_PRESS_ANYWHERE_MODE_HINT)
+                  : tx(MORSE_PRESS_ANYWHERE_HINT)
                 : settings().pressMode === 'anywhere'
-                  ? PRESS_ANYWHERE_MODE_HINT
-                  : PRESS_ANYWHERE_HINT}
+                  ? tx(PRESS_ANYWHERE_MODE_HINT)
+                  : tx(PRESS_ANYWHERE_HINT)}
             </p>
           </div>
         </div>
@@ -1314,27 +1328,27 @@ export default function App() {
             onPointerDown={() => openCaregiverMenu()}
             onClick={() => openCaregiverMenu()}
             onContextMenu={(event) => event.preventDefault()}
-            aria-label="介助者メニューを開く"
+            aria-label={t('介助者メニューを開く')}
           >
-            介助者用
+            {t('介助者用')}
           </button>
         </div>
       </section>
 
       <Show when={holdProgress() !== null}>
-        <div class="hold-progress" role="progressbar" aria-label="押している間の進み具合">
+        <div class="hold-progress" role="progressbar" aria-label={t('押している間の進み具合')}>
           <div class="hold-progress-bar" style={{ width: `${(holdProgress() ?? 0) * 100}%` }} />
         </div>
       </Show>
 
       <Show when={LETTER_SCREENS.includes(screen())}>
         <section class="letter-strip">
-          <output ref={letterOutputEl}>{letterText() || '文字を選んでください。'}</output>
+          <output ref={letterOutputEl}>{letterText() || t('文字を選んでください。')}</output>
         </section>
       </Show>
 
       <Show when={screen() === 'morse'}>
-        <section class="morse-panel" aria-label="モールス入力">
+        <section class="morse-panel" aria-label={t('モールス入力')}>
           <p class="morse-code" classList={{ holding: morseHold() !== null }}>
             {morseHold() !== null
               ? `${formatMorseCode(morseView()?.code ?? '')} ${morseHold() === '-' ? '－' : '・'}`.trim()
@@ -1343,103 +1357,204 @@ export default function App() {
           <p class="morse-text" aria-live="polite">
             <span>{morseText() || '　'}</span>
           </p>
-          <ul class="morse-legend" aria-label="モールスの操作と自動で起きること">
-            <li>
-              <Phrase>
-                <b>短く押す</b>＝短点「・」、
-              </Phrase>
-              <Phrase>
-                <b>{(morseConfig().dashMs / 1000).toFixed(1)}秒以上押す</b>＝長点「－」。
-              </Phrase>
-            </li>
-            <Show when={settings().minHoldMs > 0}>
+          <Show
+            when={localeSignal() === 'en'}
+            fallback={
+              <>
+                <ul class="morse-legend" aria-label={t('モールスの操作と自動で起きること')}>
+                  <li>
+                    <Phrase>
+                      <b>短く押す</b>＝短点「・」、
+                    </Phrase>
+                    <Phrase>
+                      <b>{(morseConfig().dashMs / 1000).toFixed(1)}秒以上押す</b>＝長点「－」。
+                    </Phrase>
+                  </li>
+                  <Show when={settings().minHoldMs > 0}>
+                    <li>
+                      <Phrase>
+                        <b>{(settings().minHoldMs / 1000).toFixed(1)}秒未満</b>の
+                      </Phrase>
+                      <Phrase>短押しは</Phrase>
+                      <Phrase>数えない。</Phrase>
+                    </li>
+                  </Show>
+                  <li>
+                    <Phrase>
+                      <b>緊急</b>＝<b>SOS</b>
+                      {'　'}
+                    </Phrase>
+                    <Phrase>・・・　－－－　・・・。</Phrase>
+                    <Phrase>
+                      <b>休まず続けて</b>
+                    </Phrase>
+                    <Phrase>打つと、</Phrase>
+                    <Phrase>待たずに</Phrase>
+                    <Phrase>すぐ緊急になる。</Phrase>
+                    <Phrase>
+                      <b>{(settings().morseLetterGapMs / 1000).toFixed(1)}秒</b>休むと、
+                    </Phrase>
+                    <Phrase>最初から</Phrase>
+                    <Phrase>数え直す。</Phrase>
+                  </li>
+                  <li>
+                    <Phrase>
+                      <b>・・・・・</b>　・を5つ →
+                    </Phrase>{' '}
+                    <Phrase>
+                      <b>待つと</b>
+                    </Phrase>
+                    <Phrase>パネルで</Phrase>
+                    <Phrase>選ぶ画面へ</Phrase>
+                    <Phrase>戻る。</Phrase>
+                  </li>
+                  <li>
+                    <Phrase>
+                      <b>・・・・・・</b>　・を6つ →
+                    </Phrase>{' '}
+                    <Phrase>
+                      <b>待つと</b>
+                    </Phrase>
+                    <Phrase>1字消す。</Phrase>
+                  </li>
+                  <li>
+                    <Phrase>
+                      <b>・－・－・－</b> →
+                    </Phrase>{' '}
+                    <Phrase>
+                      <b>待つと</b>
+                    </Phrase>
+                    <Phrase>確定して</Phrase>
+                    <Phrase>伝える。</Phrase>
+                  </li>
+                  <li>
+                    <Phrase>
+                      <b>{(settings().morseLetterGapMs / 1000).toFixed(1)}秒</b>押さないと、
+                    </Phrase>
+                    <Phrase>1文字が</Phrase>
+                    <Phrase>決まる。</Phrase>
+                  </li>
+                  <li>
+                    <Phrase>
+                      <b>{(settings().morseWordGapMs / 1000).toFixed(1)}秒</b>押さないと、
+                    </Phrase>
+                    <Phrase>語の区切りが</Phrase>
+                    <Phrase>入る。</Phrase>
+                  </li>
+                  <li>
+                    <Phrase>
+                      <b>{MORSE_IDLE_EXIT_MS / 1000}秒</b>何も押さないと、
+                    </Phrase>
+                    <Phrase>パネルで</Phrase>
+                    <Phrase>選ぶ画面へ</Phrase>
+                    <Phrase>戻る。</Phrase>
+                  </li>
+                  <li>
+                    <Phrase>
+                      <b>{MORSE_MAX_HOLD_MS / 1000}秒を超えて</b>
+                    </Phrase>
+                    <Phrase>押しっぱなしの</Phrase>
+                    <Phrase>入力は、</Phrase>
+                    <Phrase>数えない。</Phrase>
+                  </li>
+                </ul>
+              </>
+            }
+          >
+            <ul class="morse-legend" aria-label={t('モールスの操作と自動で起きること')}>
               <li>
                 <Phrase>
-                  <b>{(settings().minHoldMs / 1000).toFixed(1)}秒未満</b>の
+                  <b>Short press</b> = dot "・",
                 </Phrase>
-                <Phrase>短押しは</Phrase>
-                <Phrase>数えない。</Phrase>
+                <Phrase>
+                  <b>press {(morseConfig().dashMs / 1000).toFixed(1)} seconds or more</b> = dash
+                  "－".
+                </Phrase>
               </li>
-            </Show>
-            <li>
-              <Phrase>
-                <b>緊急</b>＝<b>SOS</b>
-                {'　'}
-              </Phrase>
-              <Phrase>・・・　－－－　・・・。</Phrase>
-              <Phrase>
-                <b>休まず続けて</b>
-              </Phrase>
-              <Phrase>打つと、</Phrase>
-              <Phrase>待たずに</Phrase>
-              <Phrase>すぐ緊急になる。</Phrase>
-              <Phrase>
-                <b>{(settings().morseLetterGapMs / 1000).toFixed(1)}秒</b>休むと、
-              </Phrase>
-              <Phrase>最初から</Phrase>
-              <Phrase>数え直す。</Phrase>
-            </li>
-            <li>
-              <Phrase>
-                <b>・・・・・</b>　・を5つ →
-              </Phrase>{' '}
-              <Phrase>
-                <b>待つと</b>
-              </Phrase>
-              <Phrase>パネルで</Phrase>
-              <Phrase>選ぶ画面へ</Phrase>
-              <Phrase>戻る。</Phrase>
-            </li>
-            <li>
-              <Phrase>
-                <b>・・・・・・</b>　・を6つ →
-              </Phrase>{' '}
-              <Phrase>
-                <b>待つと</b>
-              </Phrase>
-              <Phrase>1字消す。</Phrase>
-            </li>
-            <li>
-              <Phrase>
-                <b>・－・－・－</b> →
-              </Phrase>{' '}
-              <Phrase>
-                <b>待つと</b>
-              </Phrase>
-              <Phrase>確定して</Phrase>
-              <Phrase>伝える。</Phrase>
-            </li>
-            <li>
-              <Phrase>
-                <b>{(settings().morseLetterGapMs / 1000).toFixed(1)}秒</b>押さないと、
-              </Phrase>
-              <Phrase>1文字が</Phrase>
-              <Phrase>決まる。</Phrase>
-            </li>
-            <li>
-              <Phrase>
-                <b>{(settings().morseWordGapMs / 1000).toFixed(1)}秒</b>押さないと、
-              </Phrase>
-              <Phrase>語の区切りが</Phrase>
-              <Phrase>入る。</Phrase>
-            </li>
-            <li>
-              <Phrase>
-                <b>{MORSE_IDLE_EXIT_MS / 1000}秒</b>何も押さないと、
-              </Phrase>
-              <Phrase>パネルで</Phrase>
-              <Phrase>選ぶ画面へ</Phrase>
-              <Phrase>戻る。</Phrase>
-            </li>
-            <li>
-              <Phrase>
-                <b>{MORSE_MAX_HOLD_MS / 1000}秒を超えて</b>
-              </Phrase>
-              <Phrase>押しっぱなしの</Phrase>
-              <Phrase>入力は、</Phrase>
-              <Phrase>数えない。</Phrase>
-            </li>
-          </ul>
+              <Show when={settings().minHoldMs > 0}>
+                <li>
+                  <Phrase>
+                    Presses shorter than <b>{(settings().minHoldMs / 1000).toFixed(1)} seconds</b>
+                  </Phrase>
+                  <Phrase>do not count.</Phrase>
+                </li>
+              </Show>
+              <li>
+                <Phrase>
+                  <b>Emergency</b> = <b>SOS</b>
+                  {'　'}
+                </Phrase>
+                <Phrase>・・・　－－－　・・・.</Phrase>
+                <Phrase>Press it</Phrase>
+                <Phrase>
+                  <b>without pausing</b>
+                </Phrase>
+                <Phrase>and it becomes</Phrase>
+                <Phrase>an emergency right away.</Phrase>
+                <Phrase>
+                  If you pause <b>{(settings().morseLetterGapMs / 1000).toFixed(1)} seconds</b>,
+                </Phrase>
+                <Phrase>counting starts over.</Phrase>
+              </li>
+              <li>
+                <Phrase>
+                  <b>・・・・・・・・</b>　8 dots →
+                </Phrase>{' '}
+                <Phrase>
+                  <b>wait</b>
+                </Phrase>
+                <Phrase>and you go back</Phrase>
+                <Phrase>to the panel screen.</Phrase>
+              </li>
+              <li>
+                <Phrase>
+                  <b>・・・・・・</b>　6 dots →
+                </Phrase>{' '}
+                <Phrase>
+                  <b>wait</b>
+                </Phrase>
+                <Phrase>and one letter</Phrase>
+                <Phrase>is deleted.</Phrase>
+              </li>
+              <li>
+                <Phrase>
+                  <b>・－・－・－</b> →
+                </Phrase>{' '}
+                <Phrase>
+                  <b>wait</b>
+                </Phrase>
+                <Phrase>and your message</Phrase>
+                <Phrase>is sent.</Phrase>
+              </li>
+              <li>
+                <Phrase>
+                  No press for <b>{(settings().morseLetterGapMs / 1000).toFixed(1)} seconds</b>,
+                </Phrase>
+                <Phrase>and one letter</Phrase>
+                <Phrase>is decided.</Phrase>
+              </li>
+              <li>
+                <Phrase>
+                  No press for <b>{(settings().morseWordGapMs / 1000).toFixed(1)} seconds</b>,
+                </Phrase>
+                <Phrase>and a word space</Phrase>
+                <Phrase>is added.</Phrase>
+              </li>
+              <li>
+                <Phrase>
+                  No press for <b>{MORSE_IDLE_EXIT_MS / 1000} seconds</b>,
+                </Phrase>
+                <Phrase>and you go back</Phrase>
+                <Phrase>to the panel screen.</Phrase>
+              </li>
+              <li>
+                <Phrase>
+                  Holding for <b>more than {MORSE_MAX_HOLD_MS / 1000} seconds</b>
+                </Phrase>
+                <Phrase>does not count.</Phrase>
+              </li>
+            </ul>
+          </Show>
         </section>
       </Show>
 
@@ -1456,7 +1571,7 @@ export default function App() {
           '--cols': String(gridLayout().cols),
           '--rows': String(gridLayout().rows),
         }}
-        aria-label={`${SCREEN_TITLES[screen()]}のパネル`}
+        aria-label={t('{title}のパネル', { title: screenTitle(screen()) })}
         ref={(el) => {
           gridBoardEl = el
         }}
@@ -1515,7 +1630,7 @@ export default function App() {
       </section>
 
       <Show when={screenNotes().length > 0}>
-        <section class="screen-notes" aria-label="操作と自動で起きること">
+        <section class="screen-notes" aria-label={t('操作と自動で起きること')}>
           <ul>
             <For each={screenNotes()}>{(note) => <li>{note}</li>}</For>
           </ul>

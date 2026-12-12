@@ -5,6 +5,8 @@
 // 緊急の符号は SOS(短点3・長点3・短点3の連続9押下)。休まず続けて入力中の(確定前の)1つの符号の
 // 末尾が SOS なら、最後の押下を離した時点で即座に出す。休みを挟んで確定した文字をまたぐ並びは数えない。
 
+import { currentLocale, type Locale } from './i18n'
+
 export type MorseSymbol = '.' | '-'
 
 /** 和文モールス(かな)。濁点・半濁点・長音を含む */
@@ -72,7 +74,7 @@ export const MORSE_TABLE: Record<string, string> = {
  */
 export const MORSE_EMERGENCY_CODE = '...---...'
 
-/** 操作の符号。文字の確定(無入力)を待って判定する。かなの符号とは重ならない */
+/** 操作の符号(日本語)。文字の確定(無入力)を待って判定する。かなの符号とは重ならない */
 export const MORSE_CONTROL_CODES = {
   /** モールス入力をやめてスキャンへ戻る(短押し5つ) */
   exit: '.....',
@@ -82,7 +84,29 @@ export const MORSE_CONTROL_CODES = {
   send: '.-.-.-',
 } as const
 
+/**
+ * 操作の符号(英語。Issue #208 レビュー round 2)。国際モールスでは短点5つ '.....' が数字の
+ * 「5」と重なるため、exit だけ英語では短点8つ '........'(標準の誤り符号。国際モールスの
+ * 文字・数字のどの符号とも、他の操作の符号とも重ならない)にする。backspace / send は
+ * 日本語と同じ(国際モールスの表にも、和文の表にも現れない)。
+ */
+export const MORSE_CONTROL_CODES_EN = {
+  /** モールス入力をやめてスキャンへ戻る(短押し8つ) */
+  exit: '........',
+  /** 1字消す(短押し6つ) */
+  backspace: '......',
+  /** 入力した文字列を伝達として確定する */
+  send: '.-.-.-',
+} as const
+
 export type MorseControl = keyof typeof MORSE_CONTROL_CODES
+
+/** その言語の操作の符号。exit は言語で違うので、操作の符号を使う側は必ずこれで引く */
+export function morseControlCodes(
+  loc: Locale = currentLocale(),
+): Record<MorseControl, string> {
+  return loc === 'en' ? MORSE_CONTROL_CODES_EN : MORSE_CONTROL_CODES
+}
 
 /** 無操作がこれだけ続くとスキャンへ戻る(モールス中に本人が取り残されないため)。符号入力中は対象外 */
 export const MORSE_IDLE_EXIT_MS = 30000
@@ -90,8 +114,52 @@ export const MORSE_IDLE_EXIT_MS = 30000
 /** 語の区切り(分かち書き)として入れる文字 */
 export const MORSE_WORD_SEPARATOR = '　'
 
+/** 国際モールス(ラテン文字・数字)。英語のときに使う(Issue #208)。SOS は和文・国際で共通 */
+export const MORSE_TABLE_INTL: Record<string, string> = {
+  A: '.-',
+  B: '-...',
+  C: '-.-.',
+  D: '-..',
+  E: '.',
+  F: '..-.',
+  G: '--.',
+  H: '....',
+  I: '..',
+  J: '.---',
+  K: '-.-',
+  L: '.-..',
+  M: '--',
+  N: '-.',
+  O: '---',
+  P: '.--.',
+  Q: '--.-',
+  R: '.-.',
+  S: '...',
+  T: '-',
+  U: '..-',
+  V: '...-',
+  W: '.--',
+  X: '-..-',
+  Y: '-.--',
+  Z: '--..',
+  '1': '.----',
+  '2': '..---',
+  '3': '...--',
+  '4': '....-',
+  '5': '.....',
+  '6': '-....',
+  '7': '--...',
+  '8': '---..',
+  '9': '----.',
+  '0': '-----',
+}
+
 const DECODE: Record<string, string> = Object.fromEntries(
   Object.entries(MORSE_TABLE).map(([char, code]) => [code, char]),
+)
+
+const DECODE_INTL: Record<string, string> = Object.fromEntries(
+  Object.entries(MORSE_TABLE_INTL).map(([char, code]) => [code, char]),
 )
 
 const DAKUTEN: Record<string, string> = {
@@ -126,9 +194,10 @@ const HANDAKUTEN: Record<string, string> = {
   ほ: 'ぽ',
 }
 
-/** 符号(内部表記)からかなを引く。無ければ null。濁点・半濁点は '゛' '゜' を返す */
+/** 符号(内部表記)から文字を引く。無ければ null。濁点・半濁点は '゛' '゜' を返す。
+ *  言語が英語のときは国際モールスの表を引く(Issue #208) */
 export function decodeMorse(code: string): string | null {
-  return DECODE[code] ?? null
+  return (currentLocale() === 'en' ? DECODE_INTL[code] : DECODE[code]) ?? null
 }
 
 /** 内部表記の符号を表示用(・ －)にする */
@@ -167,10 +236,7 @@ export interface MorseState {
 }
 
 export type MorseEvent =
-  | { type: 'emergency' }
-  | { type: 'exit' }
-  | { type: 'send'; text: string }
-  | null
+  { type: 'emergency' } | { type: 'exit' } | { type: 'send'; text: string } | null
 
 export interface MorseResult {
   state: MorseState
@@ -188,8 +254,8 @@ export function startMorse(now: number, text = ''): MorseState {
  * 「誤符号+SOS」でも)末尾が SOS なら緊急。入力中の符号は緊急で捨てるだけで、確定済みの文字列は
  * 汚れない。
  * 休みを挟んで確定した符号をまたぐ並びは数えない。
- * 操作の符号(・5つ・・6つ)は無入力で確定したときだけ実行するので、SOS の先頭・末尾の・・・が
- * それらに食われることはない(SOS は9つ目の押下で、確定を待たず即緊急になる)。
+ * 操作の符号(日本語では・5つ・・6つ、英語では exit が・8つ)は無入力で確定したときだけ実行するので、
+ * SOS の先頭・末尾の・・・がそれらに食われることはない(SOS は9つ目の押下で、確定を待たず即緊急になる)。
  */
 export function pushSymbol(state: MorseState, symbol: MorseSymbol, now: number): MorseResult {
   const code = state.code + symbol
@@ -228,14 +294,17 @@ function commitCode(state: MorseState): MorseResult {
   // 次の入力まで語の区切りは入れない(wordMarked)
   const cleared = { ...state, code: '', wordMarked: true }
 
-  if (code === MORSE_CONTROL_CODES.exit) return { state: cleared, event: { type: 'exit' } }
-  if (code === MORSE_CONTROL_CODES.backspace) {
+  // 操作の符号は現在の言語で引く(英語では exit が '.....' ではなく '........'。
+  // '.....' は国際モールスの「5」として decodeMorse へ落ちる。日本語では従来どおり exit が先)
+  const controls = morseControlCodes()
+  if (code === controls.exit) return { state: cleared, event: { type: 'exit' } }
+  if (code === controls.backspace) {
     return {
       state: { ...cleared, text: Array.from(state.text).slice(0, -1).join('') },
       event: null,
     }
   }
-  if (code === MORSE_CONTROL_CODES.send) {
+  if (code === controls.send) {
     const text = state.text.trim()
     return { state: cleared, event: text ? { type: 'send', text } : null }
   }

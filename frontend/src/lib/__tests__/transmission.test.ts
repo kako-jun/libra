@@ -3,7 +3,6 @@
 // 描画側の固定(App.test.tsx 等)は残してあり、ここは「状態と Effect の並び」だけを見る。
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_MESSAGE,
   applyIdleLap,
   canRepeat,
   clearEmergency,
@@ -21,10 +20,15 @@ import {
 } from '../transmission'
 import { buildMenu, type MenuItem } from '../menus'
 import { EMERGENCY_MESSAGE } from '../phrases'
+import { setLocale } from '../i18n'
 
 const fresh = (): TransmissionState => initialTransmissionState(null)
 
-const item = (screen: Parameters<typeof buildMenu>[0], id: string, options?: Parameters<typeof buildMenu>[1]): MenuItem => {
+const item = (
+  screen: Parameters<typeof buildMenu>[0],
+  id: string,
+  options?: Parameters<typeof buildMenu>[1],
+): MenuItem => {
   const found = buildMenu(screen, options).find((entry) => entry.id === id)
   if (!found) throw new Error(`menu item not found: ${screen}/${id}`)
   return found
@@ -36,7 +40,7 @@ describe('initialTransmissionState', () => {
   it('通常起動はホーム・伝達なし・緊急なし', () => {
     const state = fresh()
     expect(state.screen).toBe('home')
-    expect(state.message).toBe(DEFAULT_MESSAGE)
+    expect(state.message).toBeNull()
     expect(state.emergencyActive).toBe(false)
     expect(state.history).toEqual([])
     expect(canRepeat(state)).toBe(false)
@@ -109,12 +113,20 @@ describe('screenChanged(画面遷移を含むかの明示フラグ)', () => {
     expect(runMenuAction(fresh(), item('home', 'repeat')).screenChanged).toBe(true)
     const raised = raiseEmergency(fresh(), '痛い').state
     expect(
-      runMenuAction(raised, { id: 'release', label: '解除する', action: { type: 'emergencyRelease' } })
-        .screenChanged,
+      runMenuAction(raised, {
+        id: 'release',
+        label: '解除する',
+        action: { type: 'emergencyRelease' },
+      }).screenChanged,
     ).toBe(true)
     // 文字入れは読み上げを前に足して包み直すが、goToScreen 経由なので true
-    const onRow = runMenuAction(goToScreen(fresh(), 'letters').state, item('letters', 'letter-row-0')).state
-    expect(runMenuAction(onRow, item('lettersRow', 'letter-あ', { letterRow: 0 })).screenChanged).toBe(true)
+    const onRow = runMenuAction(
+      goToScreen(fresh(), 'letters').state,
+      item('letters', 'letter-row-0'),
+    ).state
+    expect(
+      runMenuAction(onRow, item('lettersRow', 'letter-あ', { letterRow: 0 })).screenChanged,
+    ).toBe(true)
   })
 
   it('applyIdleLap はホームへ戻るときだけ true', () => {
@@ -138,7 +150,11 @@ describe('screenChanged(画面遷移を含むかの明示フラグ)', () => {
       clearEmergency(raised),
       runMenuAction(fresh(), item('home', 'yes')),
       runMenuAction(fresh(), item('home', 'repeat')),
-      runMenuAction(raised, { id: 'release', label: '解除する', action: { type: 'emergencyRelease' } }),
+      runMenuAction(raised, {
+        id: 'release',
+        label: '解除する',
+        action: { type: 'emergencyRelease' },
+      }),
       applyIdleLap(goToScreen(fresh(), 'reply').state, 10, false),
     ]
     for (const transition of results) {
@@ -189,7 +205,7 @@ describe('raiseEmergency', () => {
     const { state, effects } = raiseEmergency(fresh())
     expect(state.emergencyActive).toBe(true)
     expect(state.screen).toBe('urgentDetail')
-    expect(state.message).toBe(DEFAULT_MESSAGE)
+    expect(state.message).toBeNull()
     expect(state.history).toEqual([{ text: EMERGENCY_MESSAGE, tone: 'urgent', emergency: true }])
     expect(effects).toEqual([
       { type: 'feedback', event: 'emergency' },
@@ -257,7 +273,7 @@ describe('raiseEmergency', () => {
     const { state } = runMenuAction(fresh(), urgentPhrase)
     expect(state.emergencyActive).toBe(true)
     expect(state.emergencyDetails).toEqual(['苦しいです'])
-    expect(state.message).toBe(DEFAULT_MESSAGE)
+    expect(state.message).toBeNull()
   })
 })
 
@@ -268,7 +284,7 @@ describe('緊急の解除', () => {
     expect(state.emergencyActive).toBe(false)
     expect(state.emergencyDetails).toEqual([])
     expect(state.emergencySub).toBeNull()
-    expect(state.message).toBe(DEFAULT_MESSAGE)
+    expect(state.message).toBeNull()
     expect(state.screen).toBe('home')
     expect(effects).toEqual([{ type: 'feedback', event: 'cleared' }])
   })
@@ -355,6 +371,23 @@ describe('もう一度(repeat)', () => {
     expect(effectTypes(effects)).toEqual(['morseStop', 'restartScan', 'announceFirstItem'])
   })
 
+  it('言語を切り替えても、何も伝えていない状態は「もう一度」で何もしない(Issue #208)', () => {
+    // 「何も伝えていない」は初期文の文字列ではなく null で持つので、初期状態を作った
+    // 言語と違う言語で「もう一度」を押しても、初期文を伝達として扱わない
+    const state = fresh()
+    setLocale('en')
+    try {
+      expect(state.message).toBeNull()
+      expect(canRepeat(state)).toBe(false)
+      const repeated = runMenuAction(state, item('home', 'repeat'))
+      expect(repeated.state.repeatPulse).toBe(0)
+      expect(repeated.state.repeatedMessage).toBe(false)
+      expect(repeated.effects.some((effect) => effect.type === 'announce')).toBe(false)
+    } finally {
+      setLocale('ja')
+    }
+  })
+
   it('新しい伝達をすると「もう一度」の対象はその伝達へ戻る', () => {
     const raised = raiseEmergency(fresh(), '痛い').state
     const sent = completeTransmission(raised, 'はい。', 'neutral').state
@@ -379,7 +412,7 @@ describe('履歴の振り返り', () => {
 
   it('緊急の記録は「最新」にならない(伝達欄は空のまま)。振り返ると緊急の記録が出る', () => {
     const raised = raiseEmergency(fresh(), '痛い').state
-    expect(raised.message).toBe(DEFAULT_MESSAGE)
+    expect(raised.message).toBeNull()
     expect(liveIndex(raised)).toBe(-1)
     // 最新が空なので、履歴の全件が「いまの最新を除いた振り返れる分」になる(緊急の記録を含む)
     expect(olderEntries(raised)).toHaveLength(2)
@@ -460,7 +493,7 @@ describe('戻る・痛み・文字盤', () => {
       action: { type: 'letterCommit' },
     })
     expect(next.screen).toBe('letters')
-    expect(next.message).toBe(DEFAULT_MESSAGE)
+    expect(next.message).toBeNull()
     expect(effectTypes(effects)).not.toContain('announce')
   })
 })
