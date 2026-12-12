@@ -29,8 +29,11 @@ import { DEFAULT_SETTINGS, type Settings } from '../lib/settings'
 const KUTEN_END = /。$/
 const PUNCT_END = /[。、．，.,！!？?]$/
 // Issue #208: 英語のモールス凡例(英語文+符号の「・」「－」)は日本語の本文ではないので、
-// 走査の対象は「ひらがな・漢字を含む日本語の文」に限る(カタカナだけの「・」等は除く)
-const HAS_JAPANESE = /[ぁ-ん一-鿿]/
+// 符号そのもの(「・」と「－」)だけを除いてから判定する。カタカナを含む日本語の文は
+// 従来どおり対象にする
+const HAS_JAPANESE = {
+  test: (text: string): boolean => /[぀-ヿ一-鿿]/.test(text.replace(/[・－]/g, '')),
+}
 
 /** 「項目名: 値」の値が語なら句読点なし、文(「 — 」で指示が続く)なら「。」で終わる、の違反を返す */
 export function stateValueViolations(labels: Record<string, string>): string[] {

@@ -88,7 +88,7 @@ export default function CaregiverInputTestPanel(props: {
         </Show>
       </div>
       <button type="button" class="caregiver-action" onClick={() => props.onClear()}>
-        表示を消す
+        {t('表示を消す')}
       </button>
     </div>
   )

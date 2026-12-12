@@ -5,9 +5,23 @@ const HEIGHT_SLACK_PX = 1.5
 /** 字が箱の左右からはみ出すかを調べるときの、丸め誤差の許容(px) */
 const EDGE_SLACK_PX = 0.25
 
-/** 項目の単位(「・」を後ろに付けたまま)に分ける */
+/**
+ * 項目の単位(区切りを後ろに付けたまま)に分ける。区切りは日本語の「・」と、
+ * 英語の予告(menus.ts の buildPreview が tx('・') で繋ぐ)で使う ', ' の両方に対応する。
+ * どちらの区切りも含まなければ全体が 1 項目。
+ */
 export function splitPreviewItems(text: string): string[] {
-  return text.split(/(?<=・)/).filter((part) => part !== '')
+  if (text.includes('・')) return text.split(/(?<=・)/).filter((part) => part !== '')
+  if (text.includes(', ')) return text.split(/(?<=, )/).filter((part) => part !== '')
+  return text === '' ? [] : [text]
+}
+
+/** 項目の末尾の区切り(「・」/ ', ')と省略の「…」を落とす */
+const stripItemTail = (item: string): string => {
+  if (item.endsWith('…')) return item.slice(0, -1)
+  if (item.endsWith('・')) return item.slice(0, -1)
+  if (item.endsWith(', ')) return item.slice(0, -2)
+  return item
 }
 
 /**
@@ -15,7 +29,7 @@ export function splitPreviewItems(text: string): string[] {
  * 返すのは「改行できる場所(<wbr>)で区切った文字列の並び」。
  */
 export function previewCandidates(items: string[]) {
-  const dot = (item: string) => item.replace(/[・…]$/, '')
+  const dot = (item: string) => stripItemTail(item)
   return {
     /** 全部 */
     full: items,
@@ -96,7 +110,7 @@ export default function TilePreview(props: { text: string }) {
       render(candidates.items(kept))
       return
     }
-    const next = Array.from(items[kept].replace(/[・…]$/, '')).length
+    const next = Array.from(stripItemTail(items[kept])).length
     for (let c = next - 1; c >= 2; c -= 1) {
       if (fits(candidates.partial(kept, c))) return
     }
