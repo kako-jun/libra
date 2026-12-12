@@ -7,7 +7,7 @@
 
 import type { ScreenId, Tone } from './menus'
 import { isTileIconKey, type TileIconKey } from './iconKeys'
-import { currentLocale, t, tx } from './i18n'
+import { currentLocale, t, translateIn, tx, type Locale } from './i18n'
 
 export type PhraseGroup =
   | 'discomfort'
@@ -450,39 +450,50 @@ export const DEFAULT_PHRASES: Record<PhraseGroup, Phrase[]> = {
 
 const TONES: Tone[] = ['neutral', 'urgent']
 
-/** 表示に使えない理由。使える項目なら null(編集画面で理由を示すのに使う) */
-export function phraseProblem(phrase: Phrase): string | null {
+/** 英語の予約語(戻る・はい・いいえの英訳。Issue #208) */
+const RESERVED_LABELS_EN = ['back', 'yes', 'no']
+
+/**
+ * 表示に使えない理由。使える項目なら null(編集画面で理由を示すのに使う)。
+ * 予約語・緊急語・緊急文の判定は、画面の言語ではなく、そのフレーズのまとまりが属する
+ * 言語(loc)で決める(Issue #208)。日本語のまとまりには日本語の規則だけ、英語のまとまりには
+ * 英語の規則だけが効く(例: 英語のまとまりの「はい」は日本の予約語では弾かれない)。
+ * 理由の文言は表示する画面の言語(t())で返す。
+ */
+export function phraseProblem(phrase: Phrase, loc: Locale): string | null {
   const label = compact(phrase.label)
   const text = compact(phrase.text)
   if (label === '') return t('表示ラベルが空です。')
   if (text === '') return t('伝える文が空です。')
-  if (
-    RESERVED_LABELS.includes(stripPunctuation(label)) ||
-    // 英語の予約語(Back / Yes / No)は英語のときだけ判定する。日本語の判定は従来どおり(Issue #208)
-    (currentLocale() === 'en' &&
-      ['back', 'yes', 'no'].includes(stripPunctuation(label).toLowerCase()))
-  )
+  if (loc === 'ja') {
+    if (RESERVED_LABELS.includes(stripPunctuation(label)))
+      return t('「{label}」は予約された名前です。', { label })
+    if (EMERGENCY_WORDS.some((word) => label.includes(word))) {
+      return t('緊急と取り違えるため「緊急」を含むラベルは使えません。')
+    }
+    if (stripPunctuation(text) === stripPunctuation(EMERGENCY_MESSAGE)) {
+      return t('緊急の表示と同じ文は使えません。')
+    }
+    return null
+  }
+  if (RESERVED_LABELS_EN.includes(stripPunctuation(label).toLowerCase()))
     return t('「{label}」は予約された名前です。', { label })
-  // 英語の "Emergency" も、日本語の「緊急」と同じく緊急と取り違えるため使えない(Issue #208)。
-  // 判定は英語のときだけ足す(日本語の保存値の扱いは変えない)
-  if (
-    EMERGENCY_WORDS.some((word) => label.includes(word)) ||
-    (currentLocale() === 'en' && label.toLowerCase().includes('emergency'))
-  ) {
+  // 英語の "Emergency" も、日本語の「緊急」と同じく緊急と取り違えるため使えない(Issue #208)
+  if (label.toLowerCase().includes('emergency')) {
     return t('緊急と取り違えるため「緊急」を含むラベルは使えません。')
   }
   if (
-    stripPunctuation(text) === stripPunctuation(EMERGENCY_MESSAGE) ||
-    stripPunctuation(text).toLowerCase() === stripPunctuation(emergencyMessage()).toLowerCase()
+    stripPunctuation(text).toLowerCase() ===
+    stripPunctuation(translateIn('en', EMERGENCY_MESSAGE)).toLowerCase()
   ) {
     return t('緊急の表示と同じ文は使えません。')
   }
   return null
 }
 
-/** 表示に使える項目か */
-export function isUsablePhrase(phrase: Phrase): boolean {
-  return phraseProblem(phrase) === null
+/** 表示に使える項目か(loc はそのフレーズのまとまりの言語) */
+export function isUsablePhrase(phrase: Phrase, loc: Locale): boolean {
+  return phraseProblem(phrase, loc) === null
 }
 
 /**
@@ -490,13 +501,21 @@ export function isUsablePhrase(phrase: Phrase): boolean {
  * 既定の言葉は言語に合わせて辞書から引く(Issue #208)。編集済みの言葉(sets)は、その言語用に
  * 編集されたものが呼び出し側から渡される前提で、そのまま使う(自動翻訳はしない)
  */
-export function phrasesFor(group: PhraseGroup, sets?: PhraseSets): Phrase[] {
+export function phrasesFor(
+  group: PhraseGroup,
+  sets?: PhraseSets,
+  loc: Locale = currentLocale(),
+): Phrase[] {
   const custom = sets?.[group]
   if (!custom) {
-    if (currentLocale() === 'ja') return DEFAULT_PHRASES[group]
-    return DEFAULT_PHRASES[group].map((p) => ({ ...p, label: tx(p.label), text: tx(p.text) }))
+    if (loc === 'ja') return DEFAULT_PHRASES[group]
+    return DEFAULT_PHRASES[group].map((p) => ({
+      ...p,
+      label: translateIn(loc, p.label),
+      text: translateIn(loc, p.text),
+    }))
   }
-  return custom.filter(isUsablePhrase)
+  return custom.filter((p) => isUsablePhrase(p, loc))
 }
 
 /** フレーズの編集先の名前を、現在の言語で返す(Issue #208) */
@@ -516,12 +535,16 @@ export function emergencyMessage(): string {
  * 既定そのままを使うので、欠けている言葉は無い(空を返す)。
  * 介助者メニューのフレーズ編集で注意を出すために使う(本人の画面には出さない)
  */
-export function missingDefaultPhrases(group: PhraseGroup, sets?: PhraseSets): Phrase[] {
+export function missingDefaultPhrases(
+  group: PhraseGroup,
+  sets?: PhraseSets,
+  loc: Locale = currentLocale(),
+): Phrase[] {
   const saved = sets?.[group]
   if (!saved) return []
   // id があっても表示に使えない項目(空欄など)は本人の画面に出ないので、出ているとは数えない
   // (phrasesFor が isUsablePhrase で除くのと同じ基準)
-  const savedIds = new Set(saved.filter(isUsablePhrase).map((p) => p.id))
+  const savedIds = new Set(saved.filter((p) => isUsablePhrase(p, loc)).map((p) => p.id))
   return DEFAULT_PHRASES[group].filter((p) => !savedIds.has(p.id))
 }
 

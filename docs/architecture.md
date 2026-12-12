@@ -32,7 +32,7 @@ libra/
 
 実装は `frontend/src/lib/i18n/`（`index.ts` が本体、`ja.ts` / `en.ts` が辞書）。依存は増やさず、自作の軽い型付き辞書 + `t()` + 言語 signal で済ませる。
 
-- **辞書の設計**: キーは日本語の原文文字列そのもの。`ja.ts` はキーと値が同じ恒等辞書（日本語が基準言語で、日本語表示は外出し前と同一になる）。`en.ts` は全キーを持たなければならず、欠けると `index.ts` の `Record<MessageKey, string>` で型エラーになる。`t(key, params)` は文中の `{name}` を params で置換する（ICU 的な機能は持たない）。コードにリテラルで書かれた文は `t()` で引く
+- **辞書の設計**: キーは日本語の原文文字列そのもの。`ja.ts` はキーと値が同じ恒等辞書（日本語が基準言語で、日本語表示は外出し前と同一になる）。`en.ts` は全キーを持たなければならず、欠けると `en.ts` 自身の型注釈 `Record<keyof typeof JA, string>` で型エラーになる。`t(key, params)` は文中の `{name}` を params で置換する（ICU 的な機能は持たない）。コードにリテラルで書かれた文は `t()` で引く
 - **`tx()` を使う場面**: 既定フレーズのラベル・文やグループ名など、リテラルでない動的な文字列は `tx(value)` で引く。辞書に無い文字列はそのまま返すので、介助者が編集した言葉・本人が入力した文字などの利用者が作った文字列は自動翻訳されない（`phrases.ts` の `phrasesFor` / `emergencyMessage` がこの経路）
 - **現在の言語**: `lib/i18n` の signal（`locale` / `setLocale` / `currentLocale`）が正本で、切り替えると `t()` を読んでいる画面はその場で描き直される。永続化は設定の `locale`（`lib/settings.ts`）で、キーが無い（未設定）ときは起動時に `detectLocale()` が `navigator.language` から決める（`en` / `en-*` なら英語、それ以外は日本語）。`locale` は設定の書き出し・取り込みに含めない（`exportSettingsJson` が除き、`parseBackup` も取り込まない。取り込んだ端末の言語が勝手に変わらないため）
 - **定型フレーズの既定と編集**: 既定フレーズは使う場所で `tx()` により辞書訳される。介助者の編集は言語ごとに分けて保存する（日本語の編集は `phrases`、英語の編集は `phrasesEn`。`phraseSetsForLocale` / `withPhraseSetsForLocale`）。#208 より前の編集は `phrases` にあるので、そのまま日本語の編集として扱う（移行処理は無い）

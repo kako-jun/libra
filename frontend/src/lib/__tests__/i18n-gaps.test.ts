@@ -152,7 +152,13 @@ describe('B7: index.html の事前スクリプトとの一致', () => {
     lang: string
     title: string
     theme: string | undefined
+    description: string | undefined
   }
+
+  const JA_DESCRIPTION =
+    '病棟ベッドサイド向けの超軽量コミュニケーション補助アプリ。緊急の用件やゆっくりした意思表示を、押しやすい格子状UIで伝えます。'
+  const EN_DESCRIPTION =
+    'A lightweight communication aid for hospital bedsides. Convey urgent needs and deliberate messages with an easy-to-press grid UI.'
 
   /** 事前スクリプトを、端末 API を差し替えて評価する。初期値は index.html の静的な値(lang=ja・日本語の題) */
   function runPreRender(options: {
@@ -164,9 +170,17 @@ describe('B7: index.html の事前スクリプトとの一致', () => {
       lang: 'ja',
       dataset: {},
     }
+    const metaStub = {
+      content: JA_DESCRIPTION,
+      setAttribute(name: string, value: string) {
+        if (name === 'content') this.content = value
+      },
+    }
     const doc = {
       documentElement,
       title: 'Libra - ベッドサイドコミュニケーション',
+      querySelector: (selector: string) =>
+        selector === 'meta[name="description"]' ? metaStub : null,
     }
     const localStorageStub = {
       getItem: (key: string) => (key === 'libra' ? (options.saved ?? null) : null),
@@ -175,7 +189,12 @@ describe('B7: index.html の事前スクリプトとの一致', () => {
     const windowStub = { matchMedia: () => ({ matches: false }) }
     const run = new Function('localStorage', 'navigator', 'document', 'window', scriptBody)
     run(localStorageStub, navigatorStub, doc, windowStub)
-    return { lang: documentElement.lang, title: doc.title, theme: documentElement.dataset.theme }
+    return {
+      lang: documentElement.lang,
+      title: doc.title,
+      theme: documentElement.dataset.theme,
+      description: metaStub.content,
+    }
   }
 
   it.each([
@@ -213,12 +232,21 @@ describe('B7: index.html の事前スクリプトとの一致', () => {
     const result = runPreRender({ saved, navigatorLanguage: nav })
     expect(result.lang).toBe(lang)
     expect(result.title).toBe(title)
+    // 説明文(meta description)も言語に合わせて差し替わる
+    expect(result.description).toBe(lang === 'en' ? EN_DESCRIPTION : JA_DESCRIPTION)
   })
 
-  it('localStorage の JSON が壊れていても例外にならず、静的な初期値のまま', () => {
-    const result = runPreRender({ saved: '{壊れたJSON', navigatorLanguage: 'en-US' })
-    expect(result.lang).toBe('ja')
-    expect(result.title).toBe('Libra - ベッドサイドコミュニケーション')
+  it('localStorage の JSON が壊れていても、言語は端末の言語から決まる', () => {
+    // 設定の読み取りが失敗しても、言語の決定は独立に端末の言語へ倒れる(app 側の
+    // loadSettings のフォールバックと同じ)
+    const en = runPreRender({ saved: '{壊れたJSON', navigatorLanguage: 'en-US' })
+    expect(en.lang).toBe('en')
+    expect(en.title).toBe('Libra - Bedside Communication')
+    expect(en.description).toBe(EN_DESCRIPTION)
+    const ja = runPreRender({ saved: '{壊れたJSON', navigatorLanguage: 'ja-JP' })
+    expect(ja.lang).toBe('ja')
+    expect(ja.title).toBe('Libra - ベッドサイドコミュニケーション')
+    expect(ja.description).toBe(JA_DESCRIPTION)
   })
 })
 
@@ -256,6 +284,24 @@ describe('D12: setLocale の副作用', () => {
     setLocale('ja')
     expect(document.documentElement.lang).toBe('ja')
     expect(document.title).toBe('Libra - ベッドサイドコミュニケーション')
+  })
+
+  it('meta description も言語に合わせて切り替わる', () => {
+    const meta = document.createElement('meta')
+    meta.setAttribute('name', 'description')
+    document.head.appendChild(meta)
+    try {
+      setLocale('en')
+      expect(meta.getAttribute('content')).toBe(
+        'A lightweight communication aid for hospital bedsides. Convey urgent needs and deliberate messages with an easy-to-press grid UI.',
+      )
+      setLocale('ja')
+      expect(meta.getAttribute('content')).toBe(
+        '病棟ベッドサイド向けの超軽量コミュニケーション補助アプリ。緊急の用件やゆっくりした意思表示を、押しやすい格子状UIで伝えます。',
+      )
+    } finally {
+      meta.remove()
+    }
   })
 })
 
@@ -387,8 +433,10 @@ describe('F23: phrasesFor の既定フレーズ(全グループ)', () => {
       actual.forEach((phrase, i) => {
         expect(phrase.tone, `${group}/${phrase.id}`).toBe(expected[i].tone)
         expect(phrase.icon, `${group}/${phrase.id}`).toBe(expected[i].icon)
-        expect(phrase.label, `${group}/${phrase.id}`).toBe(tx(expected[i].label))
-        expect(phrase.text, `${group}/${phrase.id}`).toBe(tx(expected[i].text))
+        // 期待値は tx()(検証対象)ではなく EN 辞書そのものから取る。英語の項目が欠けて
+        // tx が日本語へフォールバックしたら、この比較で落ちる
+        expect(phrase.label, `${group}/${phrase.id}`).toBe(EN[expected[i].label as keyof typeof EN])
+        expect(phrase.text, `${group}/${phrase.id}`).toBe(EN[expected[i].text as keyof typeof EN])
       })
     }
   })
@@ -447,22 +495,37 @@ describe('F25: phrasesEn の壊れた値の丸め(phrases と同じ規則)', () 
 describe('F26: phraseProblem の言語ごとの予約語', () => {
   const phrase = (label: string): Phrase => ({ id: 'x', label, text: 'Some text.' })
 
-  it('英語: Back / Yes / No と emergency を含むラベルは作れない', () => {
+  it('英語のまとまり: Back / Yes / No と emergency を含むラベルは作れない', () => {
     setLocale('en')
-    expect(phraseProblem(phrase('Back'))).not.toBeNull()
-    expect(phraseProblem(phrase('Yes'))).not.toBeNull()
-    expect(phraseProblem(phrase('No'))).not.toBeNull()
-    expect(phraseProblem(phrase('Emergency call'))).not.toBeNull()
-    expect(phraseProblem(phrase('EMERGENCY'))).not.toBeNull()
-    expect(phraseProblem(phrase('Water'))).toBeNull()
+    expect(phraseProblem(phrase('Back'), 'en')).not.toBeNull()
+    expect(phraseProblem(phrase('Yes'), 'en')).not.toBeNull()
+    expect(phraseProblem(phrase('No'), 'en')).not.toBeNull()
+    expect(phraseProblem(phrase('Emergency call'), 'en')).not.toBeNull()
+    expect(phraseProblem(phrase('EMERGENCY'), 'en')).not.toBeNull()
+    expect(phraseProblem(phrase('Water'), 'en')).toBeNull()
   })
 
-  it('日本語: 英語の予約語は通るが、日本語の予約語は従来どおり作れない', () => {
+  it('日本語のまとまり: 英語の予約語は通るが、日本語の予約語は従来どおり作れない', () => {
     setLocale('ja')
-    expect(phraseProblem(phrase('Back'))).toBeNull()
-    expect(phraseProblem({ id: 'x', label: '戻る', text: 'もどります。' })).not.toBeNull()
-    expect(phraseProblem({ id: 'x', label: 'はい', text: 'はい。' })).not.toBeNull()
-    expect(phraseProblem({ id: 'x', label: 'いいえ', text: 'いいえ。' })).not.toBeNull()
+    expect(phraseProblem(phrase('Back'), 'ja')).toBeNull()
+    expect(phraseProblem({ id: 'x', label: '戻る', text: 'もどります。' }, 'ja')).not.toBeNull()
+    expect(phraseProblem({ id: 'x', label: 'はい', text: 'はい。' }, 'ja')).not.toBeNull()
+    expect(phraseProblem({ id: 'x', label: 'いいえ', text: 'いいえ。' }, 'ja')).not.toBeNull()
+  })
+
+  it('判定は画面の言語ではなく、まとまりの言語で決まる', () => {
+    // 画面が英語でも、日本語のまとまりの 'Back' は有効なまま
+    setLocale('en')
+    expect(phraseProblem(phrase('Back'), 'ja')).toBeNull()
+    expect(phraseProblem({ id: 'x', label: 'はい', text: 'はい。' }, 'ja')).not.toBeNull()
+    // 画面が日本語でも、英語のまとまりの「はい」は日本の予約語で弾かれない
+    setLocale('ja')
+    expect(phraseProblem({ id: 'x', label: 'はい', text: 'はい。' }, 'en')).toBeNull()
+    expect(phraseProblem(phrase('Back'), 'en')).not.toBeNull()
+    // 英語のまとまりでは、英語の緊急文と同じ文も弾く
+    expect(
+      phraseProblem({ id: 'x', label: 'Call', text: 'Emergency. Please come.' }, 'en'),
+    ).not.toBeNull()
   })
 })
 

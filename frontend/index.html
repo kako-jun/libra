@@ -24,25 +24,45 @@
             return 'light'
           }
         }
+        // 保存済み設定の読み取りはテーマ・言語のどちらか一方の失敗で他方を巻き込まないよう、
+        // それぞれ独立に守る(壊れた JSON でも言語は端末の言語から決める。Issue #208)
+        var parsed
         try {
           var raw = localStorage.getItem('libra')
-          var parsed = raw ? JSON.parse(raw) : undefined
+          parsed = raw ? JSON.parse(raw) : undefined
+        } catch (e) {
+          parsed = undefined
+        }
+        try {
           var theme = parsed ? parsed.theme : undefined
           var resolved =
             theme === 'light' || theme === 'dark' ? theme : fallbackToSystemPreference()
           document.documentElement.dataset.theme = resolved
-          // Issue #208: 言語も描画より前に決める。保存済みの locale があればそれ、無ければ
-          // 端末の言語(navigator.language)が英語なら英語、それ以外は日本語(lib/i18n の detectLocale と同じ規則)
-          var locale = parsed ? parsed.locale : undefined
-          if (locale !== 'ja' && locale !== 'en') {
-            var nav = (navigator.language || '').toLowerCase()
-            locale = nav === 'en' || nav.indexOf('en-') === 0 ? 'en' : 'ja'
-          }
-          document.documentElement.lang = locale
-          if (locale === 'en') document.title = 'Libra - Bedside Communication'
         } catch (e) {
           // localStorage/JSON が失敗しても、OS設定の検知自体は諦めない
           document.documentElement.dataset.theme = fallbackToSystemPreference()
+        }
+        // Issue #208: 言語も描画より前に決める。保存済みの locale があればそれ、無ければ
+        // 端末の言語(navigator.language)が英語なら英語、それ以外は日本語(lib/i18n の detectLocale と同じ規則)
+        var locale = parsed ? parsed.locale : undefined
+        if (locale !== 'ja' && locale !== 'en') {
+          var nav = (navigator.language || '').toLowerCase()
+          locale = nav === 'en' || nav.indexOf('en-') === 0 ? 'en' : 'ja'
+        }
+        document.documentElement.lang = locale
+        if (locale === 'en') document.title = 'Libra - Bedside Communication'
+        try {
+          var description = document.querySelector('meta[name="description"]')
+          if (description) {
+            description.setAttribute(
+              'content',
+              locale === 'en'
+                ? 'A lightweight communication aid for hospital bedsides. Convey urgent needs and deliberate messages with an easy-to-press grid UI.'
+                : '病棟ベッドサイド向けの超軽量コミュニケーション補助アプリ。緊急の用件やゆっくりした意思表示を、押しやすい格子状UIで伝えます。',
+            )
+          }
+        } catch (e) {
+          // 説明文の差し替えに失敗しても、言語とテーマの決定は済んでいる
         }
       })()
     </script>

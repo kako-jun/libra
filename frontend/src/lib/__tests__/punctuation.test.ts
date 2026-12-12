@@ -269,35 +269,35 @@ describe('Issue #46 phraseProblem', () => {
     '緊急です.来てください.',
   ]
   it.each(emergencyLike)('緊急文と同一視して拒否: 「%s」', (text) => {
-    expect(phraseProblem({ id: 'a', label: 'テスト', text })).toBe(
+    expect(phraseProblem({ id: 'a', label: 'テスト', text }, 'ja')).toBe(
       '緊急の表示と同じ文は使えません。',
     )
   })
 
   it('通常文は許可され、句点の有無で結果が変わらない', () => {
     for (const text of ['苦しいです', '苦しいです。', '苦しいです、助けて', 'ありがとう。']) {
-      expect(phraseProblem({ id: 'a', label: 'ラベル', text })).toBeNull()
+      expect(phraseProblem({ id: 'a', label: 'ラベル', text }, 'ja')).toBeNull()
     }
     for (const base of ['苦しいです', '来てください', '緊急です', '緊急です。来て']) {
-      const a = phraseProblem({ id: 'a', label: 'L', text: base })
-      const b = phraseProblem({ id: 'a', label: 'L', text: `${base}。` })
+      const a = phraseProblem({ id: 'a', label: 'L', text: base }, 'ja')
+      const b = phraseProblem({ id: 'a', label: 'L', text: `${base}。` }, 'ja')
       expect(b).toBe(a)
     }
   })
 
   it('既定フレーズは全て問題なし', () => {
     for (const g of PHRASE_GROUPS) {
-      for (const p of DEFAULT_PHRASES[g]) expect(phraseProblem(p), p.id).toBeNull()
+      for (const p of DEFAULT_PHRASES[g]) expect(phraseProblem(p, 'ja'), p.id).toBeNull()
     }
   })
 
   it('理由の文は句点で終わる', () => {
     const reasons = [
-      phraseProblem({ id: 'a', label: '', text: 'x' }),
-      phraseProblem({ id: 'a', label: 'x', text: ' ' }),
-      phraseProblem({ id: 'a', label: 'はい', text: 'x' }),
-      phraseProblem({ id: 'a', label: '緊急ボタン', text: 'x' }),
-      phraseProblem({ id: 'a', label: 'x', text: EMERGENCY_MESSAGE }),
+      phraseProblem({ id: 'a', label: '', text: 'x' }, 'ja'),
+      phraseProblem({ id: 'a', label: 'x', text: ' ' }, 'ja'),
+      phraseProblem({ id: 'a', label: 'はい', text: 'x' }, 'ja'),
+      phraseProblem({ id: 'a', label: '緊急ボタン', text: 'x' }, 'ja'),
+      phraseProblem({ id: 'a', label: 'x', text: EMERGENCY_MESSAGE }, 'ja'),
     ]
     for (const r of reasons) {
       expect(r).not.toBeNull()

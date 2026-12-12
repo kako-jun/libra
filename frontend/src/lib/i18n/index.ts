@@ -3,7 +3,8 @@
 // バンドル(= PWA の precache)に入り、オフラインでも言語を切り替えられる。
 //
 // キーは日本語の原文文字列そのもの。ja.ts は「キー=値」の恒等辞書で、en.ts は
-// 同じキーを全て持たなければならない(下の `enDict` の型で、英語に無いキーは型エラーになる)。
+// 同じキーを全て持たなければならない(en.ts 自身の型 `Record<keyof typeof JA, string>` で、
+// 英語に無いキーは型エラーになる)。
 // t() はプレースホルダ {name} を params で置換する(ICU 的な機能は持たない。必要になったら足す)。
 
 import { createSignal } from 'solid-js'
@@ -28,13 +29,29 @@ const dictionaries: Record<Locale, Record<MessageKey, string>> = { ja: JA, en: e
 const [localeSignal, setLocaleSignal] = createSignal<Locale>('ja')
 export const locale = localeSignal
 
+/** <meta name="description"> の文(言語ごと)。index.html の静的な初期値は日本語の文で、
+ * 事前スクリプトと setLocale が言語に合わせて差し替える */
+export const META_DESCRIPTIONS: Record<Locale, string> = {
+  ja: '病棟ベッドサイド向けの超軽量コミュニケーション補助アプリ。緊急の用件やゆっくりした意思表示を、押しやすい格子状UIで伝えます。',
+  en: 'A lightweight communication aid for hospital bedsides. Convey urgent needs and deliberate messages with an easy-to-press grid UI.',
+}
+
 export function setLocale(next: Locale): void {
   setLocaleSignal(next)
   if (typeof document !== 'undefined') {
     document.documentElement.lang = next === 'en' ? 'en' : 'ja'
     document.title =
       next === 'en' ? 'Libra - Bedside Communication' : 'Libra - ベッドサイドコミュニケーション'
+    const description = document.querySelector('meta[name="description"]')
+    if (description) description.setAttribute('content', META_DESCRIPTIONS[next])
   }
+}
+
+/** 指定した言語で辞書を引く(現在の言語は変えない)。フレーズの検証など、対象の言語が
+ * 画面の言語と別に決まっている場面で使う */
+export function translateIn(loc: Locale, value: string): string {
+  const dict = dictionaries[loc] as Record<string, string>
+  return dict[value] ?? value
 }
 
 export function currentLocale(): Locale {

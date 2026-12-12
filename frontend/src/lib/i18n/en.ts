@@ -1,6 +1,9 @@
 // 英語辞書(Issue #208)。キーは日本語の原文文字列そのもの。ja.ts のキーと揃えること
-// (en.ts にキーが無いと index.ts の型検査でエラーになる)。訳は docs/menu-tree.md §7 の推奨訳が起点。
-export const EN: Record<string, string> = {
+// (型を `Record<keyof typeof JA, string>` にしてあるので、キーが欠けるとこのファイル自体が
+// 型エラーになる)。訳は docs/menu-tree.md §7 の推奨訳が起点。
+import type { JA } from './ja'
+
+export const EN: Record<keyof typeof JA, string> = {
   ホーム: 'Home',
   緊急: 'Emergency',
   緊急を解除: 'Clear emergency',

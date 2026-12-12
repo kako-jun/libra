@@ -336,7 +336,7 @@ export default function PhraseEditor(props: PhraseEditorProps) {
                   {t('押すと緊急になります。')}
                 </p>
               </Show>
-              <Show when={phraseProblem(phrase())}>
+              <Show when={phraseProblem(phrase(), localeSignal())}>
                 {(problem) => (
                   <p class="caregiver-status warn" role="note">
                     {t('このフレーズは表示されません:')} {problem()}
