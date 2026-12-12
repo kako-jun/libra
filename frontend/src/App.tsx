@@ -1496,7 +1496,7 @@ export default function App() {
               </li>
               <li>
                 <Phrase>
-                  <b>・・・・・</b>　5 dots →
+                  <b>・・・・・・・・</b>　8 dots →
                 </Phrase>{' '}
                 <Phrase>
                   <b>wait</b>

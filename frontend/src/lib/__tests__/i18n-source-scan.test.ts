@@ -250,6 +250,8 @@ const APP_MORSE_LEGEND_JA = [
   'JSX:・・・　－－－　・・・。',
   'JSX:・・・・・',
   'JSX:・・・・・・',
+  // 英語枝の exit の符号(短点8つ。Issue #208 レビュー round 2 で英語の exit が 5 つから 8 つへ)
+  'JSX:・・・・・・・・',
   'JSX:・－・－・－',
   'JSX:休まず続けて',
   'JSX:休むと、',

@@ -1,12 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   MORSE_CONTROL_CODES,
+  MORSE_CONTROL_CODES_EN,
   MORSE_EMERGENCY_CODE,
   MORSE_IDLE_EXIT_MS,
   MORSE_TABLE,
+  MORSE_TABLE_INTL,
   MORSE_WORD_SEPARATOR,
   decodeMorse,
   effectiveDashMs,
+  morseControlCodes,
   morseNoiseMs,
   formatMorseCode,
   pushSymbol,
@@ -16,6 +19,7 @@ import {
   type MorseResult,
   type MorseState,
 } from '../morse'
+import { setLocale } from '../i18n'
 
 const config: MorseConfig = { dashMs: 500, letterGapMs: 1500, wordGapMs: 4000 }
 
@@ -558,5 +562,59 @@ describe('SOSは休まず続けて入力中の符号の末尾だけを見る(Iss
       }
       expect(fired).toBeGreaterThanOrEqual(expected)
     })
+  })
+})
+
+// Issue #208 レビュー round 2 (M1): 英語では '.....' が国際モールスの「5」と重なるため、
+// exit の操作符号は言語で変える(日本語: '.....' / 英語: '........')。
+// commitCode は decode より前に exit を見るので、解決を言語別にしないと英語で「5」が打てない。
+describe('英語の操作符号(exit は言語別。Issue #208 round 2)', () => {
+  afterEach(() => setLocale('ja'))
+
+  it('英語の exit(短点8つ)は、国際・和文どちらの符号表とも、他の操作符号とも重ならない', () => {
+    const en = morseControlCodes('en')
+    expect(en.exit).toBe('........')
+    const intlCodes = new Set(Object.values(MORSE_TABLE_INTL))
+    const jaCodes = new Set(Object.values(MORSE_TABLE))
+    for (const code of Object.values(en)) {
+      expect(intlCodes.has(code), code).toBe(false)
+      expect(jaCodes.has(code), code).toBe(false)
+    }
+    expect(new Set(Object.values(en)).size).toBe(Object.values(en).length)
+    expect(Object.values(en)).not.toContain(MORSE_EMERGENCY_CODE)
+    // 日本語の解決は従来どおり
+    expect(morseControlCodes('ja')).toEqual(MORSE_CONTROL_CODES)
+    expect(MORSE_CONTROL_CODES_EN.backspace).toBe(MORSE_CONTROL_CODES.backspace)
+    expect(MORSE_CONTROL_CODES_EN.send).toBe(MORSE_CONTROL_CODES.send)
+  })
+
+  it('英語: 短点5つは exit ではなく、数字の「5」として確定する', () => {
+    setLocale('en')
+    const { result } = type(startMorse(0), '.....', 0)
+    expect(result.event).toBeNull()
+    expect(result.state.text).toBe('5')
+    expect(result.state.code).toBe('')
+  })
+
+  it('英語: 短点8つで exit になり、入力途中の文字列は残る', () => {
+    setLocale('en')
+    const { result } = type(startMorse(0, 'A'), morseControlCodes('en').exit, 0)
+    expect(result.event).toEqual({ type: 'exit' })
+    expect(result.state.text).toBe('A')
+  })
+
+  it('英語: 短点6つ(1字消す)と確定の符号は日本語と同じに動く', () => {
+    setLocale('en')
+    const back = type(startMorse(0, 'AB'), morseControlCodes('en').backspace, 0)
+    expect(back.result.state.text).toBe('A')
+    const sent = type(back.result.state, morseControlCodes('en').send, back.at)
+    expect(sent.result.event).toEqual({ type: 'send', text: 'A' })
+  })
+
+  it('日本語: 短点5つは従来どおり exit(回帰)', () => {
+    setLocale('ja')
+    const { result } = type(startMorse(0, 'あ'), '.....', 0)
+    expect(result.event).toEqual({ type: 'exit' })
+    expect(result.state.text).toBe('あ')
   })
 })
