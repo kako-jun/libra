@@ -7,6 +7,7 @@
 
 import type { ScreenId, Tone } from './menus'
 import { isTileIconKey, type TileIconKey } from './iconKeys'
+import { currentLocale, t, tx } from './i18n'
 
 export type PhraseGroup =
   | 'discomfort'
@@ -453,14 +454,28 @@ const TONES: Tone[] = ['neutral', 'urgent']
 export function phraseProblem(phrase: Phrase): string | null {
   const label = compact(phrase.label)
   const text = compact(phrase.text)
-  if (label === '') return '表示ラベルが空です。'
-  if (text === '') return '伝える文が空です。'
-  if (RESERVED_LABELS.includes(stripPunctuation(label))) return `「${label}」は予約された名前です。`
-  if (EMERGENCY_WORDS.some((word) => label.includes(word))) {
-    return '緊急と取り違えるため「緊急」を含むラベルは使えません。'
+  if (label === '') return t('表示ラベルが空です。')
+  if (text === '') return t('伝える文が空です。')
+  if (
+    RESERVED_LABELS.includes(stripPunctuation(label)) ||
+    // 英語の予約語(Back / Yes / No)は英語のときだけ判定する。日本語の判定は従来どおり(Issue #208)
+    (currentLocale() === 'en' &&
+      ['back', 'yes', 'no'].includes(stripPunctuation(label).toLowerCase()))
+  )
+    return t('「{label}」は予約された名前です。', { label })
+  // 英語の "Emergency" も、日本語の「緊急」と同じく緊急と取り違えるため使えない(Issue #208)。
+  // 判定は英語のときだけ足す(日本語の保存値の扱いは変えない)
+  if (
+    EMERGENCY_WORDS.some((word) => label.includes(word)) ||
+    (currentLocale() === 'en' && label.toLowerCase().includes('emergency'))
+  ) {
+    return t('緊急と取り違えるため「緊急」を含むラベルは使えません。')
   }
-  if (stripPunctuation(text) === stripPunctuation(EMERGENCY_MESSAGE)) {
-    return '緊急の表示と同じ文は使えません。'
+  if (
+    stripPunctuation(text) === stripPunctuation(EMERGENCY_MESSAGE) ||
+    stripPunctuation(text).toLowerCase() === stripPunctuation(emergencyMessage()).toLowerCase()
+  ) {
+    return t('緊急の表示と同じ文は使えません。')
   }
   return null
 }
@@ -470,11 +485,28 @@ export function isUsablePhrase(phrase: Phrase): boolean {
   return phraseProblem(phrase) === null
 }
 
-/** そのグループで表示するフレーズ。編集がなければ既定、編集内容のうち使えない項目は除く */
+/**
+ * そのグループで表示するフレーズ。編集がなければ既定、編集内容のうち使えない項目は除く。
+ * 既定の言葉は言語に合わせて辞書から引く(Issue #208)。編集済みの言葉(sets)は、その言語用に
+ * 編集されたものが呼び出し側から渡される前提で、そのまま使う(自動翻訳はしない)
+ */
 export function phrasesFor(group: PhraseGroup, sets?: PhraseSets): Phrase[] {
   const custom = sets?.[group]
-  if (!custom) return DEFAULT_PHRASES[group]
+  if (!custom) {
+    if (currentLocale() === 'ja') return DEFAULT_PHRASES[group]
+    return DEFAULT_PHRASES[group].map((p) => ({ ...p, label: tx(p.label), text: tx(p.text) }))
+  }
   return custom.filter(isUsablePhrase)
+}
+
+/** フレーズの編集先の名前を、現在の言語で返す(Issue #208) */
+export function phraseGroupLabel(group: PhraseGroup): string {
+  return tx(PHRASE_GROUP_LABELS[group])
+}
+
+/** 緊急の主文を、現在の言語で返す(Issue #208)。EMERGENCY_MESSAGE は日本語の正本 */
+export function emergencyMessage(): string {
+  return tx(EMERGENCY_MESSAGE)
 }
 
 /**
@@ -614,6 +646,12 @@ export const PAIN_INTENSITY_WORDS: Record<PainIntensity, string> = {
  */
 export function composePainText(text: string, intensity: PainIntensity): string {
   const word = PAIN_INTENSITY_WORDS[intensity]
+  if (currentLocale() === 'en') {
+    // 英語は強さを文末(句点の前)に足す: "My chest hurts." → "My chest hurts a little."
+    const enWord = { little: 'a little', quite: 'a lot', very: 'very much' }[intensity]
+    if (text.endsWith('.')) return `${text.slice(0, -1)} ${enWord}.`
+    return `${text} ${enWord}`
+  }
   if (text.includes('痛いです')) return text.replace('痛いです', `${word}痛いです`)
   // 句点で終わる文は、強さを句点の前に入れる(本人の伝達文に括弧書きを混ぜない)
   if (text.endsWith('。')) return `${text.slice(0, -1)}、${word}。`

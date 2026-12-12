@@ -2,6 +2,7 @@
 // 正本: docs/requirements.md §3.3, §6
 
 import { PHRASES_VERSION, PHRASE_GROUPS, normalizePhraseSets, type PhraseSets } from './phrases'
+import type { Locale } from './i18n'
 import type { ActivateOn } from './switchInput'
 import {
   SCAN_SIGNAL_MODES,
@@ -58,8 +59,21 @@ export interface Settings {
   highContrast: boolean
   /** 表示(明暗)テーマ。既定 auto(端末の設定に追従) */
   theme: Theme
-  /** Issue #8: 介助者が編集した定型フレーズ。キーが無いグループは既定のプリセット */
+  /**
+   * 表示・読み上げの言語(Issue #208)。キーが無い保存値は「未設定」で、起動時に端末の言語から
+   * 決める(detectLocale)。後方互換のため既定値オブジェクトには undefined で持つ。
+   * 設定の書き出し・取り込みには含めない(取り込みで言語が勝手に変わらないようにするため。
+   * exportSettingsJson / parseBackup を見る)
+   */
+  locale?: Locale
+  /** Issue #8: 介助者が編集した定型フレーズ(日本語の編集)。キーが無いグループは既定のプリセット */
   phrases: PhraseSets
+  /**
+   * 英語で編集した定型フレーズ(Issue #208)。編集は言語ごとに分けて持つ: 日本語の編集は
+   * `phrases`、英語の編集はここ。旧保存値(日本語だけだった頃の編集)は `phrases` にあるので、
+   * そのまま日本語の編集として扱われる(移行処理は要らない)
+   */
+  phrasesEn: PhraseSets
   /**
    * フレーズ保存値の世代の印(Issue #46)。印が古い・無い保存値と取り込みJSONだけを一度だけ昇格し、
    * 昇格後は PHRASES_VERSION を保存・書き出しして、以降は昇格しない
@@ -86,7 +100,10 @@ export const DEFAULT_SETTINGS: Settings = {
   fontSize: 'standard',
   highContrast: false,
   theme: 'auto',
+  // locale はキー自体は持つが値は未設定(undefined)。保存値にキーが無いのと同じ扱いにする
+  locale: undefined,
   phrases: {},
+  phrasesEn: {},
   phrasesVersion: PHRASES_VERSION,
 }
 
@@ -107,14 +124,9 @@ export const SETTINGS_SECTION_KEYS: Record<SettingsSection, readonly (keyof Sett
     'auditoryScan',
   ],
   input: ['morseEnabled', 'morseDashMs', 'morseLetterGapMs', 'morseWordGapMs'],
-  feedback: [
-    'voiceMode',
-    'hapticsEnabled',
-    'hapticsStrength',
-    'scanSignalMode',
-  ],
-  display: ['fontSize', 'theme', 'highContrast'],
-  phrases: ['phrases', 'phrasesVersion'],
+  feedback: ['voiceMode', 'hapticsEnabled', 'hapticsStrength', 'scanSignalMode'],
+  display: ['fontSize', 'theme', 'highContrast', 'locale'],
+  phrases: ['phrases', 'phrasesEn', 'phrasesVersion'],
 }
 
 /** 指定したまとまりの設定だけを初期値に戻した設定を返す。ほかのまとまりは変えない */
@@ -148,11 +160,7 @@ type EnumKey =
   | 'voiceMode'
   | 'fontSize'
   | 'theme'
-type BooleanKey =
-  | 'hapticsEnabled'
-  | 'morseEnabled'
-  | 'auditoryScan'
-  | 'highContrast'
+type BooleanKey = 'hapticsEnabled' | 'morseEnabled' | 'auditoryScan' | 'highContrast'
 
 /**
  * 項目ごとの定義(範囲・選択肢)。これが唯一の正本で、normalizeSettings(丸め)と
@@ -203,7 +211,8 @@ function hasCurrentPhrasesMark(value: unknown): boolean {
 /** 未知の値を安全な Settings へ丸める。壊れた値・範囲外は base(既定では既定値)にする。 */
 export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTINGS): Settings {
   const raw = (input ?? {}) as Partial<Record<keyof Settings, unknown>>
-  const num = (key: NumberKey): number => (inNumberRange(key, raw[key]) ? (raw[key] as number) : base[key])
+  const num = (key: NumberKey): number =>
+    inNumberRange(key, raw[key]) ? (raw[key] as number) : base[key]
   const bool = (key: BooleanKey): boolean =>
     typeof raw[key] === 'boolean' ? (raw[key] as boolean) : base[key]
   const choice = <K extends EnumKey>(key: K): Settings[K] =>
@@ -229,14 +238,20 @@ export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTI
     fontSize: choice('fontSize'),
     highContrast: bool('highContrast'),
     theme: choice('theme'),
+    // 言語: 'ja' / 'en' 以外は未設定(base の値。既定は undefined = 起動時に検出)
+    locale: raw.locale === 'ja' || raw.locale === 'en' ? raw.locale : base.locale,
     // 項目が無い取り込みでは、今のフレーズを消さずに残す
     phrases:
       raw.phrases === undefined
         ? base.phrases
         : normalizePhraseSets(raw.phrases, !hasCurrentPhrasesMark(raw.phrasesVersion)),
+    phrasesEn:
+      raw.phrasesEn === undefined
+        ? base.phrasesEn
+        : normalizePhraseSets(raw.phrasesEn, !hasCurrentPhrasesMark(raw.phrasesVersion)),
     // フレーズを受け取ったら昇格済みの印を付ける(将来の版の印は書き戻さず保つ)。受け取らないときは今の印のまま
     phrasesVersion:
-      raw.phrases === undefined
+      raw.phrases === undefined && raw.phrasesEn === undefined
         ? base.phrasesVersion
         : Math.max(currentPhrasesMark(raw.phrasesVersion), PHRASES_VERSION),
   }
@@ -283,7 +298,17 @@ export function exportSettingsJson(settings: Settings): string {
     settings.phrases,
     !hasCurrentPhrasesMark(settings.phrasesVersion),
   )
-  return JSON.stringify({ app: EXPORT_APP, version: EXPORT_VERSION, ...settings, phrases }, null, 2)
+  const phrasesEn = normalizePhraseSets(
+    settings.phrasesEn,
+    !hasCurrentPhrasesMark(settings.phrasesVersion),
+  )
+  // 言語(locale)は書き出さない(Issue #208): 取り込んだ端末の言語が勝手に変わらないようにする
+  const { locale: _locale, ...rest } = settings
+  return JSON.stringify(
+    { app: EXPORT_APP, version: EXPORT_VERSION, ...rest, phrases, phrasesEn },
+    null,
+    2,
+  )
 }
 
 /** 書き出しファイルの名前。例: libra-2026-12-03.json(日付は端末の現地時間) */
@@ -295,15 +320,15 @@ export function backupFileName(now: Date = new Date()): string {
 export type BackupFailure = 'empty' | 'not-json' | 'not-libra' | 'version' | 'invalid'
 
 export type BackupParseResult =
-  | { ok: true; settings: Settings }
-  | { ok: false; reason: BackupFailure }
+  { ok: true; settings: Settings } | { ok: false; reason: BackupFailure }
 
 /** 書き出しに入る設定の項目名(Settings の全項目) */
 export const SETTINGS_KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]
 
 /** 設定の項目の生の値が、定義上の型・範囲・選択肢に入っているか(NUMBER_RANGES 等を normalizeSettings と共有) */
 function isAcceptedValue(key: keyof Settings, value: unknown): boolean {
-  if (key === 'phrases') return isPhrasesAccepted(value)
+  if (key === 'locale') return value === 'ja' || value === 'en'
+  if (key === 'phrases' || key === 'phrasesEn') return isPhrasesAccepted(value)
   if (key === 'phrasesVersion') return typeof value === 'number' && Number.isFinite(value)
   // 生の値を範囲で検査する。連打無視だけは、下限未満を下限へ寄せる既存の扱い(normalizeSettings と同じ)を共有する
   if (key === 'debounceMs') return inNumberRange('debounceMs', debounceCandidate(value))
@@ -355,7 +380,8 @@ export function parseBackup(text: string, base: Settings = DEFAULT_SETTINGS): Ba
       return { ok: false, reason: 'invalid' }
     }
   }
-  return { ok: true, settings: normalizeSettings(raw, base) }
+  // 言語は取り込みで変えない(書き出しにも含めていない。ファイルに紛れていても今の言語を保つ)
+  return { ok: true, settings: { ...normalizeSettings(raw, base), locale: base.locale } }
 }
 
 /** parseBackup の成功時の設定だけを返す(失敗は null)。 */
@@ -365,4 +391,18 @@ export function parseSettingsJson(
 ): Settings | null {
   const result = parseBackup(text, base)
   return result.ok ? result.settings : null
+}
+
+/** その言語で使う編集済みフレーズ(Issue #208)。日本語の編集は phrases、英語の編集は phrasesEn */
+export function phraseSetsForLocale(settings: Settings, loc: Locale): PhraseSets {
+  return loc === 'en' ? settings.phrasesEn : settings.phrases
+}
+
+/** その言語の編集済みフレーズだけを差し替えた設定を返す。他の言語の編集は変えない */
+export function withPhraseSetsForLocale(
+  settings: Settings,
+  loc: Locale,
+  sets: PhraseSets,
+): Settings {
+  return loc === 'en' ? { ...settings, phrasesEn: sets } : { ...settings, phrases: sets }
 }
