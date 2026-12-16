@@ -8,9 +8,13 @@ import { beforeEach } from 'vitest'
 
 // Issue #208: テスト環境の端末言語は日本語にする。既存の単体テストは日本語 UI が前提で、
 // jsdom の既定(en-US)のままだと、初回起動の言語検出(detectLocale)で英語 UI になってしまう。
-// 検出そのものの検査は lib/__tests__/i18n.test.ts で detectLocale に言語を渡して行う
-Object.defineProperty(window.navigator, 'language', { value: 'ja-JP', configurable: true })
-Object.defineProperty(window.navigator, 'languages', { value: ['ja-JP'], configurable: true })
+// 検出そのものの検査は lib/__tests__/i18n.test.ts で detectLocale に言語を渡して行う。
+// setupFiles は `// @vitest-environment node` のファイル(scripts/__tests__ など)でも読まれ、そこには
+// window が無いので、window があるときだけ設定する
+if (typeof window !== 'undefined') {
+  Object.defineProperty(window.navigator, 'language', { value: 'ja-JP', configurable: true })
+  Object.defineProperty(window.navigator, 'languages', { value: ['ja-JP'], configurable: true })
+}
 
 beforeEach(() => {
   globalThis.fetch = (() =>

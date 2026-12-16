@@ -55,10 +55,18 @@ export function startServer(mode, port) {
   return new Promise((resolve) => server.listen(port, () => resolve(server)))
 }
 
-/** Chromium を起動する。PLAYWRIGHT_CHROMIUM_PATH があればその実行ファイルを使う。 */
-export function launchBrowser(chromium) {
+/**
+ * Chromium を起動する。PLAYWRIGHT_CHROMIUM_PATH があればその実行ファイルを使う。
+ * 検査は日本語 UI が前提。Playwright の既定の locale は en-US で、そのままだと初回起動の言語検出
+ * (detectLocale。Issue #208)で英語 UI になるので、新しいコンテキストの locale を ja-JP にする。
+ * browser.newPage も内部で newContext を通るので両方に効く。呼び出し側が locale を渡せばそちらが勝つ。
+ */
+export async function launchBrowser(chromium) {
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH
-  return chromium.launch(executablePath ? { executablePath } : undefined)
+  const browser = await chromium.launch(executablePath ? { executablePath } : undefined)
+  const newContext = browser.newContext.bind(browser)
+  browser.newContext = (options = {}) => newContext({ locale: 'ja-JP', ...options })
+  return browser
 }
 
 /**
