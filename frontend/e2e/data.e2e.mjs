@@ -74,9 +74,13 @@ async function checkRoundtrip(chromium, port) {
     if (text.includes('PHOTOPHOTO') || text.includes('active')) failures.push('画像か緊急の状態が入っている')
     if (data.intervalMs !== 3000) failures.push(`書き出しの値 ${data.intervalMs}`)
     if (data.scanSignalMode !== 'sound') failures.push(`書き出しの知らせ方 ${data.scanSignalMode}`)
-    // 取り込み用: 速さだけを変えたファイル(ほかの項目は無い)
+    // 取り込み用: 速さだけを変えたファイル(ほかの設定項目は無い)。
+    // 書き出しには無い locale: 'en' もわざと入れ、ファイル内の言語で今の言語(ja)が変わらないことを確かめる
     const partial = path.join(tmp, 'partial.json')
-    fs.writeFileSync(partial, JSON.stringify({ app: 'libra', version: 1, headHoldMultiplier: 4 }))
+    fs.writeFileSync(
+      partial,
+      JSON.stringify({ app: 'libra', version: 1, headHoldMultiplier: 4, locale: 'en' }),
+    )
     await page.locator('input[type="file"]').setInputFiles(partial)
     await page.locator('.data-confirm').waitFor()
     const before = await page.evaluate(() => JSON.parse(localStorage.getItem('libra')))
@@ -101,6 +105,7 @@ async function checkRoundtrip(chromium, port) {
     if (after.intervalMs !== 3000 || after.debounceMs !== 1200) {
       failures.push(`ファイルにない項目が残らない ${after.intervalMs}/${after.debounceMs}`)
     }
+    // ファイルの locale: 'en' は使わず、取り込む前の言語(ja)のまま
     if (after.locale !== 'ja') failures.push(`取り込みで言語が変わった ${after.locale}`)
     const keep = await page.evaluate(() => [
       localStorage.getItem('libra:photo'),
