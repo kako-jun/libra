@@ -3,7 +3,7 @@
 //
 // 事前に `npm run build` で dist/ を作っておくこと。実行方法は docs/development.md 参照。
 //
-// - data-file-roundtrip: 保存したファイルに libra の設定だけが入り(画像・緊急の状態は入らない)、そのファイルを
+// - data-file-roundtrip: 保存したファイルに libra の設定だけが入り(画像・緊急の状態・言語は入らない)、そのファイルを
 //   選んで取り込むと、確認のあとで保存され、約 1.5 秒後に自動で読み込み直される。ファイルにない項目は今のまま残る
 // - data-export-reimport: 有効な組み合わせ(モールス 1200/2000)と編集途中のフレーズを書き出したファイルを、そのまま取り込める
 // - data-import-failures: 空・JSON でない・別アプリ・範囲外のファイルは、理由別の文を出し、何も変えない
@@ -15,11 +15,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { launchBrowser, runChecks, startServer } from './lib.mjs'
 
+// 書き出しに入ってよい項目。英語で編集したフレーズ phrasesEn も入る(Issue #208)。
+// 言語(locale)は書き出さないので、ここに足さない(書き出しに紛れたら「余計な項目」で落ちる)
 const SETTINGS_KEYS = [
   'intervalMs', 'headHoldMultiplier', 'debounceMs', 'minHoldMs', 'activateOn', 'pressMode',
   'hapticsEnabled', 'hapticsStrength', 'scanSignalMode',
   'morseEnabled', 'morseDashMs', 'morseLetterGapMs', 'morseWordGapMs', 'auditoryScan',
-  'voiceMode', 'fontSize', 'highContrast', 'theme', 'phrases', 'phrasesVersion',
+  'voiceMode', 'fontSize', 'highContrast', 'theme', 'phrases', 'phrasesEn', 'phrasesVersion',
 ]
 
 async function openDataTab(page) {
@@ -48,7 +50,9 @@ async function checkRoundtrip(chromium, port) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'libra-data-'))
   try {
     const items = {
-      libra: JSON.stringify({ intervalMs: 3000, debounceMs: 1200 }),
+      // locale を保存しておき、書き出しに入らないこと(SETTINGS_KEYS に無いので「余計な項目」で落ちる)と、
+      // 取り込みで変わらないことを確かめる(Issue #208)
+      libra: JSON.stringify({ intervalMs: 3000, debounceMs: 1200, locale: 'ja' }),
       'libra:photo': 'data:image/png;base64,PHOTOPHOTO',
       'libra:emergency': '{"active":true}',
     }
@@ -97,6 +101,7 @@ async function checkRoundtrip(chromium, port) {
     if (after.intervalMs !== 3000 || after.debounceMs !== 1200) {
       failures.push(`ファイルにない項目が残らない ${after.intervalMs}/${after.debounceMs}`)
     }
+    if (after.locale !== 'ja') failures.push(`取り込みで言語が変わった ${after.locale}`)
     const keep = await page.evaluate(() => [
       localStorage.getItem('libra:photo'),
       localStorage.getItem('libra:emergency'),

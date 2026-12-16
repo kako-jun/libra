@@ -80,7 +80,7 @@ layout の分割は `E2E_SHARD=i/N`。各検査の `weight`（ローカル実測
 
 Chromium の実行体が `playwright install` 済みでない場合は `PLAYWRIGHT_CHROMIUM_PATH` 環境変数で既存の Chromium 実行ファイルを指定する(例: `PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium-1194/chrome-linux/chrome npm run e2e`)。
 
-e2e の Chromium は `e2e/lib.mjs` の `launchBrowser` で起動し、新しいコンテキスト(`browser.newContext` / `browser.newPage`)の locale を既定で `ja-JP` にする。Playwright の既定は `en-US` で、そのままだと初回起動の言語検出(`detectLocale`、Issue #208)で英語 UI になり、日本語のラベルを待つ検査が全部時間切れになるため。英語 UI を検査したいときは、そのコンテキストに `locale: 'en-US'` を渡す(呼び出し側の指定が勝つ)。
+e2e の Chromium は `e2e/lib.mjs` の `launchBrowser` で起動し、`browser.newContext` と `browser.newPage` の両方を包んで locale を既定で `ja-JP` にする(`newPage` が内部で `newContext` を通るという Playwright の作りには頼らない)。Playwright の既定は `en-US` で、そのままだと初回起動の言語検出(`detectLocale`、Issue #208)で英語 UI になり、日本語のラベルを待つ検査が全部時間切れになるため。英語 UI を検査したいときは、そのコンテキストに `locale: 'en-US'` を渡す(呼び出し側の指定が勝つ)。`locale: undefined` は渡していないのと同じで `ja-JP` になる。
 
 ## PWA アイコンの再生成
 

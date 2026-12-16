@@ -2133,7 +2133,8 @@ async function checkCaregiverChoices(chromium, port) {
   const server = await startServer('plain', port)
   const browser = await launchBrowser(chromium)
   const failures = []
-  const groupsByTab = { 選び方: 2, 音と振動: 3, 表示: 2 }
+  // 表示タブは 言語(Issue #208 で先頭に追加)・パネルの文字サイズ・明るさ の 3 欄
+  const groupsByTab = { 選び方: 2, 音と振動: 3, 表示: 3 }
   try {
     for (const viewport of [
       { width: 240, height: 653 },
