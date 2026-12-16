@@ -197,7 +197,7 @@ const LEADING_INDICATOR_CHARS = '-?:,[]{}#&*!|>\'"%@`'
 /** フロー({ ... })の中で区切りになる文字 */
 const FLOW_INDICATOR = /[,[\]{}]/
 /** 制御文字・改行・BOM(素のままでは書けない) */
-const NON_PRINTABLE = /[\u0000-\u001f\u007f-\u009f  ﻿]/
+const NON_PRINTABLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff]/
 
 /**
  * 文字列を YAML のスカラーにする。必要なときだけダブルクォートで囲み、エスケープする。

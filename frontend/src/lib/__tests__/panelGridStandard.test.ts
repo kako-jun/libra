@@ -65,10 +65,9 @@ describe('標準ツリーのファイルがコードと一致する', () => {
         fs.mkdirSync(docsDir, { recursive: true })
         fs.writeFileSync(path, output, 'utf8')
       }
-      expect(
-        fs.existsSync(path),
-        `${path} が無い。UPDATE_PANEL_GRID=1 npm test で生成する`,
-      ).toBe(true)
+      expect(fs.existsSync(path), `${path} が無い。UPDATE_PANEL_GRID=1 npm test で生成する`).toBe(
+        true,
+      )
       expect(fs.readFileSync(path, 'utf8')).toBe(output)
     })
   }
@@ -110,7 +109,9 @@ describe('標準ツリーの中身', () => {
       // 英語の「戻る」(Back)は既定の言葉の「背中」(Back)と同じ綴りなので、既定の言葉と同じ文言は
       // 文言では確かめない(上の構造の検査で足りる)。id の back も「背中」の id と同じなので除く
       const phraseLabels = new Set(
-        Object.values(DEFAULT_PHRASES).flatMap((list) => list.map((p) => translateIn(loc, p.label))),
+        Object.values(DEFAULT_PHRASES).flatMap((list) =>
+          list.map((p) => translateIn(loc, p.label)),
+        ),
       )
       const fixedLabels = FIXED_LABELS_JA.map((label) => translateIn(loc, label)).filter(
         (label) => !phraseLabels.has(label),
@@ -274,7 +275,7 @@ describe('yamlScalar: 必要なときだけダブルクォートする', () => {
     expect(yamlScalar('a\tb')).toBe('"a\\tb"')
     expect(yamlScalar('a\rb')).toBe('"a\\rb"')
     expect(yamlScalar('a\u0001b')).toBe('"a\\u0001b"')
-    expect(yamlScalar('a b')).toBe('"a\\u2028b"')
+    expect(yamlScalar('a\u2028b')).toBe('"a\\u2028b"')
   })
 })
 
