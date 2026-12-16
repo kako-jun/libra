@@ -1,6 +1,8 @@
 // Issue #239 段1: 画面とパネルの標準ツリー(docs/panel-grid/libra-standard.{ja,en}.yaml)が、
 // 今のコード(buildMenu・既定のフレーズ・画面の題)から組み立てた出力と完全に一致することを縛る。
 // 環境変数 UPDATE_PANEL_GRID=1 のときは、出力をファイルへ書き出して通す(初回生成と更新用)。
+// frontend で `UPDATE_PANEL_GRID=1 npx vitest run src/lib/__tests__/panelGridStandard.test.ts` を実行する。
+// 書き出し先はこのファイルの場所から決める(実行したディレクトリに依らず、リポジトリの外へは書かない)。
 import { beforeAll, describe, expect, it } from 'vitest'
 import { LOCALES, currentLocale, setLocale, translateIn, type Locale } from '../i18n'
 import { buildMenu, type ScreenId } from '../menus'
@@ -12,6 +14,7 @@ import {
   buildStandardTree,
   exportStandardTree,
   serializePanelGrid,
+  withLocale,
   yamlScalar,
 } from '../panelGridStandard'
 
@@ -21,7 +24,9 @@ type Fs = {
   writeFileSync: (path: string, data: string, enc: string) => void
   mkdirSync: (path: string, options: { recursive: boolean }) => void
 }
-type Proc = { cwd: () => string; env: Record<string, string | undefined> }
+type Proc = { env: Record<string, string | undefined> }
+type Url = { fileURLToPath: (url: string) => string }
+type PathMod = { dirname: (p: string) => string; resolve: (...p: string[]) => string }
 
 let fs: Fs
 let docsDir = ''
@@ -30,8 +35,15 @@ let update = false
 beforeAll(async () => {
   // @ts-expect-error node:fs の型定義は無い(実行時には存在する)
   fs = (await import('node:fs')) as Fs
+  // @ts-expect-error node:url の型定義は無い(実行時には存在する)
+  const url = (await import('node:url')) as Url
+  // @ts-expect-error node:path の型定義は無い(実行時には存在する)
+  const path = (await import('node:path')) as PathMod
   const proc = (globalThis as unknown as { process: Proc }).process
-  docsDir = `${proc.cwd()}/../docs/panel-grid`
+  // このファイル(frontend/src/lib/__tests__/)から、リポジトリ直下の docs/panel-grid を指す。
+  // new URL(相対, import.meta.url) は Vite が配信用の URL に書き換えるので使わない
+  const here = path.dirname(url.fileURLToPath(import.meta.url))
+  docsDir = path.resolve(here, '../../../../docs/panel-grid')
   update = proc.env.UPDATE_PANEL_GRID === '1'
 })
 
@@ -45,16 +57,9 @@ const FIXED_CELL_IDS = ['emergency', 'repeat', 'yes', 'no']
 const HOME_FIXED_ACTIONS = ['emergency', 'repeat', 'message', 'message']
 const SUB_FIXED_ACTIONS = ['back', 'emergency']
 
-/** 指定の言語で組み立て、元の言語に戻す */
-function withLocale<T>(loc: Locale, build: () => T): T {
-  const previous = currentLocale()
-  setLocale(loc)
-  try {
-    return build()
-  } finally {
-    setLocale(previous)
-  }
-}
+/** パネルの数の上限(標準の格子 8 マスから固定マスを除いた数。ホームは 4 つ、ほかは 戻る・緊急 の 2 つ) */
+const HOME_PANEL_MAX = 8 - HOME_FIXED_ACTIONS.length
+const SUB_PANEL_MAX = 8 - SUB_FIXED_ACTIONS.length
 
 describe('標準ツリーのファイルがコードと一致する', () => {
   for (const loc of LOCALES) {
@@ -65,9 +70,10 @@ describe('標準ツリーのファイルがコードと一致する', () => {
         fs.mkdirSync(docsDir, { recursive: true })
         fs.writeFileSync(path, output, 'utf8')
       }
-      expect(fs.existsSync(path), `${path} が無い。UPDATE_PANEL_GRID=1 npm test で生成する`).toBe(
-        true,
-      )
+      expect(
+        fs.existsSync(path),
+        `${path} が無い。frontend で UPDATE_PANEL_GRID=1 npx vitest run src/lib/__tests__/panelGridStandard.test.ts を実行して生成する`,
+      ).toBe(true)
       expect(fs.readFileSync(path, 'utf8')).toBe(output)
     })
   }
@@ -138,7 +144,7 @@ describe('標準ツリーの中身', () => {
         for (const panel of screen.panels) {
           if (panel.type !== 'screen') continue
           expect(
-            treeIds.has(panel.to) || APP_BUILT_SCREENS.includes(panel.to),
+            treeIds.has(panel.to) || (APP_BUILT_SCREENS as readonly ScreenId[]).includes(panel.to),
             `${screen.id} → ${panel.to}`,
           ).toBe(true)
         }
@@ -156,10 +162,60 @@ describe('標準ツリーの中身', () => {
       )
       for (const id of ids.slice(1)) expect(reached.has(id), id).toBe(true)
     })
+
+    it(`${loc}: ホーム以外の画面はちょうど 1 つの screen パネルから指され、ホームを指すパネルは無い`, () => {
+      const doc = buildStandardTree(loc)
+      const pointed = new Map<ScreenId, string[]>()
+      for (const screen of doc.screens) {
+        for (const panel of screen.panels) {
+          if (panel.type !== 'screen') continue
+          pointed.set(panel.to, [...(pointed.get(panel.to) ?? []), screen.id])
+        }
+      }
+      expect(pointed.has('home'), 'home を指すパネル').toBe(false)
+      for (const screen of doc.screens.slice(1)) {
+        expect(pointed.get(screen.id) ?? [], screen.id).toHaveLength(1)
+      }
+    })
+
+    it(`${loc}: 画面ごとのパネルの数はホーム ${HOME_PANEL_MAX} 以下・ほか ${SUB_PANEL_MAX} 以下`, () => {
+      const doc = buildStandardTree(loc)
+      for (const screen of doc.screens) {
+        const max = screen.id === 'home' ? HOME_PANEL_MAX : SUB_PANEL_MAX
+        expect(screen.panels.length, screen.id).toBeLessThanOrEqual(max)
+      }
+    })
+
+    it(`${loc}: phrase パネルの id は画面の中で重ならない`, () => {
+      const doc = buildStandardTree(loc)
+      for (const screen of doc.screens) {
+        const ids = screen.panels.flatMap((p) => (p.type === 'phrase' ? [p.id] : []))
+        expect(new Set(ids).size, screen.id).toBe(ids.length)
+      }
+    })
   }
 
   it('アプリが中身を作る画面は screens に並べない', () => {
     for (const id of APP_BUILT_SCREENS) expect(STANDARD_TREE_SCREEN_IDS).not.toContain(id)
+  })
+
+  it('withLocale は、組み立てが投げても言語を元に戻す', () => {
+    setLocale('ja')
+    expect(() =>
+      withLocale('en', () => {
+        expect(currentLocale()).toBe('en')
+        throw new Error('boom')
+      }),
+    ).toThrow('boom')
+    expect(currentLocale()).toBe('ja')
+    setLocale('en')
+    expect(() =>
+      withLocale('ja', () => {
+        throw new Error('boom')
+      }),
+    ).toThrow('boom')
+    expect(currentLocale()).toBe('en')
+    setLocale('ja')
   })
 
   it('組み立てたあと、表示の言語は元のまま', () => {
@@ -301,8 +357,13 @@ describe('yamlScalar: 必要なときだけダブルクォートする', () => {
   })
 
   it('文字列以外に読まれうる値・記号で始まる値・コロンとシャープを含む値は囲む', () => {
-    for (const word of ['yes', 'No', 'true', 'False', 'null', '~', 'off', 'Y'])
+    for (const word of ['yes', 'No', 'true', 'False', 'null', '~', 'off', 'Y', '=', '<<'])
       expect(yamlScalar(word)).toBe(`"${word}"`)
+    // 値キー(=)・マージキー(<<)はフローの中でも囲み、それを含むだけの値は囲まない
+    expect(yamlScalar('=', 'flow')).toBe('"="')
+    expect(yamlScalar('<<', 'flow')).toBe('"<<"')
+    expect(yamlScalar('a=b')).toBe('a=b')
+    expect(yamlScalar('<<a')).toBe('<<a')
     expect(yamlScalar('1字消す')).toBe('"1字消す"')
     expect(yamlScalar('.5')).toBe('".5"')
     expect(yamlScalar('.inf')).toBe('".inf"')

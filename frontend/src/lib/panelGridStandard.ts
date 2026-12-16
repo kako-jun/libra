@@ -20,25 +20,38 @@ import { PATIENT_SCREEN_IDS, buildMenu, screenTitle, type MenuItem, type ScreenI
 
 export const PANEL_GRID_FORMAT = 'panel-grid/1'
 export const PANEL_GRID_APP = 'libra'
-/** 標準ツリー自身の名前。標準ツリーの base は自分の名前を書く */
+/**
+ * 標準ツリー自身の名前と版。標準ツリーの base は自分の名前を書く。
+ * 版の上げ方(panel-grid の仕様 §12.2): 段 2 で標準ツリーを利用者に届ける(画面をパネル定義から描き、
+ * 利用者のファイルの base がこの名前を指すようになる)までは /1 のままにする。届けたあとは、標準ツリーの
+ * 中身(画面・パネル・文言・アイコン)を変えたら必ず版を上げる。上げないと、利用者のファイルの base と
+ * 新しい標準ツリーの違いをアプリが見分けられず、「標準に増えたパネル」を示せない
+ */
 export const STANDARD_TREE_BASE = 'libra-standard/1'
 
 /** 中身をアプリが全部作る画面。標準ツリーの screens には並べない */
-export const APP_BUILT_SCREENS: readonly ScreenId[] = [
+export const APP_BUILT_SCREENS = [
   'urgentDetail',
   'emergencyRelease',
   'painIntensity',
   'letters',
   'lettersRow',
   'morse',
-]
+] as const satisfies readonly ScreenId[]
+
+/** 中身をアプリが全部作る画面の id */
+export type AppBuiltScreenId = (typeof APP_BUILT_SCREENS)[number]
+
+function isAppBuiltScreen(id: ScreenId): id is AppBuiltScreenId {
+  return (APP_BUILT_SCREENS as readonly ScreenId[]).includes(id)
+}
 
 /** 文字盤を開く入口(keyboard)にする画面 */
 const KEYBOARD_SCREEN: ScreenId = 'letters'
 
 /** 標準ツリーに並べる画面(PATIENT_SCREEN_IDS の順) */
 export const STANDARD_TREE_SCREEN_IDS: readonly ScreenId[] = PATIENT_SCREEN_IDS.filter(
-  (id) => !APP_BUILT_SCREENS.includes(id),
+  (id) => !isAppBuiltScreen(id),
 )
 
 /** 伝える前に通る、アプリ組み込みの段 */
@@ -69,7 +82,7 @@ export interface KeyboardPanel {
 
 export interface BuiltinPanel {
   type: 'builtin'
-  name: string
+  name: AppBuiltScreenId
   label: string
   icon?: TileIconKey
 }
@@ -140,7 +153,7 @@ function toPanel(screen: ScreenId, item: MenuItem): PanelDef | null {
         if (item.icon) panel.icon = item.icon
         return panel
       }
-      if (APP_BUILT_SCREENS.includes(action.screen)) {
+      if (isAppBuiltScreen(action.screen)) {
         const panel: BuiltinPanel = { type: 'builtin', name: action.screen, label: item.label }
         if (item.icon) panel.icon = item.icon
         return panel
@@ -155,8 +168,15 @@ function toPanel(screen: ScreenId, item: MenuItem): PanelDef | null {
   }
 }
 
-/** 組み立てる間だけ言語を切り替え、終わったら元に戻す */
-function withLocale<T>(loc: Locale, build: () => T): T {
+/**
+ * 組み立てる間だけ言語を切り替え、終わったら元に戻す(build が投げても戻す)。
+ * 注意: これは i18n の言語 signal を一時的に切り替えるので、そのあいだ setLocale が <html lang> と
+ * <title> も書き換え、t() を読んでいる画面は描き直されうる。動いているアプリの中(画面の描画・
+ * 介助者メニューなど)からは呼ばない。標準ツリーの書き出し(単体テスト)専用である。
+ * 段 2 でアプリの中から標準ツリーを使うときは、言語を全体で切り替えず、translateIn のように
+ * 言語を指定して文言を引く形にする
+ */
+export function withLocale<T>(loc: Locale, build: () => T): T {
   const previous = currentLocale()
   if (previous === loc) return build()
   setLocale(loc)
@@ -187,8 +207,8 @@ export function buildStandardTree(loc: Locale): PanelGridDoc {
 
 // ---- YAML の書き出し(ライブラリは使わない。決まった順・決まったクォート規則) ----
 
-/** YAML 1.1 / 1.2 で文字列以外(真偽・null)に読まれうる語 */
-const YAML_RESERVED_WORD = /^(?:true|false|yes|no|y|n|on|off|null|~)$/i
+/** YAML 1.1 / 1.2 で文字列以外(真偽・null)や特別な型(= は値キー、<< はマージキー)に読まれうる語 */
+const YAML_RESERVED_WORD = /^(?:true|false|yes|no|y|n|on|off|null|~|=|<<)$/i
 /** 数として読まれうる書き出し(.5・1字・.inf など) */
 const NUMBER_LIKE = /^[-+]?(?:\.?\d|\.(?:inf|nan)$)/i
 /** 先頭に置くと YAML の記号になる文字(i18n-source-scan の簡易トークナイザが正規表現リテラルを

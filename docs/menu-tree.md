@@ -5,7 +5,7 @@
 
 この文書は、**本人画面のメニューの木（画面ごとのパネル・文言・赤の扱い・時間・アイコン）の正本**である。表の全文は、ここだけに置く。ほかの docs（`requirements.md`・`features.md`・`grid-layout.md`・`user-guide.md`・`overview.md`・`status-matrix.md`・`architecture.md`・`DESIGN.md`・README）は、規則と要点だけを書き、表はこの文書を参照する。食い違ったら、`requirements.md` の規則を優先し、そのうえでこの文書の表を直す。
 
-今のコードの全画面とパネルを機械で読める形にした標準ツリーは `docs/panel-grid/libra-standard.ja.yaml`・`libra-standard.en.yaml` にある（コードから生成する棚卸し。`architecture.md` の Frontend を見る）。
+今のコードの本人画面のうち、中身をアプリが作る画面（緊急の詳細・緊急を解除・痛みの強さ・文字盤の行と文字・モールス）を除く全画面とパネルを機械で読める形にした標準ツリーは `docs/panel-grid/libra-standard.ja.yaml`・`libra-standard.en.yaml` にある（コードから生成する棚卸し。`architecture.md` の Frontend を見る）。
 
 決定の経緯と元の議論は Issue #203（https://github.com/kako-jun/libra/issues/203）にある。
 
