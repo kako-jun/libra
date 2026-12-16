@@ -45,7 +45,7 @@ jobs:
           files=$(git diff --name-only "origin/$BASE...HEAD")
           echo "$files"
           # docs・台帳だけ(docs/ 配下、*.md、LICENSE)なら code=false
-          # ただし docs/panel-grid/ の標準ツリーは単体テストがコードとの一致を縛るので code=true(e2e は回さない)
+          # ただし docs/panel-grid/ の標準ツリーは単体テストがコードとの一致を縛るので code=true(速い層と同じ扱い。単体テストと e2e の要点は回し、全部の e2e は回さない)
           code=false
           full=false
           while IFS= read -r f; do
