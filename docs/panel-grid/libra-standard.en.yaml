@@ -1,0 +1,227 @@
+format: panel-grid/1
+app: libra
+base: libra-standard/1
+locale: en
+screens:
+  - id: home
+    title: Home
+    panels:
+      - { type: screen, to: reply, label: Reply, icon: reply }
+      - { type: screen, to: discomfort, label: Discomfort, icon: discomfort }
+      - { type: screen, to: requests, label: Requests, icon: requests }
+      - { type: screen, to: homeOther, label: More, icon: more }
+  - id: discomfort
+    title: Discomfort
+    panels:
+      - { type: screen, to: painLocation, label: It hurts, icon: pain }
+      - { type: phrase, id: suffering, label: I feel very ill, text: I feel very ill., urgent: true }
+      - { type: phrase, id: cant-breathe, label: "Can't breathe", text: "I can't breathe.", urgent: true }
+      - { type: phrase, id: phlegm, label: Clear my phlegm, text: Please clear my phlegm. }
+      - { type: phrase, id: reposition, label: Change my position, text: I want to change my position., icon: turn }
+      - { type: screen, to: discomfortOther, label: More, icon: more }
+  - id: discomfortOther
+    title: Discomfort / More
+    panels:
+      - { type: phrase, id: feel-unwell, label: Feel unwell, text: I feel unwell., urgent: true }
+      - { type: phrase, id: nausea, label: About to vomit, text: I am about to vomit., urgent: true }
+      - { type: phrase, id: tube-out, label: Tube came out, text: My tube came out., urgent: true }
+      - { type: phrase, id: about-to-fall, label: About to fall out of bed, text: I am about to fall out of bed., urgent: true }
+      - { type: phrase, id: feverish, label: I feel feverish, text: I feel feverish., icon: fever }
+      - { type: screen, to: discomfortMore, label: More, icon: more }
+  - id: discomfortMore
+    title: More
+    panels:
+      - { type: phrase, id: hot, label: I am hot, text: I am hot., icon: hot }
+      - { type: phrase, id: cold, label: I am cold, text: I am cold., icon: cold }
+      - { type: phrase, id: thirsty, label: I am thirsty, text: I am thirsty., icon: drink }
+      - { type: phrase, id: itchy, label: I am itchy, text: I am itchy. }
+      - { type: phrase, id: cant-sleep, label: "I can't sleep", text: "I can't sleep." }
+      - { type: phrase, id: numb, label: I feel numb, text: I feel numb. }
+  - id: painLocation
+    title: Where it hurts
+    panels:
+      - { type: screen, to: painHead, label: Head and neck, icon: part-head }
+      - { type: phrase, id: chest, label: Chest, text: My chest hurts., ask: painIntensity, urgent: true, icon: part-chest }
+      - { type: screen, to: painBack, label: "Shoulders, back and waist", icon: part-back }
+      - { type: screen, to: painBelly, label: Belly and bottom, icon: part-belly }
+      - { type: screen, to: painArm, label: Arms and hands, icon: part-arm }
+      - { type: screen, to: painLeg, label: Legs and feet, icon: part-leg }
+  - id: painHead
+    title: Head and neck
+    panels:
+      - { type: phrase, id: head, label: Head, text: My head hurts., ask: painIntensity, icon: part-head-part }
+      - { type: phrase, id: face, label: Face, text: My face hurts., ask: painIntensity, icon: part-face }
+      - { type: phrase, id: eye, label: Eyes, text: My eyes hurt., ask: painIntensity, icon: part-eye }
+      - { type: phrase, id: ear, label: Ears, text: My ears hurt., ask: painIntensity, icon: part-ear }
+      - { type: phrase, id: mouth, label: Mouth and teeth, text: My mouth and teeth hurt., ask: painIntensity, icon: part-mouth }
+      - { type: phrase, id: neck, label: Neck and throat, text: My neck and throat hurt., ask: painIntensity, icon: part-neck }
+  - id: painBack
+    title: Shoulders, back and waist
+    panels:
+      - { type: phrase, id: shoulder, label: Shoulders, text: My shoulders hurt., ask: painIntensity, icon: part-shoulder }
+      - { type: phrase, id: back, label: Back, text: My back hurts., ask: painIntensity, icon: part-back-part }
+      - { type: phrase, id: waist, label: Waist, text: My waist hurts., ask: painIntensity, icon: part-waist }
+      - { type: phrase, id: flank, label: Side, text: My side hurts., ask: painIntensity, icon: part-flank }
+      - { type: phrase, id: bedsore, label: My bedsore, text: My bedsore hurts., ask: painIntensity }
+      - { type: phrase, id: other-place, label: Another place, text: Another place hurts., ask: painIntensity }
+  - id: painBelly
+    title: Belly and bottom
+    panels:
+      - { type: phrase, id: solar-plexus, label: Upper belly, text: My upper belly hurts., ask: painIntensity, icon: part-solar-plexus }
+      - { type: phrase, id: stomach, label: Belly, text: My belly hurts., ask: painIntensity, icon: part-stomach }
+      - { type: phrase, id: lower-belly, label: Lower belly, text: My lower belly hurts., ask: painIntensity, icon: part-lower-belly }
+      - { type: phrase, id: buttocks, label: Bottom, text: My bottom hurts., ask: painIntensity, icon: part-buttocks }
+      - { type: phrase, id: genitals, label: Private parts, text: My private parts hurt., ask: painIntensity, icon: part-genitals }
+      - { type: phrase, id: tube-wound, label: Tube or wound, text: My tube or wound hurts., ask: painIntensity }
+  - id: painArm
+    title: Arms and hands
+    panels:
+      - { type: phrase, id: upper-arm, label: Upper arm, text: My upper arm hurts., ask: painIntensity, icon: part-upper-arm }
+      - { type: phrase, id: elbow, label: Elbow, text: My elbow hurts., ask: painIntensity, icon: part-elbow }
+      - { type: phrase, id: forearm, label: Forearm, text: My forearm hurts., ask: painIntensity, icon: part-forearm }
+      - { type: phrase, id: wrist, label: Wrist, text: My wrist hurts., ask: painIntensity, icon: part-wrist }
+      - { type: phrase, id: hand, label: Hand, text: My hand hurts., ask: painIntensity, icon: part-hand }
+      - { type: phrase, id: finger, label: Fingers, text: My fingers hurt., ask: painIntensity, icon: part-finger }
+  - id: painLeg
+    title: Legs and feet
+    panels:
+      - { type: phrase, id: thigh, label: Thigh, text: My thigh hurts., ask: painIntensity, icon: part-thigh }
+      - { type: phrase, id: knee, label: Knee, text: My knee hurts., ask: painIntensity, icon: part-knee }
+      - { type: phrase, id: shin, label: Shin, text: My shin hurts., ask: painIntensity, icon: part-shin }
+      - { type: phrase, id: calf, label: Calf, text: My calf hurts., ask: painIntensity, icon: part-calf }
+      - { type: phrase, id: ankle, label: Ankle, text: My ankle hurts., ask: painIntensity, icon: part-ankle }
+      - { type: phrase, id: toes, label: Foot and toes, text: My foot and toes hurt., ask: painIntensity, icon: part-toes }
+  - id: reply
+    title: Reply
+    panels:
+      - { type: phrase, id: continue, label: Keep going, text: Please keep going. }
+      - { type: phrase, id: stop, label: Stop, text: Please stop. }
+      - { type: phrase, id: change, label: Change it, text: Please change it. }
+      - { type: phrase, id: wait, label: Wait, text: Please wait., icon: wait }
+      - { type: phrase, id: dont-know, label: "I don't know", text: "I don't know." }
+      - { type: screen, to: replyMore, label: More, icon: more }
+  - id: replyMore
+    title: More
+    panels:
+      - { type: phrase, id: mistake, label: My mistake, text: That was my mistake. }
+      - { type: phrase, id: fine, label: "I'm OK", text: "I'm OK." }
+      - { type: phrase, id: say-again, label: Say it again, text: Please say it again., icon: ear }
+      - { type: phrase, id: speak-slowly, label: Speak slowly, text: Please speak slowly. }
+      - { type: phrase, id: ask-differently, label: Ask differently, text: Please ask in a different way. }
+      - { type: screen, to: replyMore2, label: More, icon: more }
+  - id: replyMore2
+    title: More
+    panels:
+      - { type: phrase, id: later, label: Later, text: "Later, please." }
+      - { type: phrase, id: neither, label: Neither, text: Neither. }
+      - { type: phrase, id: leave-it, label: You decide, text: I leave it to you. }
+      - { type: phrase, id: let-me-think, label: Let me think, text: Please let me think. }
+      - { type: phrase, id: a-little, label: A little, text: A little. }
+      - { type: phrase, id: a-lot, label: A lot, text: A lot. }
+  - id: requests
+    title: Requests
+    panels:
+      - { type: phrase, id: come-here, label: Come here, text: Please come here., urgent: true }
+      - { type: phrase, id: help, label: Help me, text: Please help me., urgent: true }
+      - { type: phrase, id: toilet, label: Toilet, text: I want to go to the toilet., icon: toilet }
+      - { type: phrase, id: diaper, label: Change my pad, text: Please change my pad., icon: diaper }
+      - { type: phrase, id: sleep, label: I want to sleep, text: I want to sleep., icon: sleep }
+      - { type: screen, to: requestsMore, label: More, icon: more }
+  - id: requestsMore
+    title: More
+    panels:
+      - { type: phrase, id: quiet, label: Please be quiet, text: Please be quiet. }
+      - { type: phrase, id: talk, label: I want to talk, text: I want to talk. }
+      - { type: phrase, id: family, label: I want to see my family, text: I want to see my family. }
+      - { type: phrase, id: doctor, label: I want to talk to the doctor, text: I want to talk to the doctor., icon: doctor }
+      - { type: phrase, id: medicine, label: I want my medicine, text: I want my medicine., icon: medicine }
+      - { type: screen, to: requestsMore2, label: More, icon: more }
+  - id: requestsMore2
+    title: More
+    panels:
+      - { type: phrase, id: wet-mouth, label: Please wet my mouth, text: Please wet my mouth. }
+      - { type: phrase, id: wipe-body, label: Please wipe my body, text: Please wipe my body., icon: towel }
+      - { type: phrase, id: stay-with, label: Please stay with me, text: Please stay with me. }
+      - { type: phrase, id: leave-alone, label: Please leave me alone, text: Please leave me alone. }
+      - { type: phrase, id: hold-hand, label: Please hold my hand, text: Please hold my hand., icon: hold-hand }
+      - { type: phrase, id: raise-bed, label: Please raise my bed, text: Please raise my bed., icon: bed }
+  - id: homeOther
+    title: More
+    panels:
+      - { type: screen, to: feelingsMain, label: Feelings, icon: feelings }
+      - { type: screen, to: greetingsMain, label: Social, icon: greet }
+      - { type: screen, to: surroundingsMain, label: Room }
+      - { type: screen, to: questionsMain, label: Questions, icon: question }
+      - { type: keyboard, label: Letter board, icon: letters }
+  - id: feelingsMain
+    title: Feelings
+    panels:
+      - { type: phrase, id: help, label: Help me, text: Please help me., urgent: true }
+      - { type: phrase, id: anxious, label: Anxious, text: I feel anxious. }
+      - { type: phrase, id: lonely, label: Lonely, text: I feel lonely. }
+      - { type: phrase, id: scared, label: Scared, text: I feel scared. }
+      - { type: phrase, id: hard, label: Having a hard time, text: I am having a hard time. }
+      - { type: screen, to: feelingsMore, label: More, icon: more }
+  - id: feelingsMore
+    title: More
+    panels:
+      - { type: phrase, id: happy, label: Happy, text: I am happy. }
+      - { type: phrase, id: restless, label: Restless, text: I feel restless. }
+      - { type: phrase, id: sad, label: Sad, text: I feel sad. }
+      - { type: phrase, id: angry, label: Angry, text: I feel angry. }
+      - { type: phrase, id: tired, label: Tired, text: I am tired. }
+      - { type: phrase, id: relieved, label: Relieved, text: I feel relieved. }
+  - id: greetingsMain
+    title: Social
+    panels:
+      - { type: phrase, id: thanks, label: Thank you, text: Thank you. }
+      - { type: phrase, id: good-morning, label: Good morning, text: Good morning. }
+      - { type: phrase, id: good-night, label: Good night, text: Good night. }
+      - { type: phrase, id: sorry, label: I am sorry, text: I am sorry. }
+      - { type: phrase, id: see-you, label: See you, text: See you. }
+      - { type: screen, to: greetingsMore, label: More, icon: more }
+  - id: greetingsMore
+    title: More
+    panels:
+      - { type: phrase, id: hello, label: Hello, text: Hello. }
+      - { type: phrase, id: welcome-back, label: Welcome back, text: Welcome back. }
+      - { type: phrase, id: go-safely, label: See you later, text: See you later. }
+      - { type: phrase, id: regards, label: Please take care of me, text: Please take care of me. }
+      - { type: phrase, id: good-work, label: Thank you for your work, text: Thank you for your work. }
+      - { type: phrase, id: love, label: I love you, text: I love you. }
+  - id: surroundingsMain
+    title: Room
+    panels:
+      - { type: phrase, id: dazzling, label: Too bright, text: It is too bright. }
+      - { type: phrase, id: dark, label: Dark, text: It is too dark. }
+      - { type: phrase, id: curtain, label: Curtain, text: Please move the curtain., icon: curtain }
+      - { type: phrase, id: tv, label: TV, text: I have a request about the TV., icon: tv }
+      - { type: phrase, id: music, label: Music, text: I have a request about the music., icon: music }
+      - { type: screen, to: surroundingsMore, label: More, icon: more }
+  - id: surroundingsMore
+    title: More
+    panels:
+      - { type: phrase, id: window, label: Window, text: I have a request about the window. }
+      - { type: phrase, id: aircon, label: Air conditioner, text: I have a request about the air conditioner., icon: aircon }
+      - { type: phrase, id: futon, label: Blanket, text: I have a request about the blanket., icon: futon }
+      - { type: phrase, id: glasses, label: Glasses, text: I have a request about my glasses., icon: glasses }
+      - { type: phrase, id: phone, label: Mobile phone, text: I have a request about my mobile phone., icon: phone }
+      - { type: phrase, id: photo, label: Photo, text: I have a request about a photo. }
+  - id: questionsMain
+    title: Questions
+    panels:
+      - { type: phrase, id: what-time, label: What time is it, text: "What time is it?", icon: clock }
+      - { type: phrase, id: what-day, label: What day is it today, text: "What day is it today?", icon: calendar }
+      - { type: phrase, id: family-visit, label: When is my family coming, text: "When is my family coming?" }
+      - { type: phrase, id: what-next, label: What happens next, text: "What happens next?" }
+      - { type: phrase, id: body-state, label: How is my body, text: "How is my body?" }
+      - { type: screen, to: questionsMore, label: More, icon: more }
+  - id: questionsMore
+    title: More
+    panels:
+      - { type: phrase, id: when-home, label: When can I go home, text: "When can I go home?" }
+      - { type: phrase, id: where-here, label: Where am I, text: "Where am I?" }
+      - { type: phrase, id: weather, label: The weather outside, text: "How is the weather outside?" }
+      - { type: phrase, id: home-safe, label: Is my home OK, text: "Is my home OK?" }
+      - { type: phrase, id: what-medicine, label: What medicine is this, text: "What medicine is this?" }
+      - { type: phrase, id: test-result, label: Test results, text: "How were my test results?" }

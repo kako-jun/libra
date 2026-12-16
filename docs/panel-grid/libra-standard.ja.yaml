@@ -1,0 +1,227 @@
+format: panel-grid/1
+app: libra
+base: libra-standard/1
+locale: ja
+screens:
+  - id: home
+    title: ホーム
+    panels:
+      - { type: screen, to: reply, label: 返事, icon: reply }
+      - { type: screen, to: discomfort, label: 不快, icon: discomfort }
+      - { type: screen, to: requests, label: 要望, icon: requests }
+      - { type: screen, to: homeOther, label: その他, icon: more }
+  - id: discomfort
+    title: 不快
+    panels:
+      - { type: screen, to: painLocation, label: 痛い, icon: pain }
+      - { type: phrase, id: suffering, label: 苦しい, text: 苦しいです。, urgent: true }
+      - { type: phrase, id: cant-breathe, label: 息ができない, text: 息ができません。, urgent: true }
+      - { type: phrase, id: phlegm, label: 痰を取ってほしい, text: 痰を取ってほしいです。 }
+      - { type: phrase, id: reposition, label: 体の向きを変えたい, text: 体の向きを変えたいです。, icon: turn }
+      - { type: screen, to: discomfortOther, label: その他, icon: more }
+  - id: discomfortOther
+    title: 不快・その他
+    panels:
+      - { type: phrase, id: feel-unwell, label: 気分が悪い, text: 気分が悪いです。, urgent: true }
+      - { type: phrase, id: nausea, label: 吐きそう, text: 吐きそうです。, urgent: true }
+      - { type: phrase, id: tube-out, label: 管が抜けた, text: 管が抜けました。, urgent: true }
+      - { type: phrase, id: about-to-fall, label: 落ちそう, text: ベッドから落ちそうです。, urgent: true }
+      - { type: phrase, id: feverish, label: 熱っぽい, text: 熱っぽいです。, icon: fever }
+      - { type: screen, to: discomfortMore, label: その他, icon: more }
+  - id: discomfortMore
+    title: その他
+    panels:
+      - { type: phrase, id: hot, label: 暑い, text: 暑いです。, icon: hot }
+      - { type: phrase, id: cold, label: 寒い, text: 寒いです。, icon: cold }
+      - { type: phrase, id: thirsty, label: 喉が渇いた, text: 喉が渇きました。, icon: drink }
+      - { type: phrase, id: itchy, label: かゆい, text: かゆいです。 }
+      - { type: phrase, id: cant-sleep, label: 眠れない, text: 眠れません。 }
+      - { type: phrase, id: numb, label: しびれる, text: しびれます。 }
+  - id: painLocation
+    title: 痛い場所
+    panels:
+      - { type: screen, to: painHead, label: 頭・首, icon: part-head }
+      - { type: phrase, id: chest, label: 胸, text: 胸が痛いです。, ask: painIntensity, urgent: true, icon: part-chest }
+      - { type: screen, to: painBack, label: 肩・背中・腰, icon: part-back }
+      - { type: screen, to: painBelly, label: おなか・お尻, icon: part-belly }
+      - { type: screen, to: painArm, label: 腕・手, icon: part-arm }
+      - { type: screen, to: painLeg, label: 脚・足, icon: part-leg }
+  - id: painHead
+    title: 頭・首
+    panels:
+      - { type: phrase, id: head, label: 頭, text: 頭が痛いです。, ask: painIntensity, icon: part-head-part }
+      - { type: phrase, id: face, label: 顔, text: 顔が痛いです。, ask: painIntensity, icon: part-face }
+      - { type: phrase, id: eye, label: 目, text: 目が痛いです。, ask: painIntensity, icon: part-eye }
+      - { type: phrase, id: ear, label: 耳, text: 耳が痛いです。, ask: painIntensity, icon: part-ear }
+      - { type: phrase, id: mouth, label: 口・歯, text: 口・歯が痛いです。, ask: painIntensity, icon: part-mouth }
+      - { type: phrase, id: neck, label: 首・のど, text: 首・のどが痛いです。, ask: painIntensity, icon: part-neck }
+  - id: painBack
+    title: 肩・背中・腰
+    panels:
+      - { type: phrase, id: shoulder, label: 肩, text: 肩が痛いです。, ask: painIntensity, icon: part-shoulder }
+      - { type: phrase, id: back, label: 背中, text: 背中が痛いです。, ask: painIntensity, icon: part-back-part }
+      - { type: phrase, id: waist, label: 腰, text: 腰が痛いです。, ask: painIntensity, icon: part-waist }
+      - { type: phrase, id: flank, label: 脇腹, text: 脇腹が痛いです。, ask: painIntensity, icon: part-flank }
+      - { type: phrase, id: bedsore, label: 床ずれのところ, text: 床ずれのところが痛いです。, ask: painIntensity }
+      - { type: phrase, id: other-place, label: ほかの場所, text: ほかの場所が痛いです。, ask: painIntensity }
+  - id: painBelly
+    title: おなか・お尻
+    panels:
+      - { type: phrase, id: solar-plexus, label: みぞおち, text: みぞおちが痛いです。, ask: painIntensity, icon: part-solar-plexus }
+      - { type: phrase, id: stomach, label: おなか, text: おなかが痛いです。, ask: painIntensity, icon: part-stomach }
+      - { type: phrase, id: lower-belly, label: 下腹, text: 下腹が痛いです。, ask: painIntensity, icon: part-lower-belly }
+      - { type: phrase, id: buttocks, label: お尻, text: お尻が痛いです。, ask: painIntensity, icon: part-buttocks }
+      - { type: phrase, id: genitals, label: 陰部, text: 陰部が痛いです。, ask: painIntensity, icon: part-genitals }
+      - { type: phrase, id: tube-wound, label: 管・傷のところ, text: 管・傷のところが痛いです。, ask: painIntensity }
+  - id: painArm
+    title: 腕・手
+    panels:
+      - { type: phrase, id: upper-arm, label: 二の腕, text: 二の腕が痛いです。, ask: painIntensity, icon: part-upper-arm }
+      - { type: phrase, id: elbow, label: ひじ, text: ひじが痛いです。, ask: painIntensity, icon: part-elbow }
+      - { type: phrase, id: forearm, label: 前腕, text: 前腕が痛いです。, ask: painIntensity, icon: part-forearm }
+      - { type: phrase, id: wrist, label: 手首, text: 手首が痛いです。, ask: painIntensity, icon: part-wrist }
+      - { type: phrase, id: hand, label: 手, text: 手が痛いです。, ask: painIntensity, icon: part-hand }
+      - { type: phrase, id: finger, label: 指, text: 指が痛いです。, ask: painIntensity, icon: part-finger }
+  - id: painLeg
+    title: 脚・足
+    panels:
+      - { type: phrase, id: thigh, label: 太もも, text: 太ももが痛いです。, ask: painIntensity, icon: part-thigh }
+      - { type: phrase, id: knee, label: ひざ, text: ひざが痛いです。, ask: painIntensity, icon: part-knee }
+      - { type: phrase, id: shin, label: すね, text: すねが痛いです。, ask: painIntensity, icon: part-shin }
+      - { type: phrase, id: calf, label: ふくらはぎ, text: ふくらはぎが痛いです。, ask: painIntensity, icon: part-calf }
+      - { type: phrase, id: ankle, label: 足首, text: 足首が痛いです。, ask: painIntensity, icon: part-ankle }
+      - { type: phrase, id: toes, label: 足先, text: 足先が痛いです。, ask: painIntensity, icon: part-toes }
+  - id: reply
+    title: 返事
+    panels:
+      - { type: phrase, id: continue, label: 続けて, text: 続けてください。 }
+      - { type: phrase, id: stop, label: やめて, text: やめてください。 }
+      - { type: phrase, id: change, label: 変えて, text: 変えてください。 }
+      - { type: phrase, id: wait, label: 待って, text: 待ってください。, icon: wait }
+      - { type: phrase, id: dont-know, label: わからない, text: わかりません。 }
+      - { type: screen, to: replyMore, label: その他, icon: more }
+  - id: replyMore
+    title: その他
+    panels:
+      - { type: phrase, id: mistake, label: まちがえた, text: いまのは間違いです。 }
+      - { type: phrase, id: fine, label: 大丈夫, text: 大丈夫です。 }
+      - { type: phrase, id: say-again, label: もう一度言って, text: もう一度言ってください。, icon: ear }
+      - { type: phrase, id: speak-slowly, label: ゆっくり話して, text: ゆっくり話してください。 }
+      - { type: phrase, id: ask-differently, label: 聞き方を変えて, text: ほかの聞き方をしてください。 }
+      - { type: screen, to: replyMore2, label: その他, icon: more }
+  - id: replyMore2
+    title: その他
+    panels:
+      - { type: phrase, id: later, label: あとで, text: あとでお願いします。 }
+      - { type: phrase, id: neither, label: どちらでもない, text: どちらでもありません。 }
+      - { type: phrase, id: leave-it, label: 任せる, text: お任せします。 }
+      - { type: phrase, id: let-me-think, label: 考えさせて, text: 考えさせてください。 }
+      - { type: phrase, id: a-little, label: 少し, text: 少しです。 }
+      - { type: phrase, id: a-lot, label: たくさん, text: たくさんです。 }
+  - id: requests
+    title: 要望
+    panels:
+      - { type: phrase, id: come-here, label: 来てほしい, text: 来てほしいです。, urgent: true }
+      - { type: phrase, id: help, label: 助けて, text: 助けてください。, urgent: true }
+      - { type: phrase, id: toilet, label: トイレ, text: トイレに行きたいです。, icon: toilet }
+      - { type: phrase, id: diaper, label: おむつを替えてほしい, text: おむつを替えてほしいです。, icon: diaper }
+      - { type: phrase, id: sleep, label: 眠りたい, text: 眠りたいです。, icon: sleep }
+      - { type: screen, to: requestsMore, label: その他, icon: more }
+  - id: requestsMore
+    title: その他
+    panels:
+      - { type: phrase, id: quiet, label: 静かにしてほしい, text: 静かにしてほしいです。 }
+      - { type: phrase, id: talk, label: 話したい, text: 話したいです。 }
+      - { type: phrase, id: family, label: 家族に会いたい, text: 家族に会いたいです。 }
+      - { type: phrase, id: doctor, label: 先生と話したい, text: 先生と話したいです。, icon: doctor }
+      - { type: phrase, id: medicine, label: 薬がほしい, text: 薬がほしいです。, icon: medicine }
+      - { type: screen, to: requestsMore2, label: その他, icon: more }
+  - id: requestsMore2
+    title: その他
+    panels:
+      - { type: phrase, id: wet-mouth, label: 口を湿らせてほしい, text: 口を湿らせてほしいです。 }
+      - { type: phrase, id: wipe-body, label: 体を拭いてほしい, text: 体を拭いてほしいです。, icon: towel }
+      - { type: phrase, id: stay-with, label: そばにいてほしい, text: そばにいてほしいです。 }
+      - { type: phrase, id: leave-alone, label: 一人にしてほしい, text: 一人にしてほしいです。 }
+      - { type: phrase, id: hold-hand, label: 手を握ってほしい, text: 手を握ってほしいです。, icon: hold-hand }
+      - { type: phrase, id: raise-bed, label: ベッドを起こしてほしい, text: ベッドを起こしてほしいです。, icon: bed }
+  - id: homeOther
+    title: その他
+    panels:
+      - { type: screen, to: feelingsMain, label: 気持ち, icon: feelings }
+      - { type: screen, to: greetingsMain, label: あいさつ, icon: greet }
+      - { type: screen, to: surroundingsMain, label: まわり }
+      - { type: screen, to: questionsMain, label: 聞きたい, icon: question }
+      - { type: keyboard, label: 文字盤, icon: letters }
+  - id: feelingsMain
+    title: 気持ち
+    panels:
+      - { type: phrase, id: help, label: 助けて, text: 助けてください。, urgent: true }
+      - { type: phrase, id: anxious, label: 不安, text: 不安です。 }
+      - { type: phrase, id: lonely, label: さみしい, text: さみしいです。 }
+      - { type: phrase, id: scared, label: こわい, text: こわいです。 }
+      - { type: phrase, id: hard, label: つらい, text: つらいです。 }
+      - { type: screen, to: feelingsMore, label: その他, icon: more }
+  - id: feelingsMore
+    title: その他
+    panels:
+      - { type: phrase, id: happy, label: うれしい, text: うれしいです。 }
+      - { type: phrase, id: restless, label: 落ち着かない, text: 落ち着かないです。 }
+      - { type: phrase, id: sad, label: 悲しい, text: 悲しいです。 }
+      - { type: phrase, id: angry, label: 腹が立つ, text: 腹が立ちます。 }
+      - { type: phrase, id: tired, label: 疲れた, text: 疲れました。 }
+      - { type: phrase, id: relieved, label: 安心した, text: 安心しました。 }
+  - id: greetingsMain
+    title: あいさつ
+    panels:
+      - { type: phrase, id: thanks, label: ありがとう, text: ありがとう。 }
+      - { type: phrase, id: good-morning, label: おはよう, text: おはよう。 }
+      - { type: phrase, id: good-night, label: おやすみ, text: おやすみ。 }
+      - { type: phrase, id: sorry, label: ごめんね, text: ごめんね。 }
+      - { type: phrase, id: see-you, label: またね, text: またね。 }
+      - { type: screen, to: greetingsMore, label: その他, icon: more }
+  - id: greetingsMore
+    title: その他
+    panels:
+      - { type: phrase, id: hello, label: こんにちは, text: こんにちは。 }
+      - { type: phrase, id: welcome-back, label: おかえり, text: おかえり。 }
+      - { type: phrase, id: go-safely, label: いってらっしゃい, text: いってらっしゃい。 }
+      - { type: phrase, id: regards, label: よろしく, text: よろしく。 }
+      - { type: phrase, id: good-work, label: お疲れさま, text: お疲れさま。 }
+      - { type: phrase, id: love, label: 大好き, text: 大好き。 }
+  - id: surroundingsMain
+    title: まわり
+    panels:
+      - { type: phrase, id: dazzling, label: まぶしい, text: まぶしいです。 }
+      - { type: phrase, id: dark, label: 暗い, text: 暗いです。 }
+      - { type: phrase, id: curtain, label: カーテン, text: カーテンを動かしてほしいです。, icon: curtain }
+      - { type: phrase, id: tv, label: テレビ, text: テレビのことでお願いがあります。, icon: tv }
+      - { type: phrase, id: music, label: 音楽, text: 音楽のことでお願いがあります。, icon: music }
+      - { type: screen, to: surroundingsMore, label: その他, icon: more }
+  - id: surroundingsMore
+    title: その他
+    panels:
+      - { type: phrase, id: window, label: 窓, text: 窓のことでお願いがあります。 }
+      - { type: phrase, id: aircon, label: エアコン, text: エアコンのことでお願いがあります。, icon: aircon }
+      - { type: phrase, id: futon, label: 布団, text: 布団のことでお願いがあります。, icon: futon }
+      - { type: phrase, id: glasses, label: 眼鏡, text: 眼鏡のことでお願いがあります。, icon: glasses }
+      - { type: phrase, id: phone, label: 携帯電話, text: 携帯電話のことでお願いがあります。, icon: phone }
+      - { type: phrase, id: photo, label: 写真, text: 写真のことでお願いがあります。 }
+  - id: questionsMain
+    title: 聞きたい
+    panels:
+      - { type: phrase, id: what-time, label: いま何時, text: いま何時ですか？, icon: clock }
+      - { type: phrase, id: what-day, label: 今日は何日, text: 今日は何日ですか？, icon: calendar }
+      - { type: phrase, id: family-visit, label: 家族はいつ来る, text: 家族はいつ来ますか？ }
+      - { type: phrase, id: what-next, label: これから何をする, text: これから何をしますか？ }
+      - { type: phrase, id: body-state, label: 体はどうなっている, text: 体はどうなっていますか？ }
+      - { type: screen, to: questionsMore, label: その他, icon: more }
+  - id: questionsMore
+    title: その他
+    panels:
+      - { type: phrase, id: when-home, label: いつ帰れる, text: いつ帰れますか？ }
+      - { type: phrase, id: where-here, label: ここはどこ, text: ここはどこですか？ }
+      - { type: phrase, id: weather, label: 外の天気, text: 外の天気はどうですか？ }
+      - { type: phrase, id: home-safe, label: 家は大丈夫, text: 家は大丈夫ですか？ }
+      - { type: phrase, id: what-medicine, label: 何の薬, text: 何の薬ですか？ }
+      - { type: phrase, id: test-result, label: 検査の結果, text: 検査の結果はどうですか？ }
