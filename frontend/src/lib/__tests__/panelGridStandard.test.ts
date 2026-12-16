@@ -240,10 +240,57 @@ describe('yamlScalar: 必要なときだけダブルクォートする', () => {
   it('ふつうの文字列はそのまま', () => {
     expect(yamlScalar('返事')).toBe('返事')
     expect(yamlScalar('来てほしいです。', 'flow')).toBe('来てほしいです。')
-    expect(yamlScalar("Can't breathe", 'flow')).toBe("Can't breathe")
-    expect(yamlScalar('What time is it?', 'flow')).toBe('What time is it?')
+    expect(yamlScalar("Can't breathe")).toBe("Can't breathe")
+    expect(yamlScalar('What time is it?')).toBe('What time is it?')
     expect(yamlScalar('panel-grid/1')).toBe('panel-grid/1')
     expect(yamlScalar('part-chest', 'flow')).toBe('part-chest')
+    expect(yamlScalar('痛い？', 'flow')).toBe('痛い？')
+  })
+
+  it('フローの中では、YAML の記号になりうる文字がどこかにあれば囲む', () => {
+    expect(yamlScalar('What time is it?', 'flow')).toBe('"What time is it?"')
+    expect(yamlScalar("Can't breathe", 'flow')).toBe(`"Can't breathe"`)
+    for (const ch of ['?', ':', '#', '&', '*', '!', '|', '>', "'", '%', '@', '`'])
+      expect(yamlScalar(`a${ch}b`, 'flow'), ch).toBe(`"a${ch}b"`)
+    expect(yamlScalar('say "hi"', 'flow')).toBe('"say \\"hi\\""')
+    // 先頭の - は囲み、途中の - は囲まない
+    expect(yamlScalar('-x', 'flow')).toBe('"-x"')
+    expect(yamlScalar('a-b', 'flow')).toBe('a-b')
+  })
+
+  it('ブロックでは、途中の記号(: と # 以外)は囲まない', () => {
+    for (const ch of ['?', '&', '*', '!', '|', '>', "'", '"', '%', '@', '`', ',', '[', '{'])
+      expect(yamlScalar(`a${ch}b`), ch).toBe(`a${ch}b`)
+    expect(yamlScalar('a:b')).toBe('"a:b"')
+    expect(yamlScalar('a#b')).toBe('"a#b"')
+    expect(yamlScalar('?x')).toBe('"?x"')
+  })
+
+  it('? で終わる値のあとに別のキーが続いても、フローの区切りが崩れない', () => {
+    const yaml = serializePanelGrid({
+      format: 'panel-grid/1',
+      app: 'libra',
+      base: 'libra-standard/1',
+      locale: 'en',
+      screens: [
+        {
+          id: 'questionsMain',
+          title: 'Questions',
+          panels: [
+            {
+              type: 'phrase',
+              id: 'what-time',
+              label: 'What time is it',
+              text: 'What time is it?',
+              icon: 'clock',
+            },
+          ],
+        },
+      ],
+    })
+    expect(yaml.split('\n')).toContain(
+      '      - { type: phrase, id: what-time, label: What time is it, text: "What time is it?", icon: clock }',
+    )
   })
 
   it('フローの区切り文字は、フローの中でだけ囲む', () => {

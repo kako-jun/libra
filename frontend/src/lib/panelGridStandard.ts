@@ -194,14 +194,18 @@ const NUMBER_LIKE = /^[-+]?(?:\.?\d|\.(?:inf|nan)$)/i
 /** 先頭に置くと YAML の記号になる文字(i18n-source-scan の簡易トークナイザが正規表現リテラルを
  *  読まないため、引用符を含むこの並びは正規表現ではなく文字列で持つ) */
 const LEADING_INDICATOR_CHARS = '-?:,[]{}#&*!|>\'"%@`'
-/** フロー({ ... })の中で区切りになる文字 */
-const FLOW_INDICATOR = /[,[\]{}]/
+/** フロー({ ... })の中では、どこにあっても囲む文字。フローの区切り(, [ ] { })に加えて、
+ *  YAML の記号になりうる文字をすべて数える。パーサによってはフローの中の素の値を ? や : で
+ *  切ってしまう(PyYAML は「What time is it?, icon: ...」を読めない)ので、どのパーサでも同じに
+ *  読めるよう広めに囲む。先頭の - は LEADING_INDICATOR_CHARS で囲む(途中の - は囲まない)。
+ *  引用符を含むので、上と同じく文字列で持つ */
+const FLOW_QUOTE_CHARS = '?:#,[]{}&*!|>\'"%@`'
 /** 制御文字・改行・BOM(素のままでは書けない) */
 const NON_PRINTABLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff]/
 
 /**
  * 文字列を YAML のスカラーにする。必要なときだけダブルクォートで囲み、エスケープする。
- * context が 'flow' のときは、フローの区切り文字(, [ ] { })も囲む理由に数える
+ * context が 'flow' のときは、FLOW_QUOTE_CHARS の文字がどこかにあれば囲む
  */
 export function yamlScalar(value: string, context: 'block' | 'flow' = 'block'): string {
   const needsQuote =
@@ -213,7 +217,7 @@ export function yamlScalar(value: string, context: 'block' | 'flow' = 'block'): 
     NON_PRINTABLE.test(value) ||
     YAML_RESERVED_WORD.test(value) ||
     NUMBER_LIKE.test(value) ||
-    (context === 'flow' && FLOW_INDICATOR.test(value))
+    (context === 'flow' && [...value].some((ch) => FLOW_QUOTE_CHARS.includes(ch)))
   return needsQuote ? doubleQuoted(value) : value
 }
 
