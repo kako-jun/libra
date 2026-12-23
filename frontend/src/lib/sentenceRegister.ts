@@ -116,14 +116,18 @@ export function phraseLabelFor(text: string): string {
   return `${chars.slice(0, PHRASE_LABEL_MAX - 1).join('')}…`
 }
 
+/** 定型文より後ろに置くパネルの種類(その他・文字盤・モールスなど) */
+const TRAILING_TYPES: readonly PanelDef['type'][] = ['screen', 'keyboard', 'builtin']
+
 /** 定型文を置く位置(その画面のパネルの添字)と、置き換えるか(空きマス)を決める */
 function placeIn(panels: readonly PanelDef[]): { index: number; replace: boolean } {
   const empty = panels.findIndex((p) => p.type === 'empty')
   if (empty >= 0) return { index: empty, replace: true }
-  // 「その他は最後」(#203): 最後のパネルが下の画面へ進むパネルなら、その前に入れる
-  const last = panels[panels.length - 1]
-  if (last?.type === 'screen') return { index: panels.length - 1, replace: false }
-  return { index: panels.length, replace: false }
+  // 「その他は最後」(#203)・定型文の後に自由な文(要件 §2): 最後に続く、下の画面へ進むパネル・
+  // 文字盤の入口・builtin のまとまりの前に入れる
+  let index = panels.length
+  while (index > 0 && TRAILING_TYPES.includes(panels[index - 1].type)) index--
+  return { index, replace: false }
 }
 
 /**
@@ -144,7 +148,10 @@ export function registerSentence(
     return { ok: false, reason: 'duplicate' }
   }
   const label = phraseLabelFor(text)
-  const problem = phraseProblemKind({ label, text }, tree.locale as Locale)
+  // 名前は先頭 PHRASE_LABEL_MAX 字だけなので、緊急の言葉は文の全体でも見る(ガイドの「含む文」と同じ)
+  const problem =
+    phraseProblemKind({ label, text }, tree.locale as Locale) ??
+    phraseProblemKind({ label: text, text }, tree.locale as Locale)
   if (problem === 'emptyLabel' || problem === 'emptyText') return { ok: false, reason: 'empty' }
   if (problem !== null) return { ok: false, reason: problem }
   const panel: PhrasePanel = { type: 'phrase', id: newPhraseId(tree, screenId, []), label, text }

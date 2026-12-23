@@ -189,6 +189,32 @@ describe('登録(registerSentence)', () => {
     expect(panels[5].type).toBe('screen')
   })
 
+  it.each([
+    ['文字盤の入口', { type: 'keyboard', label: '文字盤' }],
+    ['builtin', { type: 'builtin', name: 'letters', label: '文字' }],
+  ] as [string, PanelDef][])(
+    '最後に その他 と %s が続くなら、そのまとまりの前に置く(定型文の後に自由な文)',
+    (_name, tail) => {
+      const tree = standardTree('ja')
+      const reply = findScreen(tree, 'reply')
+      if (!reply) throw new Error('reply')
+      // 返事の 続けて・やめて・変えて・その他 の後ろに、文字盤の入口か builtin を足す
+      const shaped = withPanels('reply', [...reply.panels.slice(0, 3), reply.panels[5], tail], tree)
+      const result = registerSentence(shaped, 'reply', 'みず')
+      if (!result.ok) throw new Error(result.reason)
+      const panels = findScreen(result.doc, 'reply')?.panels ?? []
+      expect(panels.map((p) => p.type)).toEqual([
+        'phrase',
+        'phrase',
+        'phrase',
+        'phrase',
+        'screen',
+        tail.type,
+      ])
+      expect(panels[3]).toEqual(result.panel)
+    },
+  )
+
   const refusals: [string, MasumelDoc, string, string, RegisterRefusal][] = [
     ['空の文', standardTree('ja'), MY_PHRASES_SCREEN, '  ', 'empty'],
     [
@@ -225,6 +251,13 @@ describe('登録(registerSentence)', () => {
       standardTree('ja'),
       MY_PHRASES_SCREEN,
       '緊急です来てください',
+      'emergencyLabel',
+    ],
+    [
+      `名前(先頭 ${PHRASE_LABEL_MAX} 字)より後ろに「緊急」がある`,
+      standardTree('ja'),
+      MY_PHRASES_SCREEN,
+      `${'あ'.repeat(PHRASE_LABEL_MAX)}緊急です`,
       'emergencyLabel',
     ],
   ]
