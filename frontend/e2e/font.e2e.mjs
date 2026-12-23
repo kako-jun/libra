@@ -43,7 +43,12 @@ const TABS = [
  */
 async function openPanelFields(page, screenPath, panelLabel) {
   await page.locator('#caregiver-tab-panels').click()
-  await page.locator(`.mm-screen-button[aria-label="${screenPath}"]`).click()
+  // 行の読み上げ名は「道順（パネル n / 上限）」(英語は「道順 (Panels n / max)」)なので、道順で始まる行を選ぶ
+  await page
+    .locator(
+      `.mm-screen-button[aria-label^="${screenPath}（"], .mm-screen-button[aria-label^="${screenPath} ("]`,
+    )
+    .click()
   const buttons = page.locator('.mm-panel-button')
   if (panelLabel === undefined) await buttons.first().click()
   else

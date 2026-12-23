@@ -2406,7 +2406,7 @@ async function checkCaregiverChoices(chromium, port) {
               failures.push(`${name} 画面の一覧の字下げが階層と違う(深さ ${depths[i]})`)
           }
           // 画面のパネルの一覧と、パネル 1 つの編集も、横にはみ出さない(狭い画面で 1 つのことだけをさせる)
-          await page.locator('.mm-screen-button[aria-label="要望"]').click()
+          await page.locator('.mm-screen-button[aria-label^="要望（"]').click()
           const tabOverflow = () =>
             page.evaluate(() => {
               const panel = document.querySelector('.caregiver-tabpanel')

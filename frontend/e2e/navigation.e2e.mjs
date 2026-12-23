@@ -1514,7 +1514,7 @@ async function checkPanelEditor(chromium, port) {
       await page.locator('.caregiver-button').click()
       await page.locator('#caregiver-tab-panels').click()
       await checkOverflow('画面の一覧')
-      await page.locator('.mm-screen-button[aria-label="要望"]').click()
+      await page.locator('.mm-screen-button[aria-label^="要望（"]').click()
       await checkOverflow('要望のパネルの一覧')
       // 固定マスは 戻る・緊急 の順で、押せる部品を持たない。見た目もパネルの行と違う(灰色の面・点線)
       const fixed = await page.evaluate(() =>
