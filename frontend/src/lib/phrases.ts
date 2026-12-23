@@ -42,42 +42,61 @@ function compact(value: string): string {
 /** 英語の予約語(戻る・はい・いいえの英訳。Issue #208) */
 const RESERVED_LABELS_EN = ['back', 'yes', 'no']
 
+/** 表示に使えない理由の種類(パネル定義の検査 checkPanels が、文にせずに持つため) */
+export type PhraseProblemKind =
+  | 'emptyLabel'
+  | 'emptyText'
+  | 'reservedLabel'
+  | 'emergencyLabel'
+  | 'emergencyText'
+
 /**
- * 表示に使えない理由。使える項目なら null(編集画面で理由を示すのに使う)。
+ * 表示に使えない理由の種類。使える項目なら null。
  * 予約語・緊急語・緊急文の判定は、画面の言語ではなく、そのフレーズが属する
  * パネル定義の言語(loc)で決める(Issue #208)。日本語のパネル定義には日本語の規則だけ、英語には
  * 英語の規則だけが効く(例: 英語のパネル定義の「はい」は日本の予約語では弾かれない)。
- * 理由の文言は表示する画面の言語(t())で返す。
  */
-export function phraseProblem(phrase: PhraseWords, loc: Locale): string | null {
+export function phraseProblemKind(phrase: PhraseWords, loc: Locale): PhraseProblemKind | null {
   const label = compact(phrase.label)
   const text = compact(phrase.text)
-  if (label === '') return t('表示ラベルが空です。')
-  if (text === '') return t('伝える文が空です。')
+  if (label === '') return 'emptyLabel'
+  if (text === '') return 'emptyText'
   if (loc === 'ja') {
-    if (RESERVED_LABELS.includes(stripPunctuation(label)))
-      return t('「{label}」は予約された名前です。', { label })
-    if (EMERGENCY_WORDS.some((word) => label.includes(word))) {
-      return t('緊急と取り違えるため「緊急」を含むラベルは使えません。')
-    }
-    if (stripPunctuation(text) === stripPunctuation(EMERGENCY_MESSAGE)) {
-      return t('緊急の表示と同じ文は使えません。')
-    }
+    if (RESERVED_LABELS.includes(stripPunctuation(label))) return 'reservedLabel'
+    if (EMERGENCY_WORDS.some((word) => label.includes(word))) return 'emergencyLabel'
+    if (stripPunctuation(text) === stripPunctuation(EMERGENCY_MESSAGE)) return 'emergencyText'
     return null
   }
-  if (RESERVED_LABELS_EN.includes(stripPunctuation(label).toLowerCase()))
-    return t('「{label}」は予約された名前です。', { label })
+  if (RESERVED_LABELS_EN.includes(stripPunctuation(label).toLowerCase())) return 'reservedLabel'
   // 英語の "Emergency" も、日本語の「緊急」と同じく緊急と取り違えるため使えない(Issue #208)
-  if (label.toLowerCase().includes('emergency')) {
-    return t('緊急と取り違えるため「緊急」を含むラベルは使えません。')
-  }
+  if (label.toLowerCase().includes('emergency')) return 'emergencyLabel'
   if (
     stripPunctuation(text).toLowerCase() ===
     stripPunctuation(translateIn('en', EMERGENCY_MESSAGE)).toLowerCase()
-  ) {
-    return t('緊急の表示と同じ文は使えません。')
-  }
+  )
+    return 'emergencyText'
   return null
+}
+
+/**
+ * 表示に使えない理由。使える項目なら null(編集画面で理由を示すのに使う)。
+ * 判定は phraseProblemKind(パネル定義の言語 loc で決める)。理由の文言は表示する画面の言語(t())で返す。
+ */
+export function phraseProblem(phrase: PhraseWords, loc: Locale): string | null {
+  switch (phraseProblemKind(phrase, loc)) {
+    case null:
+      return null
+    case 'emptyLabel':
+      return t('表示ラベルが空です。')
+    case 'emptyText':
+      return t('伝える文が空です。')
+    case 'reservedLabel':
+      return t('「{label}」は予約された名前です。', { label: compact(phrase.label) })
+    case 'emergencyLabel':
+      return t('緊急と取り違えるため「緊急」を含むラベルは使えません。')
+    case 'emergencyText':
+      return t('緊急の表示と同じ文は使えません。')
+  }
 }
 
 /** 表示に使える項目か(loc はそのフレーズの属するパネル定義の言語) */

@@ -1,13 +1,17 @@
 // Issue #239 段 2: 本人の画面は、パネル定義(保存キー `libra:panels`。無ければ標準ツリー)から描く。
 // 固定マス(緊急・もう一度・はい・いいえ・戻る)はアプリが差し込み、利用者のファイルで足した画面も描ける。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { render } from '@solidjs/testing-library'
+import { fireEvent, render } from '@solidjs/testing-library'
 import App from '../App'
 import { PANELS_STORAGE_KEY, findScreen, standardTree } from '../lib/panelTree'
 import type { MasumelDoc } from '../lib/masumel'
 import {
   breadcrumb,
+  buttonByText,
+  chooseRadio,
   isHome,
+  openCaregiverMenu,
+  selectCaregiverTab,
   setSettings,
   setupApp,
   shownMessage,
@@ -148,5 +152,84 @@ describe('利用者のパネル定義で描く', () => {
     tap(container, 'More')
     expect(tileLabels(container)).not.toContain('私の言葉')
     expect(tileLabels(container).at(-1)).toBe('More')
+  })
+})
+
+describe('検査を通らない保存値(Issue #239 段 2 レビュー)', () => {
+  /** 予約の名前を使ったので検査でエラーになる英語のパネル定義 */
+  const brokenEn = (): MasumelDoc => {
+    const doc: MasumelDoc = structuredClone(standardTree('en'))
+    const home = findScreen(doc, 'home')!
+    home.panels[0] = { type: 'screen', to: 'reply', label: 'Yes' }
+    return doc
+  }
+
+  it('使用準備とデータのタブに、標準のパネルを出していることを出し続ける', () => {
+    save(brokenEn(), 'en')
+    const { container } = render(() => <App />)
+    openCaregiverMenu(container)
+    const status = selectCaregiverTab(container, '使用準備')
+    expect(status.textContent).toContain(
+      'パネル: 保存した英語のパネルに誤りがあるので、標準のパネルを出しています',
+    )
+    const data = selectCaregiverTab(container, 'データ')
+    expect(data.querySelector('.panels-rejected')?.textContent).toContain('保存した英語のパネル')
+  })
+
+  it('ほかの言語(日本語)のフレーズを保存しても、検査を通らない英語の保存値は消さない', () => {
+    save(brokenEn(), 'en')
+    const { container } = render(() => <App />)
+    openCaregiverMenu(container)
+    const panel = selectCaregiverTab(container, 'フレーズ')
+    const editor = panel.querySelector('.phrase-editor') as HTMLElement
+    chooseRadio(editor, '要望 › その他 › その他')
+    // 要望 › その他 › その他 の先頭の定型文を消す(日本語のパネル定義を保存する)
+    const firstRow = editor.querySelector('.phrase-row') as HTMLElement
+    const remove = Array.from(firstRow.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('削除'),
+    ) as HTMLElement
+    fireEvent.click(remove)
+    const raw = JSON.parse(window.localStorage.getItem(PANELS_STORAGE_KEY)!)
+    expect(Object.keys(raw).sort()).toEqual(['en', 'ja'])
+    expect(raw.en).toEqual(brokenEn())
+    // 英語の注意は、英語を直すまで残る
+    expect(selectCaregiverTab(container, '使用準備').textContent).toContain('保存した英語のパネル')
+  })
+
+  it('フレーズタブの初期値に戻すで、注意は消え、保存キーも消える', () => {
+    save(brokenEn(), 'en')
+    const { container } = render(() => <App />)
+    openCaregiverMenu(container)
+    const panel = selectCaregiverTab(container, 'フレーズ')
+    fireEvent.click(panel.querySelector('.caregiver-reset-button') as HTMLElement)
+    fireEvent.click(panel.querySelector('.caregiver-reset-button') as HTMLElement)
+    expect(panel.textContent).toContain('「フレーズ」タブの設定を初期値に戻しました。')
+    expect(window.localStorage.getItem(PANELS_STORAGE_KEY)).toBeNull()
+    expect(selectCaregiverTab(container, '使用準備').textContent).not.toContain('保存した英語')
+  })
+
+  it('初期値に戻すで保存キーを消せなければ、そう言い、今のパネルは変わらない', () => {
+    save(withMyWords())
+    const { container } = render(() => <App />)
+    openCaregiverMenu(container)
+    const panel = selectCaregiverTab(container, 'フレーズ')
+    const removeItem = Storage.prototype.removeItem
+    Storage.prototype.removeItem = () => {
+      throw new Error('denied')
+    }
+    try {
+      fireEvent.click(panel.querySelector('.caregiver-reset-button') as HTMLElement)
+      fireEvent.click(panel.querySelector('.caregiver-reset-button') as HTMLElement)
+    } finally {
+      Storage.prototype.removeItem = removeItem
+    }
+    expect(panel.querySelector('.caregiver-reset-failed')?.textContent).toBe(
+      '保存できませんでした。今のパネルは変わっていません。',
+    )
+    expect(panel.textContent).not.toContain('初期値に戻しました')
+    fireEvent.click(buttonByText(container, '閉じる'))
+    tap(container, '要望')
+    tap(container, 'その他')
+    expect(tileLabels(container)).toContain('私の言葉')
   })
 })

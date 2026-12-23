@@ -20,10 +20,12 @@ import {
   describeIssue,
   editablePhrases,
   findScreen,
+  clearSavedPanels,
   loadSavedPanels,
   panelCapacity,
   panelsFileName,
-  saveSavedPanels,
+  rejectedPanelsNotice,
+  saveSavedPanel,
   standardTree,
   treeFor,
   withEditablePhrases,
@@ -114,32 +116,59 @@ describe('標準ツリー(同梱のファイル)', () => {
 })
 
 describe('保存(`libra:panels`)', () => {
-  it('保存したものを言語ごとに読み直せる。空にすると保存キーを消す', () => {
+  it('保存したものを言語ごとに読み直せる。全部消すと保存キーを消す', () => {
     const mine = withEditablePhrases(standardTree('ja'), 'discomfortMore', [
       { type: 'phrase', id: 'x', label: '水', text: '水がほしいです。' },
     ])
-    expect(saveSavedPanels({ ja: mine })).toBe(true)
+    expect(saveSavedPanel('ja', mine)).toBe(true)
     const loaded = loadSavedPanels()
-    expect(Object.keys(loaded)).toEqual(['ja'])
-    expect(editablePhrases(loaded.ja!, 'discomfortMore').map((p) => p.label)).toEqual(['水'])
-    expect(saveSavedPanels({})).toBe(true)
+    expect(Object.keys(loaded.saved)).toEqual(['ja'])
+    expect(loaded.rejected).toEqual([])
+    expect(editablePhrases(loaded.saved.ja!, 'discomfortMore').map((p) => p.label)).toEqual(['水'])
+    expect(saveSavedPanel('ja', null)).toBe(true)
+    expect(window.localStorage.getItem(PANELS_STORAGE_KEY)).toBeNull()
+    expect(saveSavedPanel('en', standardTree('en'))).toBe(true)
+    expect(clearSavedPanels()).toBe(true)
     expect(window.localStorage.getItem(PANELS_STORAGE_KEY)).toBeNull()
   })
 
-  it('検査でエラーになる定義と、言語の合わない定義は捨てて、その言語は標準ツリーで開く', () => {
+  it('検査でエラーになる定義と、言語の合わない定義は使わず、その言語は標準ツリーで開く(rejected に入る)', () => {
     const broken = { ...standardTree('ja'), format: 'panel-grid/1' }
     window.localStorage.setItem(
       PANELS_STORAGE_KEY,
       JSON.stringify({ ja: broken, en: standardTree('ja') }),
     )
-    expect(loadSavedPanels()).toEqual({})
+    expect(loadSavedPanels()).toEqual({ saved: {}, rejected: ['ja', 'en'] })
+  })
+
+  it('ほかの言語を保存しても、検査を通らない言語の保存値は消さない(言語ごとに書き換える)', () => {
+    const broken = { ...standardTree('ja'), format: 'panel-grid/1' }
+    window.localStorage.setItem(PANELS_STORAGE_KEY, JSON.stringify({ ja: broken }))
+    const mine = withEditablePhrases(standardTree('en'), 'requests', [])
+    expect(saveSavedPanel('en', mine)).toBe(true)
+    const raw = JSON.parse(window.localStorage.getItem(PANELS_STORAGE_KEY)!)
+    expect(raw.ja).toEqual(broken)
+    expect(raw.en).toEqual(mine)
+    expect(loadSavedPanels()).toEqual({ saved: { en: mine }, rejected: ['ja'] })
+  })
+
+  it('保存できない(容量など)ときは false', () => {
+    const setItem = Storage.prototype.setItem
+    Storage.prototype.setItem = () => {
+      throw new Error('quota')
+    }
+    try {
+      expect(saveSavedPanel('ja', standardTree('ja'))).toBe(false)
+    } finally {
+      Storage.prototype.setItem = setItem
+    }
   })
 
   it('壊れた保存値(JSON でない・配列)は空として読む', () => {
     window.localStorage.setItem(PANELS_STORAGE_KEY, '{oops')
-    expect(loadSavedPanels()).toEqual({})
+    expect(loadSavedPanels()).toEqual({ saved: {}, rejected: [] })
     window.localStorage.setItem(PANELS_STORAGE_KEY, '[]')
-    expect(loadSavedPanels()).toEqual({})
+    expect(loadSavedPanels()).toEqual({ saved: {}, rejected: [] })
   })
 
   it('段 2 より前の設定の言葉(`libra` の phrases)は読まない', () => {
@@ -147,7 +176,166 @@ describe('保存(`libra:panels`)', () => {
       'libra',
       JSON.stringify({ phrases: { discomfort: [{ id: 'a', label: '古い', text: '古い。' }] } }),
     )
-    expect(loadSavedPanels()).toEqual({})
+    expect(loadSavedPanels()).toEqual({ saved: {}, rejected: [] })
+  })
+
+  it('検査を通らない言語への注意は、言語の名前を画面の言語で言う', () => {
+    expect(rejectedPanelsNotice(['ja', 'en'])).toContain('保存した日本語・英語のパネル')
+    setLocale('en')
+    expect(rejectedPanelsNotice(['en'])).toContain('the saved English panels')
+  })
+})
+
+/** 標準ツリーを写して、1 つの画面のパネルを書き換えたデータ */
+function editScreen(
+  loc: Locale,
+  id: string,
+  edit: (panels: PanelDef[]) => PanelDef[],
+): ReturnType<typeof standardTree> {
+  const doc = structuredClone(standardTree(loc))
+  const screen = findScreen(doc, id)!
+  screen.panels = edit(screen.panels)
+  return doc
+}
+
+describe('checkPanels: 固定マスや緊急と取り違える言葉はエラー(取り込み・保存した値の両方)', () => {
+  const codes = (data: unknown) => checkPanels(data).errors.map((e) => [e.code, e.detail?.kind])
+
+  it('ホームにラベル「はい」のパネル → エラー(画面に出さない)', () => {
+    const doc = editScreen('ja', 'home', (panels) =>
+      panels.map((p) => (p.type === 'screen' && p.to === 'requests' ? { ...p, label: 'はい' } : p)),
+    )
+    const result = checkPanels(doc)
+    expect(result.doc).toBeNull()
+    expect(codes(doc)).toEqual([['reservedPhrase', 'reservedLabel']])
+  })
+
+  it('ラベルに「緊急」(赤フラグ urgent が無い) → エラー。urgent があってもエラー', () => {
+    const plain = editScreen('ja', 'discomfortMore', (panels) => [
+      ...panels.slice(0, 5),
+      { type: 'phrase', id: 'x', label: '緊急かも', text: '来てください。' },
+    ])
+    expect(codes(plain)).toEqual([['reservedPhrase', 'emergencyLabel']])
+    const urgent = editScreen('ja', 'discomfortMore', (panels) => [
+      ...panels.slice(0, 5),
+      { type: 'phrase', id: 'x', label: 'きんきゅう', text: '来てください。', urgent: true },
+    ])
+    expect(codes(urgent)).toEqual([['reservedPhrase', 'emergencyLabel']])
+  })
+
+  it('伝える文が「緊急です。来てください。」(句読点・空白の違いは無視) → エラー', () => {
+    const doc = editScreen('ja', 'discomfortMore', (panels) => [
+      ...panels.slice(0, 5),
+      { type: 'phrase', id: 'x', label: '呼ぶ', text: '緊急です 来てください' },
+    ])
+    expect(codes(doc)).toEqual([['reservedPhrase', 'emergencyText']])
+  })
+
+  it('英語の定義では英語の規則(Yes・Emergency)が効き、日本語の「はい」は効かない', () => {
+    const en = editScreen('en', 'discomfortMore', (panels) => [
+      ...panels.slice(0, 4),
+      { type: 'phrase', id: 'x', label: 'Yes', text: 'Yes!' },
+      { type: 'phrase', id: 'y', label: 'Emergency call', text: 'Please come.' },
+    ])
+    expect(codes(en)).toEqual([
+      ['reservedPhrase', 'reservedLabel'],
+      ['reservedPhrase', 'emergencyLabel'],
+    ])
+    const enHai = editScreen('en', 'discomfortMore', (panels) => [
+      ...panels.slice(0, 5),
+      { type: 'phrase', id: 'x', label: 'はい', text: 'はい。' },
+    ])
+    expect(checkPanels(enHai).errors).toEqual([])
+  })
+
+  it('標準ツリーと同じ画面・同じ id・同じ言葉の定型文(英語の Back = 背中)は、予約の名前でも通す', () => {
+    const back = findScreen(standardTree('en'), 'painBack')!.panels.find(
+      (p) => p.type === 'phrase' && p.id === 'back',
+    )
+    expect(back && 'label' in back && back.label).toBe('Back')
+    expect(checkPanels(standardTree('en')).errors).toEqual([])
+    // 別の画面に置いた Back や、id を変えた Back は通さない
+    const moved = editScreen('en', 'discomfortMore', (panels) => [
+      ...panels.slice(0, 5),
+      back as PanelDef,
+    ])
+    expect(codes(moved)).toEqual([['reservedPhrase', 'reservedLabel']])
+  })
+
+  it('保存した値も同じ検査を通し、エラーの言語は標準ツリーで開く', () => {
+    const doc = editScreen('ja', 'home', (panels) =>
+      panels.map((p) => (p.type === 'screen' && p.to === 'reply' ? { ...p, label: '戻る' } : p)),
+    )
+    window.localStorage.setItem(PANELS_STORAGE_KEY, JSON.stringify({ ja: doc }))
+    expect(loadSavedPanels()).toEqual({ saved: {}, rejected: ['ja'] })
+    expect(treeFor(loadSavedPanels().saved, 'ja')).toBe(standardTree('ja'))
+  })
+})
+
+describe('checkPanels: 標準ツリーで位置と有無を変えないパネル(警告)', () => {
+  const warnings = (data: unknown) =>
+    checkPanels(data).warnings.map((w) => [
+      w.code,
+      w.screen?.id,
+      w.detail?.labels ?? w.detail?.label,
+    ])
+
+  it('返事の 続けて・やめて・変えて を動かす・消す・言葉を変えると警告(取り込めはする)', () => {
+    const swapped = editScreen('ja', 'reply', (panels) => [
+      panels[1],
+      panels[0],
+      ...panels.slice(2),
+    ])
+    expect(checkPanels(swapped).doc).not.toBeNull()
+    expect(warnings(swapped)).toEqual([
+      ['fixedPanelsChanged', 'reply', '続けて・やめて・変えて・その他'],
+    ])
+    const removed = editScreen('ja', 'reply', (panels) => panels.slice(1))
+    expect(warnings(removed).map((w) => w[0])).toEqual(['fixedPanelsChanged'])
+    const renamed = editScreen('ja', 'reply', (panels) =>
+      panels.map((p) => (p.type === 'phrase' && p.id === 'stop' ? { ...p, text: '止めて。' } : p)),
+    )
+    expect(warnings(renamed).map((w) => w[0])).toEqual(['fixedPanelsChanged'])
+  })
+
+  it('下の画面へ進むパネルを入れ替える・消すと警告。定型文の編集(フレーズ編集と同じ変更)では出ない', () => {
+    const swapped = editScreen('ja', 'home', (panels) => [panels[1], panels[0], ...panels.slice(2)])
+    expect(warnings(swapped)).toEqual([['fixedPanelsChanged', 'home', '返事・不快・要望・その他']])
+    const edited = withEditablePhrases(standardTree('ja'), 'painLocation', [])
+    expect(checkPanels(edited).warnings).toEqual([])
+    const more = withEditablePhrases(standardTree('ja'), 'reply', [
+      { type: 'phrase', id: 'a', label: 'あ', text: 'あ。' },
+    ])
+    expect(checkPanels(more).warnings).toEqual([])
+  })
+
+  it('標準の画面が無いと、その画面の固定のパネルが無い警告になる', () => {
+    const doc = structuredClone(standardTree('ja'))
+    doc.screens = doc.screens.filter((s) => s.id !== 'replyMore2')
+    findScreen(doc, 'replyMore')!.panels.pop()
+    // replyMore2 には固定のパネルが無いので、警告は replyMore の「その他」が無いことだけ
+    expect(warnings(doc)).toEqual([['fixedPanelsChanged', 'replyMore', 'その他']])
+    const noReply = structuredClone(standardTree('ja'))
+    noReply.screens = noReply.screens.filter((s) => !s.id.startsWith('reply'))
+    findScreen(noReply, 'home')!.panels.shift()
+    const result = checkPanels(noReply)
+    expect(result.warnings.map((w) => [w.screen?.id, w.detail?.missing])).toEqual([
+      ['home', 0],
+      ['reply', 1],
+      ['replyMore', 1],
+    ])
+    expect(describeIssue(result.warnings[1])).toContain('この画面がありません')
+  })
+
+  it('痛い場所の画面の定型文に痛みの強さの段が無いと警告', () => {
+    const doc = editScreen('ja', 'painHead', (panels) =>
+      panels.map((p) => {
+        if (p.type !== 'phrase' || p.id !== 'eye') return p
+        const { ask: _ask, ...rest } = p
+        return rest
+      }),
+    )
+    expect(warnings(doc)).toEqual([['painAskMissing', 'painHead', '目']])
   })
 })
 
@@ -205,6 +393,15 @@ describe('describeIssue: 読み上げられる 1 つの文(仕様 10.3)', () => 
       ['reservedBuiltin', { name: 'back' }],
       ['iconUnknown', { value: 'x' }],
       ['builtinUnsupported', { name: 'morse' }],
+      ['appScreenId', { id: 'urgentDetail' }],
+      ['appScreenTarget', { to: 'emergencyRelease' }],
+      ['reservedPhrase', { label: 'はい', kind: 'reservedLabel' }],
+      ['reservedPhrase', { label: '緊急', kind: 'emergencyLabel' }],
+      ['reservedPhrase', { label: '呼ぶ', kind: 'emergencyText' }],
+      ['reservedPhrase', { label: ' ', kind: 'emptyText' }],
+      ['fixedPanelsChanged', { labels: '続けて・やめて', missing: 0 }],
+      ['fixedPanelsChanged', { labels: '続けて・やめて', missing: 1 }],
+      ['painAskMissing', { label: '目' }],
     ] as [MasumelIssueCode, Record<string, string | number>?][]
   ).map(([code, detail]) => ({ code, screen, panel: 2, ...(detail ? { detail } : {}) }))
 
@@ -234,8 +431,17 @@ describe('describeIssue: 読み上げられる 1 つの文(仕様 10.3)', () => 
   it('英語の表示では英語の文になる(日本語が混ざらない)', () => {
     setLocale('en')
     const enScreen = { index: 3, id: 'requests', title: 'Requests' }
+    // ファイルの言葉(detail のラベル)は日本語のままになるので、英字に置き換えて比べる
+    const ascii = (detail?: Record<string, string | number>) =>
+      detail &&
+      Object.fromEntries(
+        Object.entries(detail).map(([k, v]) => [
+          k,
+          typeof v === 'string' ? v.replace(/[^ -~]/g, 'x') : v,
+        ]),
+      )
     for (const issue of all) {
-      const text = describeIssue({ ...issue, screen: enScreen })
+      const text = describeIssue({ ...issue, screen: enScreen, detail: ascii(issue.detail) })
       expect(text, issue.code).not.toMatch(/[぀-ヿ一-鿿]/)
     }
   })

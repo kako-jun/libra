@@ -88,6 +88,10 @@ describe('DataSection: 画面', () => {
     expect(container.querySelectorAll('ol.data-steps-import li').length).toBeGreaterThan(0)
     expect(container.querySelector('.data-privacy')?.textContent).toContain('他の人に見せない')
     expect(container.querySelector('.data-privacy')?.textContent).toContain('安全な場所')
+    // 設定のファイルには言葉が入らない(言葉はパネルのファイル)
+    expect(container.querySelector('.data-privacy')?.textContent).toContain(
+      '設定のファイルには、この端末の設定が入ります。パネルのファイルには、画面に並ぶ言葉が入ります。',
+    )
   })
 })
 
@@ -271,7 +275,7 @@ describe('DataSection: 取り込み', () => {
 
 // ---- パネル(言葉と画面。Issue #239 段 2) ----
 
-function setupPanels(options: { applyOk?: boolean } = {}) {
+function setupPanels(options: { applyOk?: boolean; rejected?: ('ja' | 'en')[] } = {}) {
   const reload = vi.fn()
   const applied: { loc: string; doc: MasumelDoc }[] = []
   const utils = render(() => (
@@ -285,6 +289,7 @@ function setupPanels(options: { applyOk?: boolean } = {}) {
         applied.push({ loc, doc })
         return true
       }}
+      rejectedPanels={options.rejected}
       reload={reload}
     />
   ))
@@ -412,9 +417,31 @@ describe('DataSection: パネル', () => {
   it('英語のパネルのファイルは、英語の分として取り込む', async () => {
     const { choose, button, applied, status } = setupPanels()
     await choose(serializeMasumel(standardTree('en')))
-    expect(status().textContent).toContain('Englishのパネル')
+    // 言語の名前は画面の言語で言う(日本語の画面では「英語」)
+    expect(status().textContent).toContain('英語のパネル')
+    expect(status().textContent).not.toContain('English')
     fireEvent.click(button('はい、取り込む') as HTMLButtonElement)
     expect(applied.map((a) => a.loc)).toEqual(['en'])
+  })
+
+  it('保存したパネルが検査を通らず標準のパネルを出している間は、そのことを出し続ける', () => {
+    expect(setupPanels().container.querySelector('.panels-rejected')).toBeNull()
+    cleanup()
+    const { container } = setupPanels({ rejected: ['en'] })
+    expect(container.querySelector('.panels-rejected')?.textContent).toContain(
+      '保存した英語のパネルに誤りがあるので、標準のパネルを出しています',
+    )
+  })
+
+  it('YAML を読む部品を読み込めない(古い塊が無い)ときも、黙らずに理由を出す', async () => {
+    const panelFile = await import('../lib/panelFile')
+    vi.spyOn(panelFile, 'parsePanelsYaml').mockRejectedValue(new Error('chunk load failed'))
+    const { choose, status, container } = setupPanels()
+    await choose(serializeMasumel(standardTree('ja')))
+    expect(status().textContent).toContain(
+      'ファイルを読めませんでした。アプリを読み込み直してから、もう一度選んでください。',
+    )
+    expect(container.querySelector('.panels-confirm')).toBeNull()
   })
 
   it('保存できなければ、今のパネルは変わらず、読み直さない', async () => {

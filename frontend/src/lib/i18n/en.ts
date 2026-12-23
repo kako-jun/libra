@@ -499,7 +499,8 @@ export const EN: Record<keyof typeof JA, string> = {
     'Voice mode, use vibration, vibration strength, signal when the frame moves',
   '言語・パネルの文字サイズ・明るさ・色をはっきりさせる・好きな画像':
     'Language, panel letter size, brightness, make colors clearer, favorite photo',
-  '{groups} のフレーズ': 'Phrases for {groups}',
+  'すべての言語のパネル（{groups} のフレーズと、取り込んだファイルで変えた画面の並びやつながり。どれも標準のパネルに戻ります）':
+    'the panels for every language (the phrases for {groups}, and the order and links of screens changed by an imported file; all go back to the standard panels)',
   '「{tab}」タブの設定が初期値に戻ります。対象は{targets}です。元に戻せません。ほかのタブの設定は変わりません。よければもう一度押してください。':
     'The settings on the "{tab}" tab will go back to defaults. This covers: {targets}. This cannot be undone. Settings on other tabs will not change. If that is OK, press again.',
   '「{tab}」タブの設定を初期値に戻しました。':
@@ -697,6 +698,24 @@ export const EN: Record<keyof typeof JA, string> = {
     '{place}This app does not know the picture {value}. The panel is shown without a picture.',
   '{place}builtin の {name} は、この版の libra ではまだ使えないので、このパネルは出しません。':
     '{place}The builtin {name} cannot be used in this version of libra yet, so this panel is not shown.',
+  '{place}画面の id {value} は、アプリが中身を作る画面の名前なので使えません。ほかの id にしてください。':
+    '{place}The screen id {value} is the name of a screen the app builds itself, so it cannot be used. Use another id.',
+  '{place}行き先の {to} は、アプリが中身を作る画面なので、画面へ進むパネル（screen）の行き先にできません。':
+    '{place}{to} is a screen the app builds itself, so a panel that goes to a screen (screen) cannot go there.',
+  '{place}この画面がありません。標準のパネルでは、この画面の「{labels}」は場所を変えずに置きます。このまま使えますが、本人が覚えた場所と変わります。':
+    '{place}This screen is missing. In the standard panels, "{labels}" on this screen always stay in place. You can use the file as it is, but the places the person has learned will change.',
+  '{place}「{labels}」が、標準のパネルと同じ並びではないか、どれかがありません。このまま使えますが、本人が覚えた場所と変わります。':
+    '{place}"{labels}" are not in the same order as in the standard panels, or one of them is missing. You can use the file as it is, but the places the person has learned will change.',
+  '{place}痛い場所の画面の「{label}」に、痛みの強さを選ぶ段（ask: painIntensity）がありません。このまま使えますが、選ぶとすぐに伝わります。':
+    '{place}"{label}" on a where-it-hurts screen has no step to choose how much it hurts (ask: painIntensity). You can use the file as it is, but choosing it sends the message straight away.',
+  '{place}ラベル「{label}」は、はい・いいえ・戻るの固定のマスと取り違えるので使えません。':
+    '{place}The label "{label}" can be mistaken for the fixed Yes, No or Back cells, so it cannot be used.',
+  '{place}ラベル「{label}」は、緊急と取り違えるので使えません。':
+    '{place}The label "{label}" can be mistaken for Emergency, so it cannot be used.',
+  '{place}「{label}」の伝える文は、緊急の表示と同じなので使えません。':
+    '{place}The message of "{label}" is the same as the emergency message, so it cannot be used.',
+  '{place}「{label}」は、ラベルか伝える文が空白だけなので使えません。':
+    '{place}"{label}" has a label or message that is only spaces, so it cannot be used.',
   'この端末の設定と、パネル（言葉と画面）を、別々のファイルに保存します。端末を替えるときや、データを消す前に使います。':
     "Save this device's settings and its panels (words and screens) to separate files. Use this when you change devices or before you clear data.",
   端末を替えるとき: 'When you change devices',
@@ -706,9 +725,14 @@ export const EN: Record<keyof typeof JA, string> = {
     'On the new device, import the two files one at a time.',
   'パネル（言葉と画面）。下の「パネル」で、別のファイルに保存します':
     'Panels (words and screens). Save them to a separate file under "Panels" below',
-  'ファイルには、この端末の設定や言葉が入ります。':
-    "The files contain this device's settings and words.",
+  '設定のファイルには、この端末の設定が入ります。パネルのファイルには、画面に並ぶ言葉が入ります。':
+    "The settings file contains this device's settings. The panels file contains the words shown on the screens.",
+  'ファイルを読めませんでした。アプリを読み込み直してから、もう一度選んでください。':
+    'Could not read the file. Reload the app, then choose the file again.',
   日本語: 'Japanese',
+  英語: 'English',
+  'パネル: 保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています — 「データ」タブで正しいパネルのファイルを取り込むか、「フレーズ」タブで初期値に戻してください。':
+    'Panels: the saved {languages} panels have errors, so the standard panels are shown — Import a correct panels file in the "Data" tab, or reset in the "Phrases" tab.',
   'パネルのファイルの保存を始めました。ファイル名は {name} です。ダウンロードの一覧で確認してください。':
     'Saving of the panels file has started. The file name is {name}. Check your downloads.',
   'ファイルを YAML として読めませんでした。{line} 行目のあたりを確かめてください。':

@@ -11,6 +11,7 @@ import {
 import { HAPTIC_STRENGTHS, SCAN_SIGNAL_MODES } from './lib/feedback'
 import { effectiveDashMs } from './lib/morse'
 import type { MasumelDoc } from './lib/masumel'
+import { rejectedPanelsNotice } from './lib/panelTree'
 import { detectLocale, formatNumber, locale as localeSignal, t, tx, type Locale } from './lib/i18n'
 import {
   APP_RELEASE_DATE,
@@ -143,8 +144,10 @@ export interface CaregiverMenuProps {
   panelTree: Accessor<MasumelDoc>
   /** その言語のパネル定義を保存して反映する。doc が null なら標準ツリーに戻す。保存できなければ false */
   replacePanels: (loc: Locale, doc: MasumelDoc | null) => boolean
-  /** すべての言語のパネル定義を標準ツリーに戻す(フレーズタブの「初期値に戻す」) */
-  resetPanels: () => void
+  /** すべての言語のパネル定義を標準ツリーに戻す(フレーズタブの「初期値に戻す」)。保存できなければ false */
+  resetPanels: () => boolean
+  /** 保存した値が検査を通らず、標準ツリーで開いている言語(「使用準備」と「データ」タブに注意を出す) */
+  rejectedPanels?: Accessor<readonly Locale[]>
   behaviorNotes: Accessor<BehaviorNoteMap>
   wakeLockStatus: Accessor<WakeLockStatus>
   offlineReadyStatus: Accessor<OfflineReadyStatus>
@@ -333,6 +336,10 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
               label={tx(OFFLINE_READY_LABELS[props.offlineReadyStatus()])}
               ok={props.offlineReadyStatus() === 'ready'}
             />
+            {/* Issue #239 段 2: 保存したパネル定義が検査を通らないときは、直すまで出し続ける */}
+            <Show when={(props.rejectedPanels?.() ?? []).length > 0}>
+              <StatusRow label={rejectedPanelsNotice(props.rejectedPanels?.() ?? [])} ok={false} />
+            </Show>
             <InstallSection />
           </div>
         </Show>
@@ -783,12 +790,16 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
 
             <TabReset
               tabLabel={t('フレーズ')}
-              targets={t('{groups} のフレーズ', {
-                groups: phraseTargets(props.panelTree())
-                  .map((node) => node.path)
-                  .join(tx('、')),
-              })}
+              targets={t(
+                'すべての言語のパネル（{groups} のフレーズと、取り込んだファイルで変えた画面の並びやつながり。どれも標準のパネルに戻ります）',
+                {
+                  groups: phraseTargets(props.panelTree())
+                    .map((node) => node.path)
+                    .join(tx('、')),
+                },
+              )}
               onReset={props.resetPanels}
+              failure={t('保存できませんでした。今のパネルは変わっていません。')}
             />
           </div>
         </Show>
@@ -807,6 +818,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
               panelTree={props.panelTree()}
               panelLocale={localeSignal()}
               applyPanels={props.replacePanels}
+              rejectedPanels={props.rejectedPanels?.() ?? []}
             />
           </div>
         </Show>
@@ -922,17 +934,29 @@ function StatusRow(props: { label: string; ok: boolean }) {
  * タブごとの「初期値に戻す」(Issue #117)。2 回押しで実行する。1 回目は、どのタブの何が戻るかを表示するだけ。
  * タブ切替・メニューを閉じるとこのコンポーネントごと消えるので、確認状態も解除される。
  */
-function TabReset(props: { tabLabel: string; targets: string; onReset: () => void }) {
+function TabReset(props: {
+  tabLabel: string
+  targets: string
+  /** 戻す。保存できなかったら false を返す(failure の文を出す) */
+  onReset: () => boolean | void
+  /** 保存できなかったときの文 */
+  failure?: string
+}) {
   const [armed, setArmed] = createSignal(false)
   const [done, setDone] = createSignal(false)
+  const [failed, setFailed] = createSignal(false)
   const press = () => {
     if (!armed()) {
       setDone(false)
+      setFailed(false)
       setArmed(true)
       return
     }
     setArmed(false)
-    props.onReset()
+    if (props.onReset() === false) {
+      setFailed(true)
+      return
+    }
     setDone(true)
   }
   return (
@@ -955,6 +979,11 @@ function TabReset(props: { tabLabel: string; targets: string; onReset: () => voi
           <span class="caregiver-status-text">
             {t('「{tab}」タブの設定を初期値に戻しました。', { tab: props.tabLabel })}
           </span>
+        </p>
+      </Show>
+      <Show when={failed()}>
+        <p class="caregiver-status warn caregiver-reset-failed" role="status">
+          <span class="caregiver-status-text">{props.failure}</span>
         </p>
       </Show>
       <div class="phrase-actions">

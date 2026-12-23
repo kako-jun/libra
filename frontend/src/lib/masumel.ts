@@ -10,7 +10,8 @@
 // - JSON Schema(schema/masumel-1.schema.json)が決めている構造の規則。JSON Schema の検査器(ajv など)は
 //   使わず、同じ規則をここに書く(PWA の大きさを増やさないため)
 // - Schema で表せない木の規則(画面の id の重なり・行き先の画面・ルート・親が 1 つ・たどり着けない画面・
-//   同じ画面の定型文の id の重なり・予約名・絵の名前・言語・標準ツリーの版)
+//   同じ画面の定型文の id の重なり・予約名・絵の名前・言語・標準ツリーの版・
+//   アプリが中身を作る画面の名前(画面の id と行き先に使えない))
 // 今は libra の規則だけを書く(esuna の規則 kind・pos は、esuna で使うときに足す)。
 // esuna のファイルは「別のアプリのファイル」として、最初に止める。
 
@@ -140,6 +141,8 @@ export type MasumelIssueCode =
   | 'screensEmpty'
   | 'idPattern'
   | 'duplicateScreen'
+  /** 画面の id が、中身をアプリが作る画面の名前(LIBRA_BUILTIN_NAMES)と同じ */
+  | 'appScreenId'
   | 'panelType'
   | 'iconPattern'
   | 'askValue'
@@ -148,6 +151,8 @@ export type MasumelIssueCode =
   | 'tooManyCells'
   | 'noRoot'
   | 'targetMissing'
+  /** screen パネルの行き先が、中身をアプリが作る画面の名前(LIBRA_BUILTIN_NAMES) */
+  | 'appScreenTarget'
   | 'rootTargeted'
   | 'multipleParents'
   | 'unreachable'
@@ -156,6 +161,12 @@ export type MasumelIssueCode =
   | 'iconUnknown'
   /** 呼び出し側(アプリ)が足す警告。detail.name に名前を入れる */
   | 'builtinUnsupported'
+  /** 呼び出し側(アプリ)が足すエラー。固定マスや緊急と取り違える言葉。detail.label・detail.kind */
+  | 'reservedPhrase'
+  /** 呼び出し側(アプリ)が足す警告。標準ツリーで位置と有無を変えないパネルの並びが違う。detail.labels */
+  | 'fixedPanelsChanged'
+  /** 呼び出し側(アプリ)が足す警告。痛い場所の画面の定型文に、痛みの強さの段(ask)が無い。detail.label */
+  | 'painAskMissing'
 
 /** 見つけたこと 1 つ。場所(画面・パネル)と、理由の値を持つ。文にするのは呼び出し側 */
 export interface MasumelIssue {
@@ -310,6 +321,12 @@ export function checkMasumel(data: unknown, options: MasumelCheckOptions): Masum
     } else if (seenIds.has(raw.id)) {
       errors.push({ code: 'duplicateScreen', screen: where, detail: { id: raw.id } })
       screenOk = false
+    } else if ((LIBRA_BUILTIN_NAMES as readonly string[]).includes(raw.id)) {
+      // libra: 中身をアプリが作る画面(緊急の詳細・緊急を解除など)と同じ id の画面は作れない。
+      // 作れると、screen パネルから緊急の手順を通らずに緊急を解除の画面へ進めてしまう(仕様 8.3)
+      errors.push({ code: 'appScreenId', screen: where, detail: { id: raw.id } })
+      seenIds.add(raw.id)
+      screenOk = false
     } else {
       seenIds.add(raw.id)
     }
@@ -389,6 +406,16 @@ export function checkMasumel(data: unknown, options: MasumelCheckOptions): Masum
   for (const { def, where } of okScreens) {
     def.panels.forEach((panel, j) => {
       if (panel.type !== 'screen') return
+      if ((LIBRA_BUILTIN_NAMES as readonly string[]).includes(panel.to)) {
+        // libra: 中身をアプリが作る画面へは、screen パネルからは進めない(入口は builtin・keyboard)
+        errors.push({
+          code: 'appScreenTarget',
+          screen: where,
+          panel: j + 1,
+          detail: { to: panel.to },
+        })
+        return
+      }
       if (!allIds.has(panel.to)) {
         errors.push({
           code: 'targetMissing',

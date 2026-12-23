@@ -2,6 +2,7 @@
 // lib/masumel.ts は libra の画面や文言に依らない。ここでも libra の標準ツリーを使わずに、小さな定義で確かめる。
 import { describe, expect, it } from 'vitest'
 import {
+  LIBRA_BUILTIN_NAMES,
   PANEL_KEY_ORDER,
   checkMasumel,
   serializeMasumel,
@@ -208,6 +209,34 @@ describe('checkMasumel: エラー(ファイル全体を読み込まない)', () 
     const twice = valid()
     screensOf(twice)[2].panels.push({ type: 'screen', to: 'requests', label: '要望' })
     expect(codes(checkMasumel(twice, OPTIONS).errors)).toContain('multipleParents')
+  })
+
+  it('アプリが中身を作る画面の名前(緊急の詳細・緊急を解除など)は、画面の id にも行き先にも使えない', () => {
+    for (const name of LIBRA_BUILTIN_NAMES) {
+      // 画面の id にした画面へ進むパネルがあっても、緊急の手順を通らずにその画面へは進めない
+      const doc = valid()
+      screensOf(doc)[2].panels.push({ type: 'screen', to: name, label: '行き先' })
+      screensOf(doc).push({ id: name, title: '偽の画面', panels: [] })
+      const result = checkMasumel(doc, OPTIONS)
+      expect(result.doc, name).toBeNull()
+      expect(result.errors, name).toEqual([
+        {
+          code: 'appScreenId',
+          screen: { index: 4, id: name, title: '偽の画面' },
+          detail: { id: name },
+        },
+        {
+          code: 'appScreenTarget',
+          screen: { index: 3, id: 'requestsMore', title: 'その他' },
+          panel: 2,
+          detail: { to: name },
+        },
+      ])
+      // 画面が無くても、行き先にすれば同じエラー(行き先が無いエラーにはしない)
+      const target = valid()
+      screensOf(target)[2].panels.push({ type: 'screen', to: name, label: '行き先' })
+      expect(codes(checkMasumel(target, OPTIONS).errors), name).toEqual(['appScreenTarget'])
+    }
   })
 
   it('木: ホーム(home)が無い', () => {

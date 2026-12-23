@@ -12,6 +12,7 @@ import standardJaData from '../../../docs/masumel/libra-standard.ja.yaml'
 import standardEnData from '../../../docs/masumel/libra-standard.en.yaml'
 import { LOCALES, t, type Locale } from './i18n'
 import { isTileIconKey } from './iconKeys'
+import { phraseProblemKind } from './phrases'
 import {
   LIBRA_RESERVED_NAMES,
   checkMasumel,
@@ -19,6 +20,7 @@ import {
   type MasumelCheckResult,
   type MasumelDoc,
   type MasumelIssue,
+  type PanelDef,
   type PhrasePanel,
   type ScreenDef,
 } from './masumel'
@@ -79,78 +81,271 @@ export const LIBRA_CHECK_OPTIONS: MasumelCheckOptions = {
   insertedCells,
 }
 
-/** libra の検査。masumel の検査に、この版の libra だけの警告(描かない builtin)を足す */
+/**
+ * libra の検査。masumel の検査(checkMasumel)に、この版の libra だけの規則を足す:
+ * - エラー reservedPhrase: はい・いいえ・戻るの固定マスや緊急と取り違える言葉(phraseProblemKind。
+ *   フレーズ編集で保存しない言葉と同じ基準)。取り込んだファイル・保存した値のどちらも、画面に出さないために止める。
+ *   標準ツリーと同じ画面・同じパネル(英語の Back = 背中 など)は外す
+ * - 警告 builtinUnsupported: この版の libra が描かない builtin
+ * - 警告 fixedPanelsChanged: 標準ツリーで位置と有無を変えないパネル(下の画面へ進むパネル・文字盤の入口・
+ *   返事の 続けて・やめて・変えて)の並びが、標準ツリーと違う(フレーズ編集では変えられない。段 5 まではファイルだけ)
+ * - 警告 painAskMissing: 痛い場所の画面の定型文に、痛みの強さの段(ask: painIntensity)が無い
+ */
 export function checkPanels(data: unknown): MasumelCheckResult {
   const result = checkMasumel(data, LIBRA_CHECK_OPTIONS)
   if (!result.doc) return result
+  return libraChecks(result, standardTree(result.doc.locale as Locale))
+}
+
+/** libra だけの規則(checkPanels の説明)。standard は比べる標準ツリー(標準ツリー自身の検査では自分) */
+function libraChecks(result: MasumelCheckResult, standard: MasumelDoc): MasumelCheckResult {
+  const doc = result.doc as MasumelDoc
+  const loc = doc.locale as Locale
+  const errors = [...result.errors]
   const warnings = [...result.warnings]
-  result.doc.screens.forEach((screen, i) => {
+  doc.screens.forEach((screen, i) => {
+    const where = { index: i + 1, id: screen.id, title: screen.title }
+    const standardScreen = findScreen(standard, screen.id)
     screen.panels.forEach((panel, j) => {
-      if (panel.type !== 'builtin') return
-      if ((LIBRA_RESERVED_NAMES as readonly string[]).includes(panel.name)) return
-      if (SUPPORTED_BUILTINS.includes(panel.name)) return
-      warnings.push({
-        code: 'builtinUnsupported',
-        screen: { index: i + 1, id: screen.id, title: screen.title },
-        panel: j + 1,
-        detail: { name: panel.name },
+      if (panel.type === 'empty') return
+      if (panel.type === 'builtin' && !isLibraReservedName(panel.name)) {
+        if (!SUPPORTED_BUILTINS.includes(panel.name)) {
+          warnings.push({
+            code: 'builtinUnsupported',
+            screen: where,
+            panel: j + 1,
+            detail: { name: panel.name },
+          })
+        }
+      }
+      // 予約名の builtin は描かない(reservedBuiltin の警告)ので、言葉は見ない
+      if (panel.type === 'builtin' && isLibraReservedName(panel.name)) return
+      if (standardScreen?.panels.some((s) => samePanelWords(s, panel))) return
+      const kind = phraseProblemKind(
+        { label: panel.label, text: panel.type === 'phrase' ? panel.text : panel.label },
+        loc,
+      )
+      if (kind !== null) {
+        errors.push({
+          code: 'reservedPhrase',
+          screen: where,
+          panel: j + 1,
+          detail: { label: panel.label, kind },
+        })
+      }
+    })
+    if (PAIN_SCREENS.includes(screen.id)) {
+      screen.panels.forEach((panel, j) => {
+        if (panel.type === 'phrase' && panel.ask !== 'painIntensity') {
+          warnings.push({
+            code: 'painAskMissing',
+            screen: where,
+            panel: j + 1,
+            detail: { label: panel.label },
+          })
+        }
       })
+    }
+  })
+  // 標準ツリーで位置と有無を変えないパネルの並び。標準ツリーの画面ごとに、そのパネルだけを抜き出して比べる。
+  // 標準ツリーに無いパネル(取り込んだファイルで足した画面への入口など)は数えない
+  standard.screens.forEach((standardScreen) => {
+    const expected = standardScreen.panels.filter((p) => fixedKey(standardScreen.id, p) !== null)
+    if (expected.length === 0) return
+    const keys = new Set(expected.map((p) => fixedKey(standardScreen.id, p)))
+    const index = doc.screens.findIndex((s) => s.id === standardScreen.id)
+    const actual =
+      index < 0
+        ? []
+        : doc.screens[index].panels
+            .map((p) => fixedKey(standardScreen.id, p))
+            .filter((k) => k !== null && keys.has(k))
+    const same =
+      actual.length === expected.length &&
+      expected.every((p, k) => fixedKey(standardScreen.id, p) === actual[k])
+    if (same) return
+    const screen = index < 0 ? standardScreen : doc.screens[index]
+    warnings.push({
+      code: 'fixedPanelsChanged',
+      screen: { index: index + 1, id: screen.id, title: screen.title },
+      detail: {
+        labels: expected.map((p) => ('label' in p ? p.label : '')).join(LABEL_SEPARATOR[loc]),
+        missing: index < 0 ? 1 : 0,
+      },
     })
   })
+  if (errors.length > result.errors.length) return { doc: null, errors, warnings }
   return { ...result, warnings }
+}
+
+/** 予告などと同じ、言語ごとのラベルの区切り */
+const LABEL_SEPARATOR: Record<Locale, string> = { ja: '・', en: ', ' }
+
+function isLibraReservedName(name: string): boolean {
+  return (LIBRA_RESERVED_NAMES as readonly string[]).includes(name)
+}
+
+/** 標準ツリーのパネルと、種類・行き先・言葉が同じか(言葉の規則から外すため) */
+function samePanelWords(standard: PanelDef, panel: PanelDef): boolean {
+  if (standard.type !== panel.type) return false
+  switch (panel.type) {
+    case 'phrase':
+      return (
+        standard.type === 'phrase' &&
+        standard.id === panel.id &&
+        standard.label === panel.label &&
+        standard.text === panel.text
+      )
+    case 'screen':
+      return (
+        standard.type === 'screen' && standard.to === panel.to && standard.label === panel.label
+      )
+    case 'keyboard':
+      return standard.type === 'keyboard' && standard.label === panel.label
+    case 'builtin':
+      return (
+        standard.type === 'builtin' &&
+        standard.name === panel.name &&
+        standard.label === panel.label
+      )
+    case 'empty':
+      return true
+  }
+}
+
+/**
+ * 位置と有無を変えないパネルの見分け(requirements.md §6 フレーズ編集)。該当しなければ null。
+ * 下の画面へ進むパネル(行き先で)・文字盤の入口・builtin(名前で)・変えられない定型文(id と言葉で)
+ */
+function fixedKey(screenId: string, panel: PanelDef): string | null {
+  switch (panel.type) {
+    case 'screen':
+      return `screen:${panel.to}`
+    case 'keyboard':
+      return 'keyboard'
+    case 'builtin':
+      return `builtin:${panel.name}`
+    case 'phrase':
+      return (LOCKED_PHRASES[screenId] ?? []).includes(panel.id)
+        ? `phrase:${panel.id}:${panel.label}:${panel.text}`
+        : null
+    case 'empty':
+      return null
+  }
 }
 
 const standardData: Record<Locale, unknown> = { ja: standardJaData, en: standardEnData }
 const standardCache: Partial<Record<Locale, MasumelDoc>> = {}
 
-/** 言語ごとの標準ツリー。同梱のファイルも、ほかのファイルと同じ検査を通す(仕様 10.1) */
+/**
+ * 言語ごとの標準ツリー。同梱のファイルも、ほかのファイルと同じ検査を通す(仕様 10.1)。
+ * 標準ツリーと比べる規則(checkPanels の説明)は、標準ツリー自身と比べる
+ */
 export function standardTree(loc: Locale): MasumelDoc {
   const cached = standardCache[loc]
   if (cached) return cached
-  const result = checkPanels(standardData[loc])
-  if (!result.doc || result.doc.locale !== loc) {
-    // 同梱のファイルが壊れているのは作る側の誤り。単体テスト(panelTree.test.ts)で止める
+  const result = checkStandardTree(standardData[loc])
+  if (!result.doc || result.doc.locale !== loc || result.warnings.length > 0) {
+    // 同梱のファイルが壊れているのは作る側の誤り。ビルド(scripts/masumel-yaml-plugin.mjs)と
+    // 単体テスト(panelTree.test.ts)で止める
     throw new Error(`libra: standard tree (${loc}) is invalid`)
   }
   standardCache[loc] = result.doc
   return result.doc
 }
 
+/** 標準ツリーの検査(checkPanels と同じ規則。比べる標準ツリーは自分自身)。ビルドの検査も使う */
+export function checkStandardTree(data: unknown): MasumelCheckResult {
+  const result = checkMasumel(data, LIBRA_CHECK_OPTIONS)
+  if (!result.doc) return result
+  return libraChecks(result, result.doc)
+}
+
 /** 端末に保存した、言語ごとの利用者のパネル定義 */
 export type SavedPanels = Partial<Record<Locale, MasumelDoc>>
 
-/**
- * 保存したパネル定義を読む。言語ごとに検査し、エラーがあるもの・言語が合わないものは捨てる
- * (その言語は標準ツリーで開く。仕様 10.2)。読めない・例外が出るときは空(全部標準ツリー)
- */
-export function loadSavedPanels(): SavedPanels {
+/** 保存したパネル定義を読んだ結果 */
+export interface SavedPanelsLoad {
+  /** 検査を通った言語のパネル定義 */
+  saved: SavedPanels
+  /** 保存した値はあるが、検査でエラーになった(または言語が合わない)ので、標準ツリーで開く言語 */
+  rejected: Locale[]
+}
+
+/** 保存キーの生の値(言語 → 保存した値)。無い・読めない・形が違うときは空 */
+function readRawPanels(): Record<string, unknown> {
   try {
     const raw = window.localStorage.getItem(PANELS_STORAGE_KEY)
     if (!raw) return {}
     const parsed: unknown = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
-    const saved: SavedPanels = {}
-    for (const loc of LOCALES) {
-      const data = (parsed as Record<string, unknown>)[loc]
-      if (data === undefined) continue
-      const result = checkPanels(data)
-      if (result.doc && result.doc.locale === loc) saved[loc] = result.doc
-    }
-    return saved
+    return parsed as Record<string, unknown>
   } catch {
     return {}
   }
 }
 
-/** 利用者のパネル定義を保存する。空なら保存キーを消す。保存できたら true(例外は握りつぶす) */
-export function saveSavedPanels(saved: SavedPanels): boolean {
+/**
+ * 保存したパネル定義を読む。言語ごとに検査し、エラーがあるもの・言語が合わないものは使わない
+ * (その言語は標準ツリーで開き、rejected に入れる。仕様 10.2)。読めない・例外が出るときは空(全部標準ツリー)。
+ * 使わない値も保存キーからは消さない(ほかの言語を保存しても残る。saveSavedPanel)
+ */
+export function loadSavedPanels(): SavedPanelsLoad {
+  const raw = readRawPanels()
+  const saved: SavedPanels = {}
+  const rejected: Locale[] = []
+  for (const loc of LOCALES) {
+    const data = raw[loc]
+    if (data === undefined) continue
+    const result = checkPanels(data)
+    if (result.doc && result.doc.locale === loc) saved[loc] = result.doc
+    else rejected.push(loc)
+  }
+  return { saved, rejected }
+}
+
+/**
+ * 1 つの言語のパネル定義を保存する(doc が null ならその言語の保存を消す)。保存キーの生の値を読み直し、
+ * その言語だけを書き換える(検査を通らずに使っていない、ほかの言語の値も消さない)。
+ * 言語が 1 つも残らなければ保存キーを消す。保存できたら true(例外は握りつぶす)
+ */
+export function saveSavedPanel(loc: Locale, doc: MasumelDoc | null): boolean {
   try {
-    if (Object.keys(saved).length === 0) window.localStorage.removeItem(PANELS_STORAGE_KEY)
-    else window.localStorage.setItem(PANELS_STORAGE_KEY, JSON.stringify(saved))
+    const next = { ...readRawPanels() }
+    if (doc) next[loc] = doc
+    else delete next[loc]
+    if (Object.keys(next).length === 0) window.localStorage.removeItem(PANELS_STORAGE_KEY)
+    else window.localStorage.setItem(PANELS_STORAGE_KEY, JSON.stringify(next))
     return true
   } catch {
     return false
   }
+}
+
+/** すべての言語のパネル定義の保存を消す(標準ツリーに戻す)。消せたら true(例外は握りつぶす) */
+export function clearSavedPanels(): boolean {
+  try {
+    window.localStorage.removeItem(PANELS_STORAGE_KEY)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 言語の名前(画面の言語で)。取り込みの確認や注意で、どの言語のパネルかを言う */
+export function localeName(loc: string): string {
+  return loc === 'en' ? t('英語') : t('日本語')
+}
+
+/**
+ * 保存したパネル定義が検査を通らず、標準ツリーで開いている言語への注意(「使用準備」と「データ」タブ)。
+ * 「状態 — 対応」の形(「使用準備」の 1 行と同じ)
+ */
+export function rejectedPanelsNotice(locales: readonly Locale[]): string {
+  return t(
+    'パネル: 保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています — 「データ」タブで正しいパネルのファイルを取り込むか、「フレーズ」タブで初期値に戻してください。',
+    { languages: locales.map(localeName).join(t('・')) },
+  )
 }
 
 /** その言語で使うパネル定義。保存したものがあればそれ、無ければ標準ツリー */
@@ -342,6 +537,11 @@ export function describeIssue(issue: MasumelIssue): string {
           value: String(d.id ?? ''),
         },
       )
+    case 'appScreenId':
+      return t(
+        '{place}画面の id {value} は、アプリが中身を作る画面の名前なので使えません。ほかの id にしてください。',
+        { place, value: String(d.id ?? '') },
+      )
     case 'panelType':
       return t(
         '{place}パネルの種類 {value} は、ありません。phrase・screen・keyboard・builtin・empty のどれかにしてください。',
@@ -386,6 +586,11 @@ export function describeIssue(issue: MasumelIssue): string {
         place,
         to: String(d.to ?? ''),
       })
+    case 'appScreenTarget':
+      return t(
+        '{place}行き先の {to} は、アプリが中身を作る画面なので、画面へ進むパネル（screen）の行き先にできません。',
+        { place, to: String(d.to ?? '') },
+      )
     case 'rootTargeted':
       return t('{place}ホームの画面は行き先にできません。ホームへは「戻る」で戻ります。', { place })
     case 'multipleParents':
@@ -418,6 +623,46 @@ export function describeIssue(issue: MasumelIssue): string {
           name: String(d.name ?? ''),
         },
       )
+    case 'reservedPhrase':
+      return reservedPhraseText(place, String(d.label ?? ''), String(d.kind ?? ''))
+    case 'fixedPanelsChanged':
+      return Number(d.missing) === 1
+        ? t(
+            '{place}この画面がありません。標準のパネルでは、この画面の「{labels}」は場所を変えずに置きます。このまま使えますが、本人が覚えた場所と変わります。',
+            { place, labels: String(d.labels ?? '') },
+          )
+        : t(
+            '{place}「{labels}」が、標準のパネルと同じ並びではないか、どれかがありません。このまま使えますが、本人が覚えた場所と変わります。',
+            { place, labels: String(d.labels ?? '') },
+          )
+    case 'painAskMissing':
+      return t(
+        '{place}痛い場所の画面の「{label}」に、痛みの強さを選ぶ段（ask: painIntensity）がありません。このまま使えますが、選ぶとすぐに伝わります。',
+        { place, label: String(d.label ?? '') },
+      )
+  }
+}
+
+/** reservedPhrase(固定マスや緊急と取り違える言葉)の文。kind は phraseProblemKind の値 */
+function reservedPhraseText(place: string, label: string, kind: string): string {
+  switch (kind) {
+    case 'reservedLabel':
+      return t(
+        '{place}ラベル「{label}」は、はい・いいえ・戻るの固定のマスと取り違えるので使えません。',
+        { place, label },
+      )
+    case 'emergencyLabel':
+      return t('{place}ラベル「{label}」は、緊急と取り違えるので使えません。', { place, label })
+    case 'emergencyText':
+      return t('{place}「{label}」の伝える文は、緊急の表示と同じなので使えません。', {
+        place,
+        label,
+      })
+    default:
+      return t('{place}「{label}」は、ラベルか伝える文が空白だけなので使えません。', {
+        place,
+        label,
+      })
   }
 }
 

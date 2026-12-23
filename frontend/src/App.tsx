@@ -57,7 +57,13 @@ import { clearPhoto, fileToPhotoDataUrl, loadPhoto, savePhoto } from './lib/phot
 import { fetchUsageCount } from './lib/appInfo'
 import { createSwitchInput } from './lib/switchInput'
 import { emergencyMessage } from './lib/phrases'
-import { loadSavedPanels, saveSavedPanels, treeFor, type SavedPanels } from './lib/panelTree'
+import {
+  clearSavedPanels,
+  loadSavedPanels,
+  saveSavedPanel,
+  treeFor,
+  type SavedPanels,
+} from './lib/panelTree'
 import type { MasumelDoc } from './lib/masumel'
 import { EMERGENCY_REPEAT_MS, canVibrate, playFeedback, type FeedbackEvent } from './lib/feedback'
 import { MORSE_MAX_HOLD_MS, createMorseInput } from './lib/morseInput'
@@ -173,7 +179,13 @@ export default function App() {
 
   const [settings, setSettings] = createSignal<Settings>(loadSettings())
   // Issue #239 段 2: 利用者のパネル定義(言語ごと。保存キー `libra:panels`)。無い言語は標準ツリーを使う
-  const [savedPanels, setSavedPanels] = createSignal<SavedPanels>(loadSavedPanels())
+  // 保存した値が検査を通らず、標準ツリーで開いている言語(rejectedPanels)は、介助者メニューの「使用準備」と
+  // 「データ」タブに、直すまで出し続ける(その言語を保存し直すか、フレーズタブで初期値に戻すと消える)
+  const initialPanels = loadSavedPanels()
+  const [savedPanels, setSavedPanels] = createSignal<SavedPanels>(initialPanels.saved)
+  const [rejectedPanels, setRejectedPanels] = createSignal<readonly Locale[]>(
+    initialPanels.rejected,
+  )
 
   // Issue #208: 言語。保存済みの選択があればそれ、無ければ端末の言語から決める。
   // 以後は設定の locale が変わるたびに追従する(介助者メニューの言語切替が updateSettings で保存する)
@@ -825,19 +837,24 @@ export default function App() {
   }
 
   // Issue #239 段 2: 利用者のパネル定義を、言語ごとに保存して反映する。保存できなければ false(今の定義は変わらない)。
-  // doc が null なら、その言語の保存を消す(標準ツリーに戻す)
+  // doc が null なら、その言語の保存を消す(標準ツリーに戻す)。保存は、保存キーの生の値のその言語だけを
+  // 書き換える(検査を通らずに使っていない、ほかの言語の値を消さない)
   const replacePanels = (loc: Locale, doc: MasumelDoc | null): boolean => {
+    if (!saveSavedPanel(loc, doc)) return false
     const next: SavedPanels = { ...savedPanels() }
     if (doc) next[loc] = doc
     else delete next[loc]
-    if (!saveSavedPanels(next)) return false
     setSavedPanels(next)
+    setRejectedPanels((current) => current.filter((l) => l !== loc))
     return true
   }
-  // フレーズタブの「初期値に戻す」: すべての言語のパネル定義を標準ツリーに戻す(旧: 設定の phrases・phrasesEn を戻した)
-  const resetPanels = () => {
-    saveSavedPanels({})
+  // フレーズタブの「初期値に戻す」: すべての言語のパネル定義を標準ツリーに戻す(旧: 設定の phrases・phrasesEn を戻した)。
+  // 保存キーを消せなければ false(今の定義は変わらない)
+  const resetPanels = (): boolean => {
+    if (!clearSavedPanels()) return false
     setSavedPanels({})
+    setRejectedPanels([])
+    return true
   }
 
   const updateSettings = (patch: Partial<Settings>) => {
@@ -1692,6 +1709,7 @@ export default function App() {
           panelTree={activeTree}
           replacePanels={replacePanels}
           resetPanels={resetPanels}
+          rejectedPanels={rejectedPanels}
           behaviorNotes={behaviorNotes}
           wakeLockStatus={wakeLockStatus}
           offlineReadyStatus={offlineReadyStatus}

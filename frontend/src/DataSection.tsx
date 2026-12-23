@@ -8,7 +8,7 @@
 import { For, Show, createEffect, createSignal } from 'solid-js'
 import { t, type Locale } from './lib/i18n'
 import { serializeMasumel, type MasumelDoc, type MasumelIssue } from './lib/masumel'
-import { describeIssue, panelsFileName } from './lib/panelTree'
+import { describeIssue, localeName, panelsFileName, rejectedPanelsNotice } from './lib/panelTree'
 import { PANELS_MAX_BYTES, parsePanelsYaml } from './lib/panelFile'
 import {
   BACKUP_MAX_BYTES,
@@ -50,6 +50,8 @@ interface DataSectionProps {
   panelLocale?: Locale
   /** 取り込んだパネル定義を、その言語の分として保存して反映する。保存できなければ false */
   applyPanels?: (loc: Locale, doc: MasumelDoc) => boolean
+  /** 保存した値が検査を通らず、標準ツリーで開いている言語(注意を出す) */
+  rejectedPanels?: readonly Locale[]
   /** 読み込み直し。テストで差し替える */
   reload?: () => void
 }
@@ -209,7 +211,11 @@ export function DataSection(props: DataSectionProps) {
             !
           </span>
           <span class="caregiver-status-text">
-            <span>{t('ファイルには、この端末の設定や言葉が入ります。')}</span>
+            <span>
+              {t(
+                '設定のファイルには、この端末の設定が入ります。パネルのファイルには、画面に並ぶ言葉が入ります。',
+              )}
+            </span>
             <span>{t('他の人に見せないでください。安全な場所に置いてください。')}</span>
           </span>
         </p>
@@ -303,16 +309,12 @@ export function DataSection(props: DataSectionProps) {
           tree={props.panelTree as MasumelDoc}
           locale={props.panelLocale as Locale}
           applyPanels={props.applyPanels as (loc: Locale, doc: MasumelDoc) => boolean}
+          rejected={props.rejectedPanels ?? []}
           reload={props.reload}
         />
       </Show>
     </section>
   )
-}
-
-/** 言語の名前(取り込みの確認で、どの言語のパネルかを言う) */
-function localeName(loc: string): string {
-  return loc === 'en' ? 'English' : t('日本語')
 }
 
 /** 画面に出す検査の結果の数の上限。超えた分は数だけを出す */
@@ -326,6 +328,7 @@ function PanelData(props: {
   tree: MasumelDoc
   locale: Locale
   applyPanels: (loc: Locale, doc: MasumelDoc) => boolean
+  rejected: readonly Locale[]
   reload?: () => void
 }) {
   const [status, setStatus] = createSignal<Status | null>(null)
@@ -393,7 +396,20 @@ function PanelData(props: {
       return
     }
     if (mine !== generation) return
-    const result = await parsePanelsYaml(text)
+    let result: Awaited<ReturnType<typeof parsePanelsYaml>>
+    try {
+      result = await parsePanelsYaml(text)
+    } catch {
+      // YAML を読む部品(別の塊)を読み込めなかった(アプリの更新で古い塊が無くなったなど)
+      if (mine === generation)
+        showStatus({
+          text: t(
+            'ファイルを読めませんでした。アプリを読み込み直してから、もう一度選んでください。',
+          ),
+          ok: false,
+        })
+      return
+    }
     if (mine !== generation) return
     if (!result.ok) {
       if (result.reason === 'empty') {
@@ -477,6 +493,17 @@ function PanelData(props: {
             '取り込めるのは、このアプリのパネルの形（masumel/1）に合っているファイルだけです。合っていないときは、今のパネルを変えずに、どこが違うかを出します。',
           )}
         </p>
+        {/* 保存したパネル定義が検査を通らず、標準ツリーで開いているときは、直すまで出し続ける */}
+        <Show when={props.rejected.length > 0}>
+          <p class="caregiver-status warn panels-rejected">
+            <span class="caregiver-status-mark" aria-hidden="true">
+              !
+            </span>
+            <span class="caregiver-status-text">
+              {rejectedPanelsNotice(props.rejected).replace(' — ', ' ')}
+            </span>
+          </p>
+        </Show>
       </div>
 
       <div class="phrase-actions data-actions">
