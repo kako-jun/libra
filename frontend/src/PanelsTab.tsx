@@ -8,7 +8,7 @@
 // - 足せるパネルの種類(定型文・下の画面・文字盤・パターン作文。builtin は足せない)
 // - 新しい定型文を入れる位置(「その他は最後」#203)と、痛い場所の画面の既定(痛みの強さの段)と説明
 // - 文字数の上限(表示名 20 字・伝える文 100 字)
-import { Show } from 'solid-js'
+import { Show, createEffect, createSignal, on, onCleanup } from 'solid-js'
 import { PanelEditor, type DraftStore } from 'masumel/editor'
 import type { MasumelDoc } from 'masumel'
 import {
@@ -43,22 +43,39 @@ export interface PanelsTabProps {
   onDismissDropped?: () => void
 }
 
+/**
+ * 知らせの文を、読み上げの領域(role="status")を空で出してから入れるまでの間(ミリ秒)。
+ * 中身の入った領域を一度に出すと、スクリーンリーダーは変化として読み上げないため
+ */
+export const DROPPED_NOTE_DELAY_MS = 100
+
 export default function PanelsTab(props: PanelsTabProps) {
+  // 知らせの文。タブを開いた時点で知らせがあっても、空の領域を先に出し、少し後に文を入れて読み上げさせる
+  const [shownNote, setShownNote] = createSignal('')
+  createEffect(
+    on(
+      () => props.droppedNote,
+      (note) => {
+        setShownNote('')
+        if (!note) return
+        const timer = setTimeout(() => setShownNote(note), DROPPED_NOTE_DELAY_MS)
+        onCleanup(() => clearTimeout(timer))
+      },
+    ),
+  )
   return (
     <>
       <Show when={props.droppedNote}>
-        {(note) => (
-          <div class="panels-dropped-draft" role="status">
-            <p>{note()}</p>
-            <button
-              type="button"
-              class="caregiver-action panels-dropped-dismiss"
-              onClick={() => props.onDismissDropped?.()}
-            >
-              {t('わかった')}
-            </button>
-          </div>
-        )}
+        <div class="panels-dropped-draft">
+          <p role="status">{shownNote()}</p>
+          <button
+            type="button"
+            class="caregiver-action panels-dropped-dismiss"
+            onClick={() => props.onDismissDropped?.()}
+          >
+            {t('わかった')}
+          </button>
+        </div>
       </Show>
       <PanelEditor
         app="libra"

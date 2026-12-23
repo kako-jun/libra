@@ -1,9 +1,10 @@
 // #239 段 3: 文字盤で作った文の出口(できた文の画面)と、定型文への登録の App レベルのテスト。
 // 登録の規則そのもの(置き場所・置く位置・断る理由)は lib/__tests__/sentenceRegister.test.ts が固定する。
 // ここでは画面の並び・伝わる文・保存・登録した定型文の呼び出し・結果の一行と読み上げを見る。
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render } from '@solidjs/testing-library'
 import App from '../App'
+import { DROPPED_NOTE_DELAY_MS } from '../PanelsTab'
 import { PANELS_STORAGE_KEY, standardTree } from '../lib/panelTree'
 import {
   breadcrumb,
@@ -347,8 +348,11 @@ describe('定型文に登録と、「パネル」タブの保存していない�
     // 変更は捨てたので、保存していない変更は無く、登録した定型文が編集画面にも出る
     expect(editor.textContent).not.toContain('保存していない変更があります。')
     const note = container.querySelector('.panels-dropped-draft') as HTMLElement
-    expect(note.getAttribute('role')).toBe('status')
-    expect(note.querySelector('p')?.textContent).toBe(
+    // 読み上げの領域は空で出してから文を入れる(中身の入った領域を一度に出すと読み上げられないため)
+    const status = note.querySelector('[role="status"]') as HTMLElement
+    expect(status.textContent).toBe('')
+    vi.advanceTimersByTime(DROPPED_NOTE_DELAY_MS)
+    expect(status.textContent).toBe(
       '本人が「みす」を登録しましたが、保存していなかった変更には置く場所が無かったので、保存していなかった変更を捨てました。登録した言葉は保存してあります。必要なら、もう一度直してください。',
     )
     editorOpenScreen(editor, 'その他 › 私の言葉')
