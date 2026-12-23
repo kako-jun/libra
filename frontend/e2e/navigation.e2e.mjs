@@ -14,6 +14,8 @@
 //   周期的に出ず、緊急中は音・読み上げが一切出ず振動だけが 3 秒周期で出て、解除後は振動も止まることを確かめる
 // - sentence-exit: 文字盤の「確定」でできた文の画面へ進み、定型文に登録して(#239 段 3)、読み込み直しても
 //   その他 › 私の言葉 から 1 回で伝えられる。狭い画面でも、文・結果の一行・パネルが画面内に収まる
+// - pattern-compose: パターン作文(#239 段 4)。その他 › 私の言葉 › 文を作る から 何を・どうしたい・どれだけ を選び、
+//   その段だけの文字盤でも書いて、できた文から伝える・定型文に登録できる。狭い画面でも、文とパネルが画面内に収まる
 
 import { launchBrowser, panelsWith, runChecks, startServer } from './lib.mjs'
 
@@ -107,6 +109,10 @@ async function checkBackNavigationAndEmergencyRetention(chromium, port) {
       ['questionsMain', ['その他', '聞きたい']],
       ['questionsMore', ['その他', '聞きたい', 'その他']],
       ['myPhrases', ['その他', '私の言葉']],
+      // パターン作文の段(#239 段 4)。戻るは 1 つ前の段(最初の段は 私の言葉)
+      ['@patternWhat', ['その他', '私の言葉', '文を作る']],
+      ['@patternAction', ['その他', '私の言葉', '文を作る', '水']],
+      ['@patternAmount', ['その他', '私の言葉', '文を作る', '水', 'ください']],
       ['letters', ['その他', '文字盤']],
       ['lettersRow', ['その他', '文字盤', 'あ行']],
       ['morse', ['その他', '文字盤', 'モールス']],
@@ -1291,7 +1297,13 @@ async function checkSentenceExit(chromium, port) {
         const ja = JSON.parse(localStorage.getItem('libra:panels') ?? '{}').ja
         return ja?.screens?.find((screen) => screen.id === 'myPhrases')?.panels ?? null
       })
-      if (!same(saved, [{ type: 'phrase', id: 'custom-1', label: 'かさ', text: 'かさ' }])) {
+      // 私の言葉 の最後はパターン作文の入口(#239 段 4)。登録した定型文はその前に入る
+      if (
+        !same(saved, [
+          { type: 'phrase', id: 'custom-1', label: 'かさ', text: 'かさ' },
+          { type: 'pattern', label: '文を作る' },
+        ])
+      ) {
         fail(size, `保存した定型文が違う: ${JSON.stringify(saved)}`)
       }
       await tapTile('伝える')
@@ -1303,7 +1315,7 @@ async function checkSentenceExit(chromium, port) {
       await tapTile('その他')
       await tapTile('私の言葉')
       const mine = await labels()
-      if (!same(mine, ['戻る', '緊急', 'かさ'])) {
+      if (!same(mine, ['戻る', '緊急', 'かさ', '文を作る'])) {
         fail(size, `読み込み直した後の私の言葉が違う: ${mine.join(',')}`)
       }
       await tapTile('かさ')
@@ -1314,6 +1326,154 @@ async function checkSentenceExit(chromium, port) {
     }
   } catch (error) {
     failures.push(`[sentence-exit] ${error.message.split('\n')[0]}`)
+  } finally {
+    await browser.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
+  return failures
+}
+
+async function checkPatternCompose(chromium, port) {
+  const server = await startServer('plain', port)
+  const browser = await launchBrowser(chromium)
+  const failures = []
+  const fail = (step, detail) => failures.push(`[pattern-compose] ${step}: ${detail}`)
+  try {
+    for (const [width, height] of [
+      [1024, 768],
+      [320, 568],
+    ]) {
+      const size = `${width}x${height}`
+      const context = await browser.newContext({ viewport: { width, height } })
+      const page = await context.newPage()
+      // 枠は動かさない(押す前に枠が動いて、押したいパネルの見た目が変わり続けないように)
+      await page.addInitScript(() => {
+        localStorage.setItem('libra', JSON.stringify({ intervalMs: 600000, morseEnabled: true }))
+      })
+      await page.goto(`http://localhost:${port}/`)
+      await page.evaluate(() => document.fonts.ready)
+      const labels = () => page.locator('.grid-board .tile-label').allTextContents()
+      const strip = async () =>
+        ((await page.locator('.letter-strip output').textContent()) ?? '').trim()
+      const crumbs = async () =>
+        (await page.locator('.screen-breadcrumb li').allTextContents()).map((t) => t.trim())
+      const message = async () =>
+        ((await page.locator('.message-panel h1').textContent()) ?? '').trim()
+      // 連打を数えない時間(既定 0.5 秒)を過ぎてから、パネルを直接押す
+      const tapTile = async (label) => {
+        await page.waitForTimeout(600)
+        try {
+          await page
+            .locator('.grid-board .tile')
+            .filter({ has: page.locator('.tile-label', { hasText: new RegExp(`^${label}$`) }) })
+            .first()
+            .click({ timeout: 5000 })
+        } catch (error) {
+          throw new Error(
+            `${size}: 「${label}」を押せない(画面のパネル: ${(await labels()).join(',')}): ${error.message.split('\n')[0]}`,
+          )
+        }
+      }
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+      // 文とパネルが、画面の中に見えている(スクロールできない画面なので、はみ出すと読めない)
+      const fits = () =>
+        page.evaluate(() => {
+          const inView = (el) => {
+            if (!el) return false
+            const r = el.getBoundingClientRect()
+            const style = getComputedStyle(el)
+            return (
+              style.display !== 'none' &&
+              style.visibility !== 'hidden' &&
+              r.width > 0 &&
+              r.height > 0 &&
+              r.top >= 0 &&
+              r.left >= 0 &&
+              r.bottom <= innerHeight + 0.5 &&
+              r.right <= innerWidth + 0.5
+            )
+          }
+          return {
+            output: inView(document.querySelector('.letter-strip output')),
+            tiles: [...document.querySelectorAll('.grid-board .tile')].map(inView),
+            scroll: document.documentElement.scrollHeight - innerHeight,
+          }
+        })
+      const checkFits = async (step) => {
+        const layout = await fits()
+        if (!layout.output || layout.tiles.some((v) => !v) || layout.scroll > 0) {
+          fail(size, `${step}が画面からはみ出す: ${JSON.stringify(layout)}`)
+        }
+      }
+
+      for (const label of ['その他', '私の言葉', '文を作る']) await tapTile(label)
+      const step = await labels()
+      if (
+        !same(step, [
+          '戻る',
+          '緊急',
+          '水',
+          'ベッド',
+          'テレビ',
+          'エアコン',
+          '飛ばす',
+          '文字盤で書く',
+        ])
+      ) {
+        fail(size, `何を の段の並びが違う: ${step.join(',')}`)
+      }
+      await checkFits('何を の段')
+      // 何を は その段だけの文字盤で書く(モールスを使う設定でも、モールスの入口は出さない)
+      await tapTile('文字盤で書く')
+      if ((await labels()).includes('モールス')) fail(size, 'その段だけの文字盤にモールスが出る')
+      for (const label of ['ま行', 'み', 'さ行', 'す', '確定']) await tapTile(label)
+      if ((await crumbs()).at(-1) !== 'どうしたい') {
+        fail(size, `文字盤で書いた後に どうしたい へ進まない: ${(await crumbs()).join(' › ')}`)
+      }
+      await tapTile('ください')
+      await tapTile('少し')
+      const exit = await labels()
+      if (
+        !same(exit, [
+          '戻る',
+          '緊急',
+          '伝える',
+          '定型文に登録',
+          '読み上げる',
+          'いつを足す',
+          'どこを足す',
+        ])
+      ) {
+        fail(size, `パターン作文から来た できた文 の並びが違う: ${exit.join(',')}`)
+      }
+      if ((await strip()) !== 'みすを少しください。') fail(size, `できた文が違う: ${await strip()}`)
+      await checkFits('できた文')
+      await tapTile('いつを足す')
+      await tapTile('あとで')
+      if ((await strip()) !== 'あとでみすを少しください。') {
+        fail(size, `いつを足した文が違う: ${await strip()}`)
+      }
+      await tapTile('定型文に登録')
+      await tapTile('私の言葉')
+      const saved = await page.evaluate(() => {
+        const ja = JSON.parse(localStorage.getItem('libra:panels') ?? '{}').ja
+        return ja?.screens?.find((screen) => screen.id === 'myPhrases')?.panels ?? null
+      })
+      const sentence = 'あとでみすを少しください。'
+      if (
+        !same(saved, [
+          { type: 'phrase', id: 'custom-1', label: sentence, text: sentence },
+          { type: 'pattern', label: '文を作る' },
+        ])
+      ) {
+        fail(size, `保存した定型文が違う: ${JSON.stringify(saved)}`)
+      }
+      await tapTile('伝える')
+      if ((await message()) !== sentence) fail(size, `伝えるで伝わらない: ${await message()}`)
+      await context.close()
+    }
+  } catch (error) {
+    failures.push(`[pattern-compose] ${error.message.split('\n')[0]}`)
   } finally {
     await browser.close()
     await new Promise((resolve) => server.close(resolve))
@@ -1334,6 +1494,7 @@ await runChecks(
     { name: 'idle-ring', run: checkIdleRing },
     { name: 'no-periodic-audio', run: checkNoPeriodicAudio },
     { name: 'sentence-exit', fast: true, run: checkSentenceExit },
+    { name: 'pattern-compose', fast: true, run: checkPatternCompose },
   ],
   { basePort: 4720 },
 )

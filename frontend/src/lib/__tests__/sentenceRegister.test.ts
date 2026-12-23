@@ -137,7 +137,7 @@ describe('文から名前を作る(phraseLabelFor)', () => {
 })
 
 describe('登録(registerSentence)', () => {
-  it('私の言葉 に、赤フラグの無い定型文として足す。文は前後の空白を除く。もとの木は変えない', () => {
+  it('私の言葉 に、赤フラグの無い定型文として足す。文は前後の空白を除く。パターン作文の入口の前に入る。もとの木は変えない', () => {
     const tree = standardTree('ja')
     const before = JSON.stringify(tree)
     const result = registerSentence(tree, MY_PHRASES_SCREEN, ' みずをください ')
@@ -148,7 +148,11 @@ describe('登録(registerSentence)', () => {
       label: 'みずをください',
       text: 'みずをください',
     })
-    expect(findScreen(result.doc, MY_PHRASES_SCREEN)?.panels).toEqual([result.panel])
+    // 私の言葉 の最後はパターン作文の入口(#239 段 4)。登録した定型文はその前に入る
+    expect(findScreen(result.doc, MY_PHRASES_SCREEN)?.panels).toEqual([
+      result.panel,
+      { type: 'pattern', label: '文を作る' },
+    ])
     expect(checkPanels(result.doc).doc).not.toBeNull()
     expect(JSON.stringify(tree)).toBe(before)
   })
@@ -159,8 +163,30 @@ describe('登録(registerSentence)', () => {
     const second = registerSentence(first.doc, MY_PHRASES_SCREEN, 'おちゃ')
     if (!second.ok) throw new Error(second.reason)
     expect(findScreen(second.doc, MY_PHRASES_SCREEN)?.panels.map((p) => 'id' in p && p.id)).toEqual(
-      ['custom-1', 'custom-2'],
+      ['custom-1', 'custom-2', false],
     )
+  })
+
+  it('私の言葉 に置ける定型文は 5 つまで(最後の 1 マスはパターン作文の入口。#239 段 4)', () => {
+    let tree = standardTree('ja')
+    for (const word of ['いち', 'に', 'さん', 'よん', 'ご']) {
+      const result = registerSentence(tree, MY_PHRASES_SCREEN, word)
+      if (!result.ok) throw new Error(result.reason)
+      tree = result.doc
+    }
+    const panels = findScreen(tree, MY_PHRASES_SCREEN)?.panels ?? []
+    expect(panels.map((p) => p.type)).toEqual([
+      'phrase',
+      'phrase',
+      'phrase',
+      'phrase',
+      'phrase',
+      'pattern',
+    ])
+    expect(registerSentence(tree, MY_PHRASES_SCREEN, 'ろく')).toEqual({
+      ok: false,
+      reason: 'noRoom',
+    })
   })
 
   it('空きマス(empty)があれば、その場所に置く', () => {
@@ -191,6 +217,7 @@ describe('登録(registerSentence)', () => {
 
   it.each([
     ['文字盤の入口', { type: 'keyboard', label: '文字盤' }],
+    ['パターン作文の入口', { type: 'pattern', label: '文を作る' }],
     ['builtin', { type: 'builtin', name: 'letters', label: '文字' }],
   ] as [string, PanelDef][])(
     '最後に その他 と %s が続くなら、そのまとまりの前に置く(定型文の後に自由な文)',

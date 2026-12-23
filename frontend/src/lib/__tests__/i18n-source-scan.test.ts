@@ -39,6 +39,7 @@ import offlineReadySrc from '../offlineReady.ts?raw'
 import masumelSrc from '../masumel.ts?raw'
 import panelTreeSrc from '../panelTree.ts?raw'
 import sentenceRegisterSrc from '../sentenceRegister.ts?raw'
+import patternSrc from '../pattern.ts?raw'
 import panelFileSrc from '../panelFile.ts?raw'
 import photoSrc from '../photo.ts?raw'
 import phrasesSrc from '../phrases.ts?raw'
@@ -385,6 +386,17 @@ const ALLOW: Record<string, string[]> = {
     '短押し・長押しで文字を入力します。',
     'できた文をどうするか選んでください。',
     '定型文を置く画面を選んでください。',
+    // パターン作文の段の題と案内(#239 段 4)
+    '何を',
+    'どうしたい',
+    'どれだけ',
+    'いつ',
+    'どこ',
+    '何のことか選んでください。',
+    'どうしてほしいか選んでください。',
+    'どれくらいか選んでください。',
+    'いつか選んでください。',
+    'どこか選んでください。',
     // URGENT_DETAIL_ITEMS のラベル正本(保存・照合用)。表示は tx を通す
     '息ができない',
     '胸が痛い',
@@ -524,6 +536,41 @@ const ALLOW: Record<string, string[]> = {
   'lib/masumel.ts': [],
   'lib/panelTree.ts': [],
   'lib/sentenceRegister.ts': [],
+  'lib/pattern.ts': [
+    // 日本語のパターン作文の選択肢そのもの(PATTERN_OPTIONS.ja の名前と、文に入れる言葉)。
+    // 英語では PATTERN_OPTIONS.en に替わる(言語で分ける正本。文字盤の LETTER_ROWS と同じ扱い。#239 段 4)
+    '水',
+    'ベッド',
+    'テレビ',
+    'エアコン',
+    'ください',
+    '上げて',
+    '上げてください',
+    '下げて',
+    '下げてください',
+    '止めて',
+    '止めてください',
+    '少し',
+    'もう少し',
+    'たくさん',
+    '全部',
+    '今すぐ',
+    'あとで',
+    '朝',
+    '朝に',
+    '夜',
+    '夜に',
+    '手もと',
+    '手もとに',
+    '頭の下',
+    '頭の下に',
+    '足もと',
+    '足もとに',
+    'そば',
+    'そばに',
+    // 日本語の型の助詞(composePatternSentence の言語で分ける枝)
+    'を',
+  ],
   'lib/panelFile.ts': [],
   'lib/photo.ts': [],
   'lib/phrases.ts': [
@@ -582,6 +629,7 @@ const SOURCES: Record<string, string> = {
   'lib/masumel.ts': masumelSrc,
   'lib/panelTree.ts': panelTreeSrc,
   'lib/sentenceRegister.ts': sentenceRegisterSrc,
+  'lib/pattern.ts': patternSrc,
   'lib/panelFile.ts': panelFileSrc,
   'lib/photo.ts': photoSrc,
   'lib/phrases.ts': phrasesSrc,

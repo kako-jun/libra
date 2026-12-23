@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PAIN_INTENSITY_WORDS } from '../phrases'
 import { treeWith } from './panelKit'
+import { PATTERN_SCREENS } from '../pattern'
 import {
   LETTER_ROWS,
   SENTENCE_REGISTER_SCREEN,
@@ -57,6 +58,13 @@ describe('buildMenu の共通規則', () => {
       questionsMore: ['ホーム', 'その他', '聞きたい', 'その他'],
       // 私の言葉(#239 段 3。文字盤で作った文の、定型文の既定の置き場)
       myPhrases: ['ホーム', 'その他', '私の言葉'],
+      // パターン作文の段(#239 段 4)。入口は 私の言葉 の最後。いつ・どこ は できた文 から足す
+      // (パターン作文から来た できた文 の親は どれだけ。標準の表は文字盤から来たときの親)
+      [PATTERN_SCREENS.what]: ['ホーム', 'その他', '私の言葉', '何を'],
+      [PATTERN_SCREENS.action]: ['ホーム', 'その他', '私の言葉', '何を', 'どうしたい'],
+      [PATTERN_SCREENS.amount]: ['ホーム', 'その他', '私の言葉', '何を', 'どうしたい', 'どれだけ'],
+      [PATTERN_SCREENS.when]: ['ホーム', 'その他', '文字盤', 'できた文', 'いつ'],
+      [PATTERN_SCREENS.where]: ['ホーム', 'その他', '文字盤', 'できた文', 'どこ'],
       // 文字盤は段階 6 でホームから「その他」の中へ移り、モールスは #239 段 3 で文字盤の中へ移った
       letters: ['ホーム', 'その他', '文字盤'],
       lettersRow: ['ホーム', 'その他', '文字盤', '文字盤・文字'],
@@ -203,6 +211,11 @@ describe('本人画面の階層構造', () => {
     'questionsMain',
     'questionsMore',
     'myPhrases',
+    PATTERN_SCREENS.what,
+    PATTERN_SCREENS.action,
+    PATTERN_SCREENS.amount,
+    PATTERN_SCREENS.when,
+    PATTERN_SCREENS.where,
     'letters',
     'lettersRow',
     SENTENCE_SCREEN,
@@ -239,6 +252,11 @@ describe('本人画面の階層構造', () => {
     questionsMain: 'homeOther',
     questionsMore: 'questionsMain',
     myPhrases: 'homeOther',
+    [PATTERN_SCREENS.what]: 'myPhrases',
+    [PATTERN_SCREENS.action]: PATTERN_SCREENS.what,
+    [PATTERN_SCREENS.amount]: PATTERN_SCREENS.action,
+    [PATTERN_SCREENS.when]: SENTENCE_SCREEN,
+    [PATTERN_SCREENS.where]: SENTENCE_SCREEN,
     letters: 'homeOther',
     lettersRow: 'letters',
     [SENTENCE_SCREEN]: 'letters',
