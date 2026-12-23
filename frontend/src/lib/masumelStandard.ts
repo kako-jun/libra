@@ -1,7 +1,7 @@
 // 画面とパネルの標準ツリー(Issue #239 段1)。今のコード(menus.ts の buildMenu・phrases.ts の
-// DEFAULT_PHRASES・画面の題)から、言語ごとのパネル定義(形式 panel-grid/1)を機械的に組み立てて、
-// 決まった形の YAML の文字列にする。書き出した結果は docs/panel-grid/libra-standard.{ja,en}.yaml に置き、
-// 単体テスト(__tests__/panelGridStandard.test.ts)でコードと一致を保つ。
+// DEFAULT_PHRASES・画面の題)から、言語ごとのパネル定義(形式 masumel/1)を機械的に組み立てて、
+// 決まった形の YAML の文字列にする。書き出した結果は docs/masumel/libra-standard.{ja,en}.yaml に置き、
+// 単体テスト(__tests__/masumelStandard.test.ts)でコードと一致を保つ。
 //
 // 木に書かないもの(アプリが差し込む・アプリが中身を作る):
 // - 固定マス: 緊急・もう一度・はい・いいえ・戻る。位置と到達時間は構造で守るので、パネル定義には書けない
@@ -18,14 +18,14 @@ import { currentLocale, setLocale, type Locale } from './i18n'
 import type { TileIconKey } from './iconKeys'
 import { PATIENT_SCREEN_IDS, buildMenu, screenTitle, type MenuItem, type ScreenId } from './menus'
 
-export const PANEL_GRID_FORMAT = 'panel-grid/1'
-export const PANEL_GRID_APP = 'libra'
+export const MASUMEL_FORMAT = 'masumel/1'
+export const MASUMEL_APP = 'libra'
 /**
  * 標準ツリー自身の名前と版。標準ツリーの base は自分の名前を書く。
  * 版の上げ方: 段 2 で標準ツリーを利用者に届ける(画面をパネル定義から描き、利用者のファイルの base が
- * この名前を指すようになる)までは /1 のまま(libra の運用。仕様には無い)。届けたあとは panel-grid の
- * 仕様 §12.2 のとおり、標準ツリーの中身(画面・パネル・文言・アイコン)を変えたら版を上げる。上げないと、
- * 利用者のファイルの base と新しい標準ツリーの違いをアプリが見分けられず、「標準に増えたパネル」を示せない
+ * この名前を指すようになる)までは /1 のまま(libra の運用。仕様には無い)。届けたあとは masumel の
+ * 仕様(kako-jun/masumel)§12.2 のとおり、標準ツリーの中身(画面・パネル・文言・アイコン)を変えたら版を上げる。
+ * 上げないと、利用者のファイルの base と新しい標準ツリーの違いをアプリが見分けられず、「標準に増えたパネル」を示せない
  */
 export const STANDARD_TREE_BASE = 'libra-standard/1'
 
@@ -99,7 +99,7 @@ export interface ScreenDef {
   panels: PanelDef[]
 }
 
-export interface PanelGridDoc {
+export interface MasumelDoc {
   format: string
   app: string
   base: string
@@ -107,7 +107,7 @@ export interface PanelGridDoc {
   screens: ScreenDef[]
 }
 
-/** パネルのキーの並び順(形式 panel-grid/1 の決まり) */
+/** パネルのキーの並び順(形式 masumel/1 の決まり) */
 export const PANEL_KEY_ORDER = [
   'type',
   'id',
@@ -164,7 +164,7 @@ function toPanel(screen: ScreenId, item: MenuItem): PanelDef | null {
     }
     default:
       // ここに来る操作(緊急の詳細・文字盤の文字など)は、アプリが中身を作る画面にしか無い
-      throw new Error(`panel-grid: unexpected action "${action.type}" on screen "${screen}"`)
+      throw new Error(`masumel: unexpected action "${action.type}" on screen "${screen}"`)
   }
 }
 
@@ -188,10 +188,10 @@ export function withLocale<T>(loc: Locale, build: () => T): T {
 }
 
 /** 言語ごとの標準ツリー(既定の設定・編集なしの buildMenu から組み立てる) */
-export function buildStandardTree(loc: Locale): PanelGridDoc {
+export function buildStandardTree(loc: Locale): MasumelDoc {
   return withLocale(loc, () => ({
-    format: PANEL_GRID_FORMAT,
-    app: PANEL_GRID_APP,
+    format: MASUMEL_FORMAT,
+    app: MASUMEL_APP,
     base: STANDARD_TREE_BASE,
     locale: loc,
     screens: STANDARD_TREE_SCREEN_IDS.map((id) => ({
@@ -269,7 +269,7 @@ function flowPanel(panel: PanelDef): string {
 }
 
 /** パネル定義を YAML の文字列にする(末尾は改行 1 つ) */
-export function serializePanelGrid(doc: PanelGridDoc): string {
+export function serializeMasumel(doc: MasumelDoc): string {
   const lines: string[] = [
     `format: ${yamlScalar(doc.format)}`,
     `app: ${yamlScalar(doc.app)}`,
@@ -296,5 +296,5 @@ export function serializePanelGrid(doc: PanelGridDoc): string {
 
 /** 言語ごとの標準ツリーを YAML の文字列で返す */
 export function exportStandardTree(loc: Locale): string {
-  return serializePanelGrid(buildStandardTree(loc))
+  return serializeMasumel(buildStandardTree(loc))
 }
