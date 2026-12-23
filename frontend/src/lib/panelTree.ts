@@ -100,8 +100,9 @@ export const LIBRA_CHECK_OPTIONS: MasumelCheckOptions = {
  *   編集画面でも保存しない)。取り込んだファイル・保存した値のどちらも、画面に出さないために止める。
  *   標準ツリーと同じ画面・同じパネル(英語の Back = 背中 など)は外す
  * - 警告 builtinUnsupported: この版の libra が描かない builtin
- * - 警告 fixedPanelsChanged: 標準ツリーで位置と有無を変えないパネル(下の画面へ進むパネル・文字盤の入口・パターン作文の入口・掲示板の入口・
- *   返事の 続けて・やめて・変えて)の並びが、標準ツリーと違う(本人が覚えた場所が変わる。編集画面でも保存はできる)
+ * - 警告 fixedPanelsChanged: 標準ツリーで位置と有無を変えないパネル(下の画面へ進むパネル・文字盤の入口・パターン作文の入口・
+ *   返事の 続けて・やめて・変えて)の並びが、標準ツリーと違う(本人が覚えた場所が変わる。編集画面でも保存はできる)。
+ *   掲示板の入口は含めない(知らない人の投稿から本人を守るために、介助者が外す・動かすのは正当なため。要件 §4.8)
  * - 警告 painAskMissing: 痛い場所の画面の定型文に、痛みの強さの段(ask: painIntensity)が無い
  */
 export function checkPanels(data: unknown): MasumelCheckResult {
@@ -240,8 +241,10 @@ function samePanelWords(standard: PanelDef, panel: PanelDef): boolean {
 
 /**
  * 位置と有無を変えないパネルの見分け(requirements.md §6.1)。該当しなければ null。
- * 下の画面へ進むパネル(行き先で)・文字盤の入口・パターン作文の入口・掲示板の入口(#239 段 7)・builtin(名前で)・
- * 変えられない定型文(id と言葉で)
+ * 下の画面へ進むパネル(行き先で)・文字盤の入口・パターン作文の入口・builtin(名前で)・
+ * 変えられない定型文(id と言葉で)。
+ * 掲示板の入口(#239 段 7)は含めない。知らない人の投稿から本人を守るために、介助者が外す・動かすのは正当で、
+ * 警告で止める理由が無いため(要件 §4.8)
  */
 function fixedKey(screenId: string, panel: PanelDef): string | null {
   switch (panel.type) {
@@ -252,7 +255,7 @@ function fixedKey(screenId: string, panel: PanelDef): string | null {
     case 'pattern':
       return 'pattern'
     case 'bbs':
-      return 'bbs'
+      return null
     case 'builtin':
       return `builtin:${panel.name}`
     case 'phrase':

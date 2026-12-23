@@ -254,9 +254,21 @@ describe('検査(bbs のパネル)と、その文', () => {
     ])
   })
 
-  it('掲示板の入口が無い・動いたときは、ほかの入口と同じく警告する(使える)', () => {
-    const result = checkPanels(withMyPhrases([pattern]))
+  it('掲示板の入口は、外しても・動かしても警告しない(知らない人の投稿から本人を守るために外すのは正当)', () => {
+    const board = { type: 'bbs', label: '掲示板', boards: [zatsudan] }
+    const phrase = { type: 'phrase', id: 'mine', label: 'お茶', text: 'お茶をください。' }
+    for (const panels of [[pattern], [board, pattern], [phrase, board, pattern]]) {
+      const result = checkPanels(withMyPhrases(panels))
+      expect(result.doc).not.toBeNull()
+      expect(result.warnings).toEqual([])
+    }
+  })
+
+  it('文を作る の入口が無いときは、今までどおり警告する(掲示板の入口だけ残しても)', () => {
+    const board = { type: 'bbs', label: '掲示板', boards: [zatsudan] }
+    const result = checkPanels(withMyPhrases([board]))
     expect(result.doc).not.toBeNull()
-    expect(result.warnings.map((w) => w.code)).toContain('fixedPanelsChanged')
+    expect(result.warnings.map((w) => w.code)).toEqual(['fixedPanelsChanged'])
+    expect(result.warnings[0].detail).toMatchObject({ labels: '文を作る' })
   })
 })
