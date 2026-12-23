@@ -89,12 +89,14 @@ type JaWhere = PatternOption
 /**
  * 英語の 何を。np は give の後に置く形(water / the bed)、def は all of の後と、verb の後に置く形(the water)。
  * count は数える物(a little ではなく a little of {def})、switchable はスイッチで操る物(stop を turn off、
- * raise を turn up と言う)。places は、verb のときに「何を どこ」を言い換える形(bed × feet → the foot of the bed)
+ * raise を turn up と言う)。places は、verb のときに「何を どこ」を言い換える形(bed × feet → the foot of the bed)。
+ * plural は数える物の複数の形。文字盤で打った数と合わせるときに of の後に置く(two of my pillows)
  */
 interface EnWhat extends PatternOption {
   np: string
   def: string
   count?: boolean
+  plural?: string
   switchable?: boolean
   places?: Partial<Record<string, string>>
 }
@@ -211,16 +213,32 @@ export const PATTERN_OPTIONS: Readonly<{ ja: JaOptions; en: EnOptions }> = {
   en: {
     what: [
       { id: 'water', label: 'Water', np: 'water', def: 'the water' },
-      { id: 'pillow', label: 'Pillow', np: 'my pillow', def: 'my pillow', count: true },
+      {
+        id: 'pillow',
+        label: 'Pillow',
+        np: 'my pillow',
+        def: 'my pillow',
+        count: true,
+        plural: 'my pillows',
+      },
       {
         id: 'bed',
         label: 'Bed',
         np: 'the bed',
         def: 'the bed',
         count: true,
+        plural: 'the beds',
         places: { feet: 'the foot of the bed' },
       },
-      { id: 'tv', label: 'TV', np: 'the TV', def: 'the TV', count: true, switchable: true },
+      {
+        id: 'tv',
+        label: 'TV',
+        np: 'the TV',
+        def: 'the TV',
+        count: true,
+        plural: 'the TVs',
+        switchable: true,
+      },
     ],
     action: [
       { id: 'give', label: 'Give me', kind: 'give' },
@@ -410,7 +428,10 @@ const EN_DETERMINER =
 
 /** 前置詞で始まる言葉。文字盤で打った どこ がこれで始まらなければ "by the" を前に付ける */
 const EN_PREPOSITION =
-  /^(in|on|at|by|near|next|under|within|beside|behind|above|below|to|into|onto|over|around|close|from|inside|outside|between)\b/i
+  /^(in|on|at|by|near|next|under|underneath|beneath|within|beside|behind|above|below|to|into|onto|over|around|close|from|inside|outside|between|against|along|across|upon|off|with|toward|towards|past)\b/i
+
+/** それだけで場所を言う副詞。文字盤で打った どこ がこれだけなら何も付けない(Please put water here.) */
+const EN_PLACE_ADVERB = /^(here|there|nearby|home|upstairs|downstairs|somewhere|everywhere)$/i
 
 /**
  * 英語の 何を。選択肢ならその形。文字盤で打った言葉は、限定詞か数で始まれば数える物(def もそのまま。
@@ -418,7 +439,7 @@ const EN_PREPOSITION =
  */
 function enWhat(
   what: { option?: EnWhat; typed?: string } | undefined,
-): Pick<EnWhat, 'np' | 'def' | 'count' | 'switchable' | 'places'> | undefined {
+): Pick<EnWhat, 'np' | 'def' | 'count' | 'plural' | 'switchable' | 'places'> | undefined {
   if (!what) return undefined
   if (what.option) return what.option
   const typed = what.typed as string
@@ -427,9 +448,12 @@ function enWhat(
   return { np: typed, def: some ? typed : `the ${typed}` }
 }
 
-/** 英語の 文字盤で打った どこ。前置詞で始まらなければ by を付ける(window → by the window、my bed → by my bed) */
+/**
+ * 英語の 文字盤で打った どこ。前置詞で始まらなければ by を付ける(window → by the window、my bed → by my bed)。
+ * here・there など、それだけで場所を言う副詞はそのまま
+ */
 function enTypedWhere(typed: string): string {
-  if (EN_PREPOSITION.test(typed)) return typed
+  if (EN_PREPOSITION.test(typed) || EN_PLACE_ADVERB.test(typed.trim())) return typed
   return EN_DETERMINER.test(typed) ? `by ${typed}` : `by the ${typed}`
 }
 
@@ -474,11 +498,11 @@ function composeEn(slots: PatternSlots): string {
             .replace('{np}', what.np)
             .replace('{def}', what.def)
     } else if (amount?.typed) {
-      // 数える物・限定詞の付いた物には of を挟む(two of my pillow)
+      // 数える物・限定詞の付いた物には of を挟む。選択肢の数える物は複数の形にする(two of my pillows)
       object = !what
         ? amount.typed
         : what.count
-          ? `${amount.typed} of ${what.def}`
+          ? `${amount.typed} of ${what.plural ?? what.def}`
           : `${amount.typed} ${what.np}`
     }
     if (whereWord) return `Please put ${object ?? 'it'} ${whereWord}${spaced(whenWord)}.`
