@@ -6,6 +6,7 @@ import App from '../App'
 import { PANELS_STORAGE_KEY, findScreen, standardTree } from '../lib/panelTree'
 import type { MasumelDoc } from '../lib/masumel'
 import {
+  advanceSteps,
   breadcrumb,
   buttonByText,
   chooseRadio,
@@ -13,6 +14,7 @@ import {
   openCaregiverMenu,
   selectCaregiverTab,
   setSettings,
+  scanningLabel,
   setupApp,
   shownMessage,
   tap,
@@ -84,6 +86,24 @@ describe('利用者のパネル定義で描く', () => {
     const { container } = render(() => <App />)
     for (const label of ['要望', 'その他', '私の言葉', 'ラジオ']) tap(container, label)
     expect(shownMessage(container)).toBe('ラジオをつけてほしいです。')
+    expect(isHome(container)).toBe(true)
+  })
+
+  it('スキャンの枠は空きマスに止まらず飛ばし、3 周の数え方も枠が止まる項目で数える', () => {
+    save(withMyWords())
+    const { container } = render(() => <App />)
+    for (const label of ['要望', 'その他', '私の言葉']) tap(container, label)
+    // 戻る・緊急・お茶・(空きマス)・ラジオ
+    const seen: (string | null)[] = [scanningLabel(container)]
+    for (let i = 0; i < 4; i += 1) {
+      advanceSteps(container, 1)
+      seen.push(scanningLabel(container))
+    }
+    expect(seen).toEqual(['戻る', '緊急', 'お茶', 'ラジオ', '戻る'])
+    // 枠が止まる項目は 4 つなので、無入力 3 周(4 × 3 = 12 回進む)でホームへ戻る。いま 4 回進んだ
+    advanceSteps(container, 7)
+    expect(isHome(container)).toBe(false)
+    advanceSteps(container, 1)
     expect(isHome(container)).toBe(true)
   })
 

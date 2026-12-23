@@ -74,6 +74,32 @@ describe('tick', () => {
     expect(next.nextAdvanceAt).toBe(1001)
   })
 
+  it('isStop が false の項目(空きマス)は飛ばし、次に止まれる項目へ進む(飛ばした項目に時間は使わない)', () => {
+    const stops = [true, true, false, false, true]
+    const isStop = (i: number) => stops[i]
+    const state = { index: 1, nextAdvanceAt: 1000, lastPressAt: null }
+    const next = tick(state, 5, 1000, config, isStop)
+    expect(next.index).toBe(4)
+    expect(next.nextAdvanceAt).toBe(2000)
+    // 末尾が空きマスなら、先頭へラップする
+    const tail = tick(
+      { index: 0, nextAdvanceAt: 0, lastPressAt: null },
+      3,
+      0,
+      config,
+      (i) => i !== 1 && i !== 2,
+    )
+    expect(tail.index).toBe(0)
+    expect(
+      tick({ index: 1, nextAdvanceAt: 0, lastPressAt: null }, 3, 0, config, (i) => i !== 2).index,
+    ).toBe(0)
+  })
+
+  it('isStop を渡さなければ、どの項目にも止まる(今までと同じ)', () => {
+    const state = { index: 1, nextAdvanceAt: 1000, lastPressAt: null }
+    expect(tick(state, 3, 1000, config).index).toBe(2)
+  })
+
   it('intervalMs が負値でも次の進行間隔は最低 1ms になる', () => {
     const state = { index: 0, nextAdvanceAt: 1000, lastPressAt: null }
     const next = tick(state, 3, 1000, { ...config, intervalMs: -100 })

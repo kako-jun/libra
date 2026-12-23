@@ -94,7 +94,7 @@ export type ActionId =
   | { type: 'letterAppend'; char: string }
   | { type: 'letterBackspace' }
   | { type: 'letterCommit' }
-  /** パネル定義の空きマス(empty)。押しても何も起きない */
+  /** パネル定義の空きマス(empty)。押しても何も起きず、スキャンの枠も止まらない(isScanStop) */
   | { type: 'empty' }
 
 /** タイルに添えるアイコンの種類。項目の id では決めない(Issue #194):
@@ -114,6 +114,14 @@ export interface MenuItem {
   /** 下位画面へ進むタイル(navigate)だけが持つ、遷移先の中身の予告(例:「痛い・苦しい・…」)。
    *  読み上げ対象外(ラベルのみ読む)。タイル表示でだけ使う。 */
   preview?: string
+}
+
+/**
+ * スキャンの枠が止まる項目か。パネル定義の空きマス(empty)は位置だけを保ち、枠は止まらずに飛ばす
+ * (押しても何も起きないので、止まると本人は待つだけになる。Issue #239 段 2)。直接押しても何も起きない
+ */
+export function isScanStop(item: MenuItem): boolean {
+  return item.action.type !== 'empty'
 }
 
 /**

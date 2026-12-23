@@ -11,8 +11,10 @@ import {
 import {
   buildMenu,
   buildScreenBreadcrumb,
+  isScanStop,
   letterRows,
   parentScreen,
+  type MenuItem,
   screenGuidance,
   screenTitle,
   type PainChoice,
@@ -100,6 +102,9 @@ import {
 } from './lib/transmission'
 
 export { emergencyReleasedMessage } from './lib/transmission'
+
+/** スキャンの枠が止まる項目の数(空きマスを除く)。無入力の周回の数え方に使う */
+const scanStopCount = (items: readonly MenuItem[]): number => items.filter(isScanStop).length
 
 /** 案内を短縮形にする画面(globals.css の低い/狭い画面のブレークポイントと同じ) */
 const COMPACT_NOTES_QUERY = '(max-height: 500px), (max-width: 480px)'
@@ -1092,7 +1097,10 @@ export default function App() {
         const now = Date.now()
         const items = currentMenu()
         const previous = resync(scanState(), items.length)
-        const next = tick(previous, items.length, now, scanConfig())
+        // 空きマス(パネル定義の empty)は飛ばす(isScanStop)。周回も、枠が止まる項目の数で数える
+        const next = tick(previous, items.length, now, scanConfig(), (i) =>
+          items[i] ? isScanStop(items[i]) : false,
+        )
         if (next !== scanState()) {
           setScanState(next)
         }
@@ -1103,7 +1111,7 @@ export default function App() {
           // 下位画面で入力がないまま規定の周回数を回ったらホームへ戻す(ホーム・モールスは数えない)
           if (screen() !== 'home') {
             // 押している間は数えない(離して決定・押下時間の下限で押したままの操作を、復帰で捨てない)
-            const lap = applyIdleLap(txState(), items.length, heldInputs.size > 0)
+            const lap = applyIdleLap(txState(), scanStopCount(items), heldInputs.size > 0)
             applyTransition(lap)
             if (lap.returnedHome) {
               // 遷移が先頭項目(ホームの緊急)の読み上げまで行う。古い画面の項目は読まない
@@ -1157,7 +1165,7 @@ export default function App() {
       ? 0
       : lapProgress({
           steps: idleSteps,
-          itemCount: currentMenu().length,
+          itemCount: scanStopCount(currentMenu()),
           resetAt: idleResetAt,
           nextAdvanceAt: scanState().nextAdvanceAt,
           intervalMs: scanConfig().intervalMs,

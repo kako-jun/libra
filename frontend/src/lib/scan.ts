@@ -50,16 +50,28 @@ export function resync(state: ScanState, itemCount: number): ScanState {
   return { ...state, index: itemCount - 1 }
 }
 
-/** 時間経過に応じてカーソルを進める。進める時刻に達していなければ何もしない。 */
+/**
+ * 時間経過に応じてカーソルを進める。進める時刻に達していなければ何もしない。
+ * isStop を渡すと、それが false の項目(パネル定義の空きマス。Issue #239 段 2)は飛ばして、次に止まれる
+ * 項目へ進む(飛ばした項目に時間は使わない)。止まれる項目が 1 つも無ければ、今の項目にとどまる
+ */
 export function tick(
   state: ScanState,
   itemCount: number,
   now: number,
   config: ScanConfig,
+  isStop: (index: number) => boolean = () => true,
 ): ScanState {
   if (itemCount <= 0) return state
   if (now < state.nextAdvanceAt) return state
-  const nextIndex = (state.index + 1) % itemCount
+  let nextIndex = state.index
+  for (let step = 1; step <= itemCount; step += 1) {
+    const candidate = (state.index + step) % itemCount
+    if (isStop(candidate)) {
+      nextIndex = candidate
+      break
+    }
+  }
   return {
     ...state,
     index: nextIndex,
