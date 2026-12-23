@@ -48,7 +48,7 @@ libra/
 - **現在の言語**: `lib/i18n` の signal（`locale` / `setLocale` / `currentLocale`）が正本で、切り替えると `t()` を読んでいる画面はその場で描き直される。永続化は設定の `locale`（`lib/settings.ts`）で、キーが無い（未設定）ときは起動時に `detectLocale()` が `navigator.language` から決める（`en` / `en-*` なら英語、それ以外は日本語）。`locale` は設定の書き出し・取り込みに含めない（`exportSettingsJson` が除き、`parseBackup` も取り込まない。取り込んだ端末の言語が勝手に変わらないため）
 - **定型フレーズの既定と編集**: 画面の言葉は言語ごとのパネル定義（標準ツリーは `libra-standard.ja.yaml` と `libra-standard.en.yaml`）。介助者の編集も言語ごとに `libra:panels` の `ja`・`en` に保存する（#239 段 2）。英語の標準ツリーの言葉は、辞書（`en.ts`）の訳と一致することを単体テスト（`panelTree.test.ts`・`i18n-gaps.test.ts`）が縛る
 - **読み上げ・文書・オフライン**: 読み上げの言語タグは `speechLang()`（`ja-JP` / `en-US`）が返し、`SpeechSynthesisUtterance.lang` に渡す。`setLocale` は `<html lang>` と `<title>` も切り替える。初回描画より前のちらつきを避けるため、`frontend/index.html` の事前スクリプトも同じ規則（保存済み `locale` → 端末の言語検出）で `lang` とタイトルを先に決める。辞書は静的に import してバンドル（= precache）に入るので、言語切り替えはオフラインでも動く
-- **言語を足す手順**: ①新しい辞書ファイル（例 `xx.ts`）を作り、全キーの訳を入れる（型が欠けを検出する） ②`Locale` 型と `LOCALES`、`dictionaries` に足す ③`detectLocale` の判定と、介助者メニューの言語セレクタ（`CaregiverMenu.tsx` の `LOCALE_OPTIONS` / `LOCALE_LABELS`）に足す ④`speechLang` と `formatNumber` の言語タグ、`index.html` 事前スクリプトの検出規則を合わせる ⑤その言語の文字盤（`menus.ts` の `LETTER_ROWS` 相当）とモールス符号表（`morse.ts` の `DECODE` 相当）をどうするか決める ⑥同梱フォント（BIZ UDGothic）がその文字体系を収録しているか確認する ⑦辞書・検出・フレーズまわりのテスト（`lib/__tests__/i18n*.test.ts`）にその言語の分を足す
+- **言語を足す手順**: ①新しい辞書ファイル（例 `xx.ts`）を作り、全キーの訳を入れる（型が欠けを検出する） ②`Locale` 型と `LOCALES`、`dictionaries` に足す ③`detectLocale` の判定と、介助者メニューの言語セレクタ（`CaregiverMenu.tsx` の `LOCALE_OPTIONS` / `LOCALE_LABELS`）に足す ④`speechLang` と `formatNumber` の言語タグ、`index.html` 事前スクリプトの検出規則を合わせる ⑤その言語の文字盤（masumel の `letterRowsFor`。esuna と共通の並びなので、masumel に足す）とモールス符号表（`morse.ts` の `DECODE` 相当）をどうするか決める ⑥同梱フォント（BIZ UDGothic）がその文字体系を収録しているか確認する ⑦辞書・検出・フレーズまわりのテスト（`lib/__tests__/i18n*.test.ts`）にその言語の分を足す
 
 ## Backend
 
@@ -102,12 +102,13 @@ libra/
 
 ## Storage
 
-localStorage に4つのキーで保存する。
+localStorage に5つのキーで保存する。
 
 - `libra`: 介助者の設定（枠が移る間隔・文字サイズ・テーマ等）。実装: `frontend/src/lib/settings.ts`。Issue #208 で `locale`（言語。キーが無ければ端末の言語から検出）を追加した。`locale` は設定の書き出し・取り込みには含めない。言葉（パネル定義）は入れない（#239 段 2 で `phrases`・`phrasesEn`・`phrasesVersion` を外した。古い保存値にこれらのキーがあっても読まない）
 - `libra:panels`: 利用者のパネル定義（言葉と画面。形式 `masumel/1`。Issue #239 段 2）。言語ごとに `{ "ja": …, "en": … }` で、無い言語は同梱の標準ツリーを使う。実装: `frontend/src/lib/panelTree.ts`。起動のたびに検査し、エラーのある言語は標準ツリーで開く（保存値は消さず、介助者メニューに注意を出す）。書き出し・取り込みは設定とは別の YAML のファイル
 - `libra:emergency`: 緊急状態（下記）
 - `libra:photo`: 好きな画像（data URL。長辺 480px に縮小して保存。Issue #122）。実装: `frontend/src/lib/photo.ts`。設定（`libra`）とは別キーで、設定の書き出し・取り込みには含めない。端末の外へは送らない
+- `libra:bbsCaution`: 掲示板に書く前の注意（「病院名・病室・本名は書かないでください。」）を、この端末で読み上げたしるし（値は `'1'`。#239 段 8。requirements.md §4.9）。あれば、書く前に確かめる画面を開いても注意を読み上げない（画面の一行にはいつも出す）。実装: `frontend/src/lib/bbs.ts`。設定の書き出し・取り込みには含めない
 
 緊急状態（有効・詳細・副表示と、副表示が赤のときだけその色）は設定とは別キー `libra:emergency` に保存し、起動時に未解除なら復元して視覚表示を再開する。介助者の緊急解除（緊急の帯の右端の 2 回押しボタン。#203）、または本人の解除（緊急 → 緊急を解除 → 解除する。Issue #108）で、保存ごと消す（実装: `frontend/src/lib/emergencyState.ts`）。
 
