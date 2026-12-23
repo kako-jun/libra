@@ -1214,15 +1214,29 @@ async function checkSentenceExit(chromium, port) {
       const size = `${width}x${height}`
       const context = await browser.newContext({ viewport: { width, height } })
       const page = await context.newPage()
+      // 枠は動かさない(押す前に枠が動いて、押したいパネルの見た目が変わり続けないように)
+      await page.addInitScript(() => {
+        localStorage.setItem('libra', JSON.stringify({ intervalMs: 600000 }))
+      })
       await page.goto(`http://localhost:${port}/`)
       await page.evaluate(() => document.fonts.ready)
       const labels = () => page.locator('.grid-board .tile-label').allTextContents()
       const message = async () =>
         ((await page.locator('.message-panel h1').textContent()) ?? '').trim()
-      // 連打を数えない時間(既定)を過ぎてから、パネルを直接押す
+      // 連打を数えない時間(既定 0.5 秒)を過ぎてから、パネルを直接押す
       const tapTile = async (label) => {
-        await page.waitForTimeout(450)
-        await page.locator(`.grid-board .tile[aria-label="${label}"]`).click()
+        await page.waitForTimeout(600)
+        try {
+          await page
+            .locator('.grid-board .tile')
+            .filter({ has: page.locator('.tile-label', { hasText: new RegExp(`^${label}$`) }) })
+            .first()
+            .click({ timeout: 5000 })
+        } catch (error) {
+          throw new Error(
+            `${size}: 「${label}」を押せない(画面のパネル: ${(await labels()).join(',')}): ${error.message.split('\n')[0]}`,
+          )
+        }
       }
       const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 

@@ -2383,11 +2383,11 @@ async function checkCaregiverChoices(chromium, port) {
           )
           const names = targets.map((t) => t.name).join(',')
           // 編集先は段階 5 で 痛い の下に 5 つのまとまりが増え、段階 6 で「その他」の下に
-          // 気持ち・あいさつ・まわり・聞きたい(と、その下の その他)が付いた 24 件
-          // (menu-tree.md §8 段階 5・6。PhraseEditor の PHRASE_TARGET_TREE)
+          // 気持ち・あいさつ・まわり・聞きたい(と、その下の その他)が付き、#239 段 3 で
+          // その他 › 私の言葉 が付いた 25 件(menu-tree.md §8 段階 5・6。PhraseEditor の phraseTargetTree)
           if (
             names !==
-            '返事,その他,その他,不快,痛い,頭・首,肩・背中・腰,おなか・お尻,腕・手,脚・足,その他,その他,要望,その他,その他,その他,気持ち,その他,あいさつ,その他,まわり,その他,聞きたい,その他'
+            '返事,その他,その他,不快,痛い,頭・首,肩・背中・腰,おなか・お尻,腕・手,脚・足,その他,その他,要望,その他,その他,その他,気持ち,その他,あいさつ,その他,まわり,その他,聞きたい,その他,私の言葉'
           )
             failures.push(`${name} 編集先 ${names}`)
           for (const t of targets) {
@@ -2395,7 +2395,7 @@ async function checkCaregiverChoices(chromium, port) {
           }
           const indent = (index) => targets[index]?.left - targets[0]?.left
           if (
-            ![1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23].every(
+            ![1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24].every(
               (i) => indent(i) >= 20,
             ) ||
             ![3, 12, 15].every((i) => indent(i) === 0) ||
@@ -2403,11 +2403,13 @@ async function checkCaregiverChoices(chromium, port) {
             ![5, 6, 7, 8, 9].every((i) => indent(i) > indent(4)) ||
             !(indent(11) > indent(10)) ||
             !(indent(14) > indent(13)) ||
-            ![16, 18, 20, 22].every((i) => indent(i) > indent(15)) ||
+            ![16, 18, 20, 22, 24].every((i) => indent(i) > indent(15)) ||
             !(indent(17) > indent(16)) ||
             !(indent(19) > indent(18)) ||
             !(indent(21) > indent(20)) ||
-            !(indent(23) > indent(22))
+            !(indent(23) > indent(22)) ||
+            // 私の言葉 は 気持ち などと同じ段(その下に その他 を持たない)
+            indent(24) !== indent(22)
           ) {
             failures.push(`${name} 編集先の字下げが階層と違う`)
           }

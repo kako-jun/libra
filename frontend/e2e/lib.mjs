@@ -78,18 +78,21 @@ export async function launchBrowser(chromium) {
  * 画面に出ているラベルを探して、その項目の番号キー(?dev の数字キー直接実行)を押す(#203 段階 6)。
  * 道順は項目の位置(数字)ではなくラベルで書く。ホームや画面の並びが変わっても、ラベルが同じなら
  * 道順はそのまま使える。ページは ?dev 付きで開いておくこと(showDevNumbers のときだけ数字キーが効く)。
- * 数字キーで直接実行できるのは先頭 9 項目まで(App.tsx)。対象が無い・9 項目より後ろなら例外にする。
+ * 数字キーで直接実行できるのは先頭 9 項目まで(App.tsx)なので、それより後ろはパネルを直接押す。対象が無ければ例外にする。
  */
 export async function pressLabel(page, label) {
   const index = await page.evaluate((expected) => {
     const tiles = [...document.querySelectorAll('.grid-board .tile')]
-    return tiles.findIndex(
-      (tile) => tile.querySelector('.tile-label')?.textContent === expected,
-    )
+    return tiles.findIndex((tile) => tile.querySelector('.tile-label')?.textContent === expected)
   }, label)
   if (index < 0) throw new Error(`ラベル「${label}」のパネルが画面に無い`)
   if (index > 8) {
-    throw new Error(`ラベル「${label}」は ${index + 1} 番目で、数字キーでは押せない(先頭 9 項目まで)`)
+    // 数字キーで直接実行できるのは先頭 9 項目まで。それより後ろ(文字盤の行の画面の 15 番目のモールスなど。
+    // #239 段 3)は、そのパネルを直接押す(パネルの直接タップも、押したパネルだけを実行する本人の入力の経路)。
+    // 直接押す経路は連打を数えない時間(既定 0.5 秒)が効くので、それを過ぎてから押す
+    await page.waitForTimeout(600)
+    await page.locator('.grid-board .tile').nth(index).click()
+    return
   }
   await page.keyboard.press(String(index + 1))
 }
