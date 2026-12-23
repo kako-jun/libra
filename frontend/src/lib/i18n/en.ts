@@ -848,9 +848,8 @@ export const EN: Record<keyof typeof JA, string> = {
   'ファイルの名前: {title}': 'File name: {title}',
   '作った人: {author}': 'Made by: {author}',
   '画面が {screens} 個、パネルが {panels} 個あります。ほかに、どこからも進めない画面が {unused} 個あり、使われません。':
-    'It has {screens} screens and {panels} panels. It also has {unused} screens that cannot be reached from anywhere, and they are not used.',
-  '画面が {screens} 個、パネルが {panels} 個あります。':
-    'It has {screens} screens and {panels} panels.',
+    'Screens: {screens}. Panels: {panels}. Screens that cannot be reached from anywhere and are not used: {unused}.',
+  '画面が {screens} 個、パネルが {panels} 個あります。': 'Screens: {screens}. Panels: {panels}.',
   '今のアプリの標準のパネル（{base}）をもとに作られたファイルです。':
     'The file was made from the standard panels of this app ({base}).',
   '前の版の標準のパネル（{base}）をもとに作られたファイルです。取り込んだあと、「パネル」タブの「標準に増えたパネル」で、標準に新しく増えたパネルを選んで足せます。':

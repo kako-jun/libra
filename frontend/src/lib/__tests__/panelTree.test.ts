@@ -26,6 +26,7 @@ import {
   editorScreenNote,
   findScreen,
   fixedPanelLabels,
+  importSummaryLines,
   isLockedPanel,
   clearSavedPanels,
   loadSavedPanels,
@@ -608,6 +609,20 @@ describe('parsePanelsYaml(データタブの取り込み)', () => {
     const result = await parsePanelsYaml(text)
     expect(result.ok).toBe(true)
     if (result.ok) expect(result.check.warnings.map((w) => w.code)).toEqual(['iconUnknown'])
+  })
+})
+
+describe('importSummaryLines: 英語の数の文(#239 段 9)', () => {
+  it('英語では「1 screens」のように数と複数形が食い違わない言い方にする', () => {
+    setLocale('en')
+    const current = standardTree('en')
+    const lonely = { ...current.screens[1]!, id: 'lonely' }
+    const doc = { ...current, screens: [...current.screens, lonely] }
+    const counts = importSummaryLines(doc, current).find((l) => l.startsWith('Screens:'))
+    expect(counts).toMatch(
+      /^Screens: \d+\. Panels: \d+\. Screens that cannot be reached from anywhere and are not used: 1\.$/,
+    )
+    expect(importSummaryLines(current, current)[0]).toMatch(/^Screens: \d+\. Panels: \d+\.$/)
   })
 })
 

@@ -543,9 +543,26 @@ function PanelData(props: {
           </li>
           <li>{t('取り込んでも、設定（スキャンの速さ・声など）は変わりません。')}</li>
           <li>
-            {t('パネルのファイルの形（masumel/1）の説明は、公開ページ {url} にあります。', {
-              url: MASUMEL_PUBLIC_URL,
-            })}
+            {/* 介助者が開けるよう、公開ページの URL はリンクにする({url} の前後を文のまま出す) */}
+            {(() => {
+              const [before, after] = t(
+                'パネルのファイルの形（masumel/1）の説明は、公開ページ {url} にあります。',
+              ).split('{url}')
+              return (
+                <>
+                  {before}
+                  <a
+                    class="panels-public-link"
+                    href={MASUMEL_PUBLIC_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {MASUMEL_PUBLIC_URL}
+                  </a>
+                  {after}
+                </>
+              )
+            })()}
           </li>
         </ul>
         {/* 保存したパネル定義が検査を通らず、標準ツリーで開いているときは、直すまで出し続ける */}
@@ -611,7 +628,7 @@ function PanelData(props: {
 
       <Show when={pending()}>
         {(p) => (
-          <ul class="data-list panels-summary">
+          <ul id="panels-summary" class="data-list panels-summary">
             <For each={p().summary}>{(line) => <li>{line}</li>}</For>
           </ul>
         )}
@@ -621,7 +638,7 @@ function PanelData(props: {
         <Show when={pending()}>
           <p class="caregiver-lead data-label">{t('取り込む前に、次のことを確かめてください。')}</p>
         </Show>
-        <ul class="data-list panels-issues">
+        <ul id="panels-issues" class="data-list panels-issues">
           <For each={issues().slice(0, PANEL_ISSUES_SHOWN)}>
             {(issue) => <li>{describeIssue(issue)}</li>}
           </For>
@@ -634,7 +651,13 @@ function PanelData(props: {
       </Show>
 
       <Show when={pending()}>
-        <div class="panels-confirm phrase-actions" role="group" aria-labelledby="panels-status">
+        {/* 確認のボタンの組に、あらましと警告(出ているものだけ)の説明を結びつける */}
+        <div
+          class="panels-confirm phrase-actions"
+          role="group"
+          aria-labelledby="panels-status"
+          aria-describedby={issues().length > 0 ? 'panels-summary panels-issues' : 'panels-summary'}
+        >
           <button
             type="button"
             class="caregiver-action caregiver-reset-cancel panels-confirm-no"

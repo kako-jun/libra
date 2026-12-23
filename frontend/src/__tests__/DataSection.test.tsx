@@ -460,6 +460,32 @@ describe('DataSection: パネル', () => {
     expect(shared).toContain('家族やほかの利用者から渡されたパネルのファイル')
     expect(shared).toContain('設定（スキャンの速さ・声など）は変わりません')
     expect(shared).toContain('https://kako-jun.github.io/masumel/')
+    // 介助者が開けるよう、URL はリンクにする(文の中に URL の文字も残す)
+    const link = container.querySelector('.panels-shared a') as HTMLAnchorElement
+    expect(link.getAttribute('href')).toBe('https://kako-jun.github.io/masumel/')
+    expect(link.textContent).toBe('https://kako-jun.github.io/masumel/')
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(link.parentElement?.textContent).toBe(
+      'パネルのファイルの形（masumel/1）の説明は、公開ページ https://kako-jun.github.io/masumel/ にあります。',
+    )
+  })
+
+  it('確認のボタンの組は、あらましと、出ているときだけ警告を説明として結びつける', async () => {
+    const plain = setupPanels()
+    await plain.choose(serializeMasumel(standardTree('ja')))
+    const group = plain.container.querySelector('.panels-confirm') as HTMLElement
+    expect(group.getAttribute('aria-describedby')).toBe('panels-summary')
+    expect(plain.container.querySelector('#panels-summary')).not.toBeNull()
+    expect(plain.container.querySelector('#panels-issues')).toBeNull()
+    cleanup()
+
+    const warned = setupPanels()
+    await warned.choose(serializeMasumel({ ...standardTree('ja'), base: 'libra-standard/9' }))
+    const warnedGroup = warned.container.querySelector('.panels-confirm') as HTMLElement
+    expect(warnedGroup.getAttribute('aria-describedby')).toBe('panels-summary panels-issues')
+    for (const id of warnedGroup.getAttribute('aria-describedby')!.split(' '))
+      expect(warned.container.querySelector(`#${id}`)).not.toBeNull()
   })
 
   it('確認に、ファイルの名前・作った人・画面とパネルの数・元の標準のパネル・変わる画面を出す(仕様 11.2)', async () => {
