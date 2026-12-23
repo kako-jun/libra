@@ -1,6 +1,6 @@
 format: masumel/1
 app: libra
-base: libra-standard/3
+base: libra-standard/4
 locale: en
 screens:
   - id: home
@@ -230,3 +230,4 @@ screens:
     title: My words
     panels:
       - { type: pattern, label: Build a sentence }
+      - { type: bbs, label: Message board, boards: [{ id: github-9731ab06, name: Chat }] }

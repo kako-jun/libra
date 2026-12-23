@@ -1,6 +1,6 @@
 // #239 段 4: パターン作文(設計 §4.3)の単体テスト。
 // 文の組み立て(日本語と英語の型)・段の画面の並び(固定マスの位置と、最後の 飛ばす・文字盤で書く)・
-// 状態の遷移(選ぶ・飛ばす・文字盤で書く・できた文への流れ・戻る)・入口の置き場(標準ツリー libra-standard/3)を固定する。
+// 状態の遷移(選ぶ・飛ばす・文字盤で書く・できた文への流れ・戻る)・入口の置き場(標準ツリー libra-standard/3 から。4 で後ろに掲示板)を固定する。
 import { describe, expect, it } from 'vitest'
 import { setLocale } from '../i18n'
 import {
@@ -339,13 +339,14 @@ describe('段と選択肢', () => {
   })
 })
 
-describe('入口(標準ツリー libra-standard/3)', () => {
-  it('標準ツリーの版は 3。1・2 の base のファイルも読める', () => {
-    expect(STANDARD_TREE_BASE).toBe('libra-standard/3')
+describe('入口(標準ツリー libra-standard/3 から)', () => {
+  it('標準ツリーの版は 4(#239 段 7 で掲示板の入口を足した)。1〜3 の base のファイルも読める', () => {
+    expect(STANDARD_TREE_BASE).toBe('libra-standard/4')
     expect(KNOWN_STANDARD_BASES).toEqual([
       'libra-standard/1',
       'libra-standard/2',
       'libra-standard/3',
+      'libra-standard/4',
     ])
     for (const loc of ['ja', 'en'] as const) expect(standardTree(loc).base).toBe(STANDARD_TREE_BASE)
   })
@@ -353,22 +354,30 @@ describe('入口(標準ツリー libra-standard/3)', () => {
   it.each([
     ['ja', '文を作る'],
     ['en', 'Build a sentence'],
-  ] as const)('%s: 私の言葉 の最後(最初は唯一のパネル)が pattern の入口 %s', (loc, label) => {
-    expect(findScreen(standardTree(loc), MY_PHRASES_SCREEN)?.panels).toEqual([
-      { type: 'pattern', label },
-    ])
-  })
+  ] as const)(
+    '%s: 私の言葉 の最初は pattern の入口 %s と、その後ろの掲示板の入口(#239 段 7)だけ',
+    (loc, label) => {
+      expect(findScreen(standardTree(loc), MY_PHRASES_SCREEN)?.panels.map((p) => p.type)).toEqual([
+        'pattern',
+        'bbs',
+      ])
+      expect(findScreen(standardTree(loc), MY_PHRASES_SCREEN)?.panels[0]).toEqual({
+        type: 'pattern',
+        label,
+      })
+    },
+  )
 
-  it('私の言葉 の画面: 戻る・緊急・文を作る。入口の予告は段の名前', () => {
+  it('私の言葉 の画面: 戻る・緊急・文を作る・掲示板。入口の予告は段の名前', () => {
     const items = buildMenu(MY_PHRASES_SCREEN)
-    expect(labels(items)).toEqual(['戻る', '緊急', '文を作る'])
+    expect(labels(items)).toEqual(['戻る', '緊急', '文を作る', '掲示板'])
     expect(items[2].action).toEqual({ type: 'patternStart' })
     expect(items[2].preview).toBe('何を・どうしたい・どれだけ')
   })
 
-  it('ホームの「その他」の 私の言葉 の予告に、文を作る が出る', () => {
+  it('ホームの「その他」の 私の言葉 の予告に、文を作る と 掲示板 が出る', () => {
     const nav = buildMenu('homeOther').find((i) => i.label === '私の言葉')
-    expect(nav?.preview).toBe('文を作る')
+    expect(nav?.preview).toBe('文を作る・掲示板')
   })
 
   it('pattern パネルは検査を通る。書けるキーは type・label・icon だけ', () => {
@@ -393,7 +402,7 @@ describe('入口(標準ツリー libra-standard/3)', () => {
   it('フレーズ編集で 私の言葉 に足した言葉も、パターン作文の入口の前に入る', () => {
     const phrase = { type: 'phrase' as const, id: 'custom-1', label: 'みず', text: 'みず' }
     const tree = withEditablePhrases(standardTree('ja'), MY_PHRASES_SCREEN, [phrase])
-    expect(findScreen(tree, MY_PHRASES_SCREEN)?.panels).toEqual([
+    expect(findScreen(tree, MY_PHRASES_SCREEN)?.panels.slice(0, 2)).toEqual([
       phrase,
       { type: 'pattern', label: '文を作る' },
     ])

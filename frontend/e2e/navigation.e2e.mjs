@@ -16,6 +16,9 @@
 //   その他 › 私の言葉 から 1 回で伝えられる。狭い画面でも、文・結果の一行・パネルが画面内に収まる
 // - pattern-compose: パターン作文(#239 段 4)。その他 › 私の言葉 › 文を作る から 何を・どうしたい・どれだけ を選び、
 //   その段だけの文字盤でも書いて、できた文から伝える・定型文に登録できる。狭い画面でも、文とパネルが画面内に収まる
+// - bbs-read: 掲示板を読む(#239 段 7)。その他 › 私の言葉 › 掲示板 で新しい投稿が出て、押すと読み上げる。板がまだ無い・
+//   つながらないときは落ち着いた文を出し、緊急はいつもどおり効く。狭い画面でも投稿のパネルが画面内に収まり、文字がパネルから
+//   はみ出さない。掲示板の API は page.route で差し替え、本物のサーバーには一度もつながない
 
 import { launchBrowser, panelsWith, runChecks, startServer } from './lib.mjs'
 
@@ -1297,11 +1300,12 @@ async function checkSentenceExit(chromium, port) {
         const ja = JSON.parse(localStorage.getItem('libra:panels') ?? '{}').ja
         return ja?.screens?.find((screen) => screen.id === 'myPhrases')?.panels ?? null
       })
-      // 私の言葉 の最後はパターン作文の入口(#239 段 4)。登録した定型文はその前に入る
+      // 私の言葉 の最後はパターン作文の入口(#239 段 4)と掲示板の入口(#239 段 7)。登録した定型文はその前に入る
       if (
         !same(saved, [
           { type: 'phrase', id: 'custom-1', label: 'かさ', text: 'かさ' },
           { type: 'pattern', label: '文を作る' },
+          { type: 'bbs', label: '掲示板', boards: [{ id: 'github-9731ab06', name: '雑談' }] },
         ])
       ) {
         fail(size, `保存した定型文が違う: ${JSON.stringify(saved)}`)
@@ -1315,7 +1319,7 @@ async function checkSentenceExit(chromium, port) {
       await tapTile('その他')
       await tapTile('私の言葉')
       const mine = await labels()
-      if (!same(mine, ['戻る', '緊急', 'かさ', '文を作る'])) {
+      if (!same(mine, ['戻る', '緊急', 'かさ', '文を作る', '掲示板'])) {
         fail(size, `読み込み直した後の私の言葉が違う: ${mine.join(',')}`)
       }
       await tapTile('かさ')
@@ -1453,6 +1457,7 @@ async function checkPatternCompose(chromium, port) {
         !same(saved, [
           { type: 'phrase', id: 'custom-1', label: sentence, text: sentence },
           { type: 'pattern', label: '文を作る' },
+          { type: 'bbs', label: '掲示板', boards: [{ id: 'github-9731ab06', name: '雑談' }] },
         ])
       ) {
         fail(size, `保存した定型文が違う: ${JSON.stringify(saved)}`)
@@ -1590,6 +1595,164 @@ async function checkPanelEditor(chromium, port) {
   return failures
 }
 
+/** 掲示板の API(Nostalgic BBS)。e2e では必ず page.route で差し替え、本物のサーバーにはつながない */
+const BBS_API_PATTERN = /^https:\/\/api\.nostalgic\.llll-ll\.com\/bbs/
+
+async function checkBbsRead(chromium, port) {
+  const server = await startServer('plain', port)
+  const browser = await launchBrowser(chromium)
+  const failures = []
+  const fail = (step, detail) => failures.push(`[bbs-read] ${step}: ${detail}`)
+  const longPost =
+    '今日は天気がよかったので、窓から外を見ていました。>>1 さんの言うとおり、春が近いですね。また書きます。'.repeat(
+      3,
+    )
+  const answers = {
+    posts: {
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          id: 'github-9731ab06',
+          totalMessages: 2,
+          messages: [
+            { id: 'm2', author: 'A', message: longPost, timestamp: '2026-12-23 10:00:00Z' },
+            { id: 'm1', author: 'B', message: 'こんにちは', timestamp: '2026-12-23 09:00:00Z' },
+          ],
+        },
+      },
+    },
+    missing: { status: 404, body: { error: 'BBS not found' } },
+  }
+  try {
+    for (const [width, height] of [
+      [1024, 768],
+      [320, 568],
+    ]) {
+      const size = `${width}x${height}`
+      const context = await browser.newContext({ viewport: { width, height } })
+      let answer = 'posts'
+      const requests = []
+      await context.route(BBS_API_PATTERN, (route) => {
+        requests.push(route.request().url())
+        if (answer === 'offline') return route.abort('internetdisconnected')
+        const { status, body } = answers[answer]
+        return route.fulfill({
+          status,
+          contentType: 'application/json',
+          headers: { 'Access-Control-Allow-Origin': '*' },
+          body: JSON.stringify(body),
+        })
+      })
+      const page = await context.newPage()
+      await page.addInitScript(() => {
+        localStorage.setItem('libra', JSON.stringify({ intervalMs: 600000 }))
+        // 読み上げた文を記録する(実際には鳴らさない)
+        window.__spoken = []
+        if (window.speechSynthesis) {
+          window.speechSynthesis.speak = (utterance) => window.__spoken.push(utterance.text)
+        }
+      })
+      await page.goto(`http://localhost:${port}/`)
+      await page.evaluate(() => document.fonts.ready)
+      const labels = () => page.locator('.grid-board .tile-label').allTextContents()
+      const crumbs = async () =>
+        (await page.locator('.screen-breadcrumb li').allTextContents()).map((t) => t.trim())
+      const tapTile = async (label) => {
+        await page.waitForTimeout(600)
+        await page
+          .locator('.grid-board .tile')
+          .filter({ has: page.locator('.tile-label', { hasText: label }) })
+          .first()
+          .click({ timeout: 5000 })
+      }
+      const waitLabel = (index, text) =>
+        page.waitForFunction(
+          ([i, t]) => document.querySelectorAll('.grid-board .tile-label')[i]?.textContent === t,
+          [index, text],
+          { timeout: 8000 },
+        )
+
+      for (const label of ['その他', '私の言葉', '掲示板']) await tapTile(label)
+      const path = await crumbs()
+      if (path.join(' › ') !== 'ホーム › その他 › 私の言葉 › 掲示板') {
+        fail(size, `パンくずが違う: ${path.join(' › ')}`)
+      }
+      await waitLabel(3, 'こんにちは')
+      const shown = await labels()
+      if (
+        shown.length !== 8 ||
+        shown[0] !== '戻る' ||
+        shown[1] !== '緊急' ||
+        shown[7] !== '読み直す'
+      ) {
+        fail(size, `投稿を読む画面の並びが違う: ${shown.join(',')}`)
+      }
+      // 投稿のパネルが画面の中にあり、文字がパネルからはみ出さない(長い本文は 4 行で切る)
+      const layout = await page.evaluate(() => {
+        const tiles = [...document.querySelectorAll('.grid-board .tile.tile-post')]
+        return {
+          count: tiles.length,
+          inView: tiles.every((tile) => {
+            const r = tile.getBoundingClientRect()
+            return (
+              r.top >= 0 &&
+              r.left >= 0 &&
+              r.bottom <= innerHeight + 0.5 &&
+              r.right <= innerWidth + 0.5
+            )
+          }),
+          clipped: tiles.every((tile) => {
+            const label = tile.querySelector('.tile-label')
+            const t = tile.getBoundingClientRect()
+            const l = label.getBoundingClientRect()
+            return (
+              l.top >= t.top - 0.5 &&
+              l.bottom <= t.bottom + 0.5 &&
+              l.left >= t.left - 0.5 &&
+              l.right <= t.right + 0.5
+            )
+          }),
+          scroll: document.documentElement.scrollHeight - innerHeight,
+        }
+      })
+      if (layout.count !== 2 || !layout.inView || !layout.clipped || layout.scroll > 0) {
+        fail(size, `投稿のパネルが画面やパネルからはみ出す: ${JSON.stringify(layout)}`)
+      }
+      // 投稿を押すと、本文を読み上げる(伝達欄は変えない)
+      await tapTile('こんにちは')
+      const spoken = await page.evaluate(() => window.__spoken)
+      if (!spoken.includes('こんにちは'))
+        fail(size, `投稿を読み上げない: ${JSON.stringify(spoken)}`)
+      // 板がまだ無いとき・つながらないとき
+      answer = 'missing'
+      await tapTile('読み直す')
+      await waitLabel(2, 'まだ投稿がありません')
+      answer = 'offline'
+      await tapTile('読み直す')
+      await waitLabel(2, 'いまは読めません')
+      // 掲示板の画面でも、緊急はいつもどおり効く
+      await tapTile('緊急')
+      await page.waitForSelector('.emergency-status', { timeout: 5000 })
+      // 読む要求(action=get)だけを送り、作る・書く・消すは送らない
+      const readOnly = requests.every((url) => {
+        const params = new URL(url).searchParams
+        return params.get('action') === 'get' && params.get('id') === 'github-9731ab06'
+      })
+      if (requests.length !== 3 || !readOnly) {
+        fail(size, `掲示板への要求が違う: ${JSON.stringify(requests)}`)
+      }
+      await context.close()
+    }
+  } catch (error) {
+    failures.push(`[bbs-read] ${error.message.split('\n')[0]}`)
+  } finally {
+    await browser.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
+  return failures
+}
+
 await runChecks(
   [
     {
@@ -1605,6 +1768,7 @@ await runChecks(
     { name: 'sentence-exit', fast: true, run: checkSentenceExit },
     { name: 'pattern-compose', fast: true, run: checkPatternCompose },
     { name: 'panel-editor', fast: true, run: checkPanelEditor },
+    { name: 'bbs-read', fast: true, run: checkBbsRead },
   ],
   { basePort: 4720 },
 )

@@ -21,6 +21,7 @@ import {
   isLockedPanel,
   newPanelDefaults,
   newPanelIndex,
+  editorBbsBoards,
   standardTree,
 } from './lib/panelTree'
 import { PHRASE_LABEL_MAX, PHRASE_TEXT_MAX } from './lib/phrases'
@@ -87,7 +88,8 @@ export default function PanelsTab(props: PanelsTabProps) {
         save={props.save}
         fixedLabels={fixedPanelLabels}
         isLocked={isLockedPanel}
-        addableTypes={['phrase', 'screen', 'keyboard', 'pattern']}
+        addableTypes={['phrase', 'screen', 'keyboard', 'pattern', 'bbs']}
+        bbsBoards={editorBbsBoards(props.locale)}
         urgent
         asks={(screenId) =>
           PAIN_SCREENS.includes(screenId)

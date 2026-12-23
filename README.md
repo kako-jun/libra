@@ -32,6 +32,7 @@ It does not replace a nurse call or hospital system. It sits beside them: a last
 | Reply / discomfort / mood / pain location                              | Working                                                              |
 | Letter board (2-stage: row, then character; 46 kana + long-vowel mark; after Done: tell, save as a phrase, read aloud) | Working (verified in a Chromium production build; real-device check pending)                              |
 | Sentence builder (choose what, what to do and how much in turn, optionally when and where; then tell, save as a phrase, read aloud) | Working (unit tests and CI e2e; real-device check pending) |
+| Message board, reading (newest posts of the board shared with esuna; choose one to hear it; a failure never affects emergency or messages; writing comes later) | Working (unit tests and CI e2e; real-device check pending) |
 | Speech mode                                                            | Working                                                              |
 | Morse input (optional; SOS = emergency)                                | Working (real-device check pending)                                  |
 | Haptic feedback (vibration patterns)                                   | Working (Android real-device check pending, #13)                     |

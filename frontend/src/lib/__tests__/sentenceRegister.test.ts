@@ -148,10 +148,11 @@ describe('登録(registerSentence)', () => {
       label: 'みずをください',
       text: 'みずをください',
     })
-    // 私の言葉 の最後はパターン作文の入口(#239 段 4)。登録した定型文はその前に入る
+    // 私の言葉 の最後はパターン作文の入口(#239 段 4)と掲示板の入口(#239 段 7)。登録した定型文はその前に入る
     expect(findScreen(result.doc, MY_PHRASES_SCREEN)?.panels).toEqual([
       result.panel,
       { type: 'pattern', label: '文を作る' },
+      { type: 'bbs', label: '掲示板', boards: [{ id: 'github-9731ab06', name: '雑談' }] },
     ])
     expect(checkPanels(result.doc).doc).not.toBeNull()
     expect(JSON.stringify(tree)).toBe(before)
@@ -163,13 +164,13 @@ describe('登録(registerSentence)', () => {
     const second = registerSentence(first.doc, MY_PHRASES_SCREEN, 'おちゃ')
     if (!second.ok) throw new Error(second.reason)
     expect(findScreen(second.doc, MY_PHRASES_SCREEN)?.panels.map((p) => 'id' in p && p.id)).toEqual(
-      ['custom-1', 'custom-2', false],
+      ['custom-1', 'custom-2', false, false],
     )
   })
 
-  it('私の言葉 に置ける定型文は 5 つまで(最後の 1 マスはパターン作文の入口。#239 段 4)', () => {
+  it('私の言葉 に置ける定型文は 4 つまで(最後の 2 マスはパターン作文の入口(#239 段 4)と掲示板の入口(#239 段 7))', () => {
     let tree = standardTree('ja')
-    for (const word of ['いち', 'に', 'さん', 'よん', 'ご']) {
+    for (const word of ['いち', 'に', 'さん', 'よん']) {
       const result = registerSentence(tree, MY_PHRASES_SCREEN, word)
       if (!result.ok) throw new Error(result.reason)
       tree = result.doc
@@ -180,10 +181,10 @@ describe('登録(registerSentence)', () => {
       'phrase',
       'phrase',
       'phrase',
-      'phrase',
       'pattern',
+      'bbs',
     ])
-    expect(registerSentence(tree, MY_PHRASES_SCREEN, 'ろく')).toEqual({
+    expect(registerSentence(tree, MY_PHRASES_SCREEN, 'ご')).toEqual({
       ok: false,
       reason: 'noRoom',
     })

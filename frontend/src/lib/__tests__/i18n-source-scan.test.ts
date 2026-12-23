@@ -32,6 +32,7 @@ import idleProgressSrc from '../idleProgress.ts?raw'
 import inputDispatchSrc from '../inputDispatch.ts?raw'
 import installSrc from '../install.ts?raw'
 import menusSrc from '../menus.ts?raw'
+import bbsSrc from '../bbs.ts?raw'
 import guidanceSrc from '../guidance.ts?raw'
 import morseSrc from '../morse.ts?raw'
 import morseInputSrc from '../morseInput.ts?raw'
@@ -394,6 +395,11 @@ const ALLOW: Record<string, string[]> = {
     'どれくらいか選んでください。',
     'いつか選んでください。',
     'どこか選んでください。',
+    // 掲示板の画面の題と案内(#239 段 7)
+    '板を選ぶ',
+    '掲示板',
+    '読む板を選んでください。',
+    '読みたい投稿を選んでください。',
     // URGENT_DETAIL_ITEMS のラベル正本(保存・照合用)。表示は tx を通す
     '息ができない',
     '胸が痛い',
@@ -600,6 +606,7 @@ const ALLOW: Record<string, string[]> = {
     '少し',
     '痛いです',
   ],
+  'lib/bbs.ts': [],
   'lib/scan.ts': [],
   'lib/settings.ts': [],
   'lib/switchInput.ts': [],
@@ -622,6 +629,7 @@ const SOURCES: Record<string, string> = {
   'index.tsx': indexSrc,
   'lib/appBusy.ts': appBusySrc,
   'lib/appInfo.ts': appInfoSrc,
+  'lib/bbs.ts': bbsSrc,
   'lib/emergencyState.ts': emergencyStateSrc,
   'lib/feedback.ts': feedbackSrc,
   'lib/fitHeading.ts': fitHeadingSrc,

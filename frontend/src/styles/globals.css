@@ -786,6 +786,21 @@ h1[data-fit='wrap'] {
   pointer-events: none;
 }
 
+/* #239 段 7: 掲示板の投稿のパネル。本文は定型文より長いので、1 行に収める基準の文字数を増やして文字を小さくし、
+   4 行で切る(切ったところは …。押すと全文を読み上げる)。左寄せにして、行の頭をそろえる */
+.tile.tile-post {
+  --label-fit-chars: 12;
+}
+
+.tile-post .tile-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+  text-align: start;
+}
+
 .tile-detail {
   color: var(--text-muted);
   font-size: calc(var(--font-scale) * clamp(0.92rem, 1.8vh, 1.1rem));
