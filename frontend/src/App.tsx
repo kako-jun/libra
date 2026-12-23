@@ -9,6 +9,7 @@ import {
   type JSX,
 } from 'solid-js'
 import {
+  BBS_SCREEN,
   buildMenu,
   buildScreenBreadcrumb,
   isScanStop,
@@ -75,7 +76,8 @@ import {
   registerTargets,
 } from './lib/sentenceRegister'
 import { PATTERN_SCREENS, composePatternSentence, patternSlotOf } from './lib/pattern'
-import type { MasumelDoc } from 'masumel'
+import { loadBbs, type BbsView } from './lib/bbs'
+import type { BbsBoard, MasumelDoc } from 'masumel'
 import { EMERGENCY_REPEAT_MS, canVibrate, playFeedback, type FeedbackEvent } from './lib/feedback'
 import { MORSE_MAX_HOLD_MS, createMorseInput } from './lib/morseInput'
 import {
@@ -104,6 +106,7 @@ import {
   raiseEmergency as raiseEmergencyTransition,
   runMenuAction,
   stepHistory as stepHistoryTransition,
+  type BbsState,
   type HistoryEntry,
   type PatternState,
   type SentenceSource,
@@ -363,6 +366,9 @@ export default function App() {
   // パターン作文の途中の状態と、できた文を作った道(#239 段 4)
   const [pattern, setPattern] = createSignal<PatternState | null>(null)
   const [sentenceSource, setSentenceSource] = createSignal<SentenceSource>('letters')
+  // 掲示板(#239 段 7): 押した入口と読んでいる板(遷移の状態)と、読んでいる板の投稿の状態(通信の結果)
+  const [bbs, setBbs] = createSignal<BbsState | null>(null)
+  const [bbsView, setBbsView] = createSignal<BbsView>({ status: 'loading' })
   // 痛みの強さの画面で使う、直前に選んだ痛い場所(Issue #12)
   const [painChoice, setPainChoice] = createSignal<PainChoice | undefined>(undefined)
   // 文字盤の文字段階で表示している行(LETTER_ROWS の添字)
@@ -393,6 +399,7 @@ export default function App() {
     painChoice: painChoice(),
     pattern: pattern(),
     sentenceSource: sentenceSource(),
+    bbs: bbs(),
     idleSteps,
   })
   /** 遷移結果の状態をシグナル・変数へ戻す。変わっていない項目は触らない(効果の再実行を防ぐ) */
@@ -414,6 +421,7 @@ export default function App() {
     if (painChoice() !== next.painChoice) setPainChoice(next.painChoice)
     if (pattern() !== next.pattern) setPattern(next.pattern)
     if (sentenceSource() !== next.sentenceSource) setSentenceSource(next.sentenceSource)
+    if (bbs() !== next.bbs) setBbs(next.bbs)
     idleSteps = next.idleSteps
   }
   // 最新の表示(message)に当たる履歴の位置。緊急の開始・解除で最新が空のときは -1
@@ -470,6 +478,7 @@ export default function App() {
     pain: painChoice(),
     patternTyping: pattern()?.typing ?? undefined,
     sentenceFromPattern: sentenceSource() === 'pattern',
+    bbs: { boards: bbs()?.boards, view: bbsView() },
   })
   const currentMenu = createMemo(() => buildMenu(screen(), menuOptions()))
 
@@ -538,6 +547,8 @@ export default function App() {
         sentenceFromPattern: sentenceSource() === 'pattern',
         patternTyping: pattern()?.typing ?? undefined,
         patternEntry: pattern()?.entry,
+        bbsEntry: bbs()?.entry,
+        bbsChooseBoard: (bbs()?.boards.length ?? 0) > 1,
       },
       activeTree(),
       localeSignal(),
@@ -830,6 +841,9 @@ export default function App() {
         case 'registerSentence':
           registerCurrentSentence(effect.screen, effect.text)
           break
+        case 'bbsLoad':
+          loadBoard(effect.board)
+          break
         case 'announceFirstItem': {
           // S4: 聴覚スキャンON時、遷移直後の先頭項目(通常下位画面では戻る)も読む。
           // 伝達の発話中なら、その読み上げは保留され伝達の終了後に読まれる(Issue #101)
@@ -842,6 +856,30 @@ export default function App() {
       }
     }
   }
+
+  // 掲示板の板を読む(#239 段 7)。読み込み中は「読み込んでいます」を出し、結果が来たら投稿を出す。
+  // 前の読み込みは止める。投稿を読む画面を離れたら止め、止めた後の結果は出さない。
+  // 失敗しても例外は出ず(loadBbs)、伝達・緊急・スキャンには触らない
+  let bbsController: AbortController | null = null
+  const stopBoardLoad = () => {
+    bbsController?.abort()
+    bbsController = null
+  }
+  const loadBoard = (board: BbsBoard) => {
+    stopBoardLoad()
+    const controller = typeof AbortController === 'function' ? new AbortController() : null
+    bbsController = controller
+    setBbsView({ status: 'loading' })
+    void loadBbs(board, controller?.signal).then((view) => {
+      if (view === null || bbsController !== controller || screen() !== BBS_SCREEN) return
+      bbsController = null
+      setBbsView(view)
+    })
+  }
+  createEffect(() => {
+    if (screen() !== BBS_SCREEN) stopBoardLoad()
+  })
+  onCleanup(stopBoardLoad)
 
   /** 遷移結果を適用する。画面遷移を含む遷移は、無入力の数え直し時刻も従来の goTo と同じく更新する */
   const applyTransition = (transition: TransitionResult) => {
@@ -1803,6 +1841,8 @@ export default function App() {
                 scanning: scanState().index === index(),
                 'tile-nav': item.action.type === 'navigate',
                 'tile-emergency': item.action.type === 'emergency',
+                // 掲示板の投稿のパネル(#239 段 7)。本文が長いので、文字を小さくして数行で切る
+                'tile-post': item.id.startsWith('bbs-post-'),
                 // Issue #123: もう一度伝えるものが無い間は薄く見せる(押しても何も伝えない)
                 'tile-unavailable': item.action.type === 'repeat' && !canRepeat(),
               }}

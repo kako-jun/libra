@@ -11,7 +11,8 @@
 
 import { currentLocale, t, tx, type Locale } from './i18n'
 import { PAIN_INTENSITY_WORDS, composePainText, type PainIntensity } from './phrases'
-import type { MasumelDoc, PanelDef, ScreenDef } from 'masumel'
+import type { BbsBoard, MasumelDoc, PanelDef, ScreenDef } from 'masumel'
+import { BBS_POST_SLOTS, bbsPostLabel, bbsPostSpeech, bbsStatusText, type BbsView } from './bbs'
 import {
   MY_PHRASES_SCREEN,
   SUPPORTED_BUILTINS,
@@ -40,6 +41,13 @@ export type Tone = 'neutral' | 'urgent'
 export const SENTENCE_SCREEN = '@sentence'
 export const SENTENCE_REGISTER_SCREEN = '@sentenceRegister'
 
+/**
+ * 掲示板の画面(#239 段 7。設計 §4.5)。入口はパネル定義の bbs パネル。板を選ぶ画面は、パネルの板が 2 つ以上のときだけ通る。
+ * できた文の画面と同じく、パネル定義の id には使えない文字(@)で始める
+ */
+export const BBS_BOARDS_SCREEN = '@bbsBoards'
+export const BBS_SCREEN = '@bbs'
+
 /** 中身をアプリが作る画面。パネル定義には画面として書かず、入口だけを書く(仕様 8.3) */
 export const APP_SCREEN_IDS = [
   'urgentDetail',
@@ -56,6 +64,9 @@ export const APP_SCREEN_IDS = [
   PATTERN_SCREENS.amount,
   PATTERN_SCREENS.when,
   PATTERN_SCREENS.where,
+  // 掲示板(#239 段 7)。入口はパネル定義の bbs パネル
+  BBS_BOARDS_SCREEN,
+  BBS_SCREEN,
 ] as const
 export type AppScreenId = (typeof APP_SCREEN_IDS)[number]
 
@@ -108,6 +119,8 @@ export const PATIENT_SCREEN_IDS: readonly ScreenId[] = [
   PATTERN_SCREENS.amount,
   PATTERN_SCREENS.when,
   PATTERN_SCREENS.where,
+  BBS_BOARDS_SCREEN,
+  BBS_SCREEN,
   'letters',
   'lettersRow',
   SENTENCE_SCREEN,
@@ -142,6 +155,17 @@ export type ActionId =
   | { type: 'patternSkip'; slot: PatternSlot }
   /** パターン作文の段の言葉を、文字盤で書く(その段だけ) */
   | { type: 'patternType'; slot: PatternSlot }
+  /**
+   * 掲示板を開く(#239 段 7)。パネルの板が 1 つならその板の投稿を読む画面へ、2 つ以上なら板を選ぶ画面へ進む
+   * (押した画面を「戻る」の行き先として覚える)
+   */
+  | { type: 'bbsOpen'; boards: BbsBoard[] }
+  /** 板を選んで、その板の投稿を読む画面へ進む */
+  | { type: 'bbsBoard'; board: BbsBoard }
+  /** 投稿(か、投稿が無い・読めないことの文)を声で読む。伝達ではないので、伝達欄も履歴も変えない */
+  | { type: 'bbsRead'; text: string }
+  /** 板をもう一度読む(画面は移らない) */
+  | { type: 'bbsReload' }
   /** パネル定義の空きマス(empty)。押しても何も起きず、スキャンの枠も止まらない(isScanStop) */
   | { type: 'empty' }
 
@@ -221,12 +245,24 @@ function patternEntryScreen(tree: MasumelDoc): ScreenId | undefined {
 }
 
 /**
+ * 掲示板の入口(bbs)のうち、ホームから最初にたどり着くもの(#239 段 7)。画面の id と、そのパネルの板の数。
+ * 実際の「戻る」は、入口を押した画面(状態の BbsState.entry)と、押したパネルの板の数で決まる。これは状態が無いときの行き先
+ */
+function bbsEntry(tree: MasumelDoc): { screen: ScreenId; boards: number } | undefined {
+  for (const id of ['home', ...treeParents(tree).keys()]) {
+    const panel = findScreen(tree, id)?.panels.find((p) => p.type === 'bbs')
+    if (panel?.type === 'bbs') return { screen: id, boards: panel.boards.length }
+  }
+  return undefined
+}
+
+/**
  * 「戻る」の行き先。パネル定義の画面は木の親(その画面へ進むパネルを持つ画面)。中身をアプリが作る画面は:
  * 緊急の詳細 → ホーム、緊急を解除 → 緊急の詳細、文字盤の文字 → 文字盤の行、文字盤の行 → 文字盤の入口のある画面、
  * できた文 → 文字盤の行(打った文は残るので、直してもう一度確定できる)、登録する場所 → できた文、
  * モールス → 文字盤の行、痛みの強さ → 痛い場所(実際は App が、場所を選んだ画面 PainChoice.from へ戻す)、
  * パターン作文の段(#239 段 4): 何を → パターン作文の入口のある画面、どうしたい → 何を、どれだけ → どうしたい、
- * いつ・どこ → できた文。
+ * いつ・どこ → できた文。掲示板(#239 段 7): 板を選ぶ → 掲示板の入口のある画面、投稿を読む → 板を選ぶ(板が 2 つ以上)か入口のある画面。
  * パターン作文から来た できた文 → どれだけ、その段のために開いた文字盤の行 → その段、何を → 入口を押した画面 は、
  * 状態で決まるので runMenuAction(lib/transmission.ts)とパンくず(buildScreenBreadcrumb の dynamic)が決める。
  * 行き先の画面がパネル定義に無いときはホーム
@@ -256,6 +292,13 @@ export function parentScreen(screen: ScreenId, tree?: MasumelDoc, loc?: Locale):
     case PATTERN_SCREENS.when:
     case PATTERN_SCREENS.where:
       return SENTENCE_SCREEN
+    case BBS_BOARDS_SCREEN:
+      return bbsEntry(doc)?.screen ?? 'home'
+    case BBS_SCREEN: {
+      const entry = bbsEntry(doc)
+      if (!entry) return 'home'
+      return entry.boards > 1 ? BBS_BOARDS_SCREEN : entry.screen
+    }
   }
   const slot = patternSlotOf(screen)
   if (slot) return PATTERN_SCREENS[PATTERN_CHAIN[PATTERN_CHAIN.indexOf(slot) - 1]]
@@ -285,6 +328,8 @@ export const SCREEN_TITLES: Record<AppScreenId, string> = {
   [PATTERN_SCREENS.amount]: 'どれだけ',
   [PATTERN_SCREENS.when]: 'いつ',
   [PATTERN_SCREENS.where]: 'どこ',
+  [BBS_BOARDS_SCREEN]: '板を選ぶ',
+  [BBS_SCREEN]: '掲示板',
 }
 
 /** 画面の題。中身をアプリが作る画面は現在の言語の辞書で、パネル定義の画面はファイルの title */
@@ -327,6 +372,10 @@ export function buildScreenBreadcrumb(
     patternTyping?: PatternSlot
     /** パターン作文の入口を押した画面(#239 段 4)。何を の親をその画面にする */
     patternEntry?: ScreenId
+    /** 掲示板の入口を押した画面(#239 段 7)。板を選ぶ画面(板が 1 つなら投稿を読む画面)の親をその画面にする */
+    bbsEntry?: ScreenId
+    /** 押した掲示板の入口の板が 2 つ以上か(#239 段 7)。投稿を読む画面の親を、板を選ぶ画面にする */
+    bbsChooseBoard?: boolean
   },
   tree?: MasumelDoc,
   loc?: Locale,
@@ -335,6 +384,9 @@ export function buildScreenBreadcrumb(
     if (id === SENTENCE_SCREEN && dynamic?.sentenceFromPattern) return PATTERN_LAST_SCREEN
     if (id === 'letters' && dynamic?.patternTyping) return PATTERN_SCREENS[dynamic.patternTyping]
     if (id === PATTERN_SCREENS.what && dynamic?.patternEntry) return dynamic.patternEntry
+    if (id === BBS_BOARDS_SCREEN && dynamic?.bbsEntry) return dynamic.bbsEntry
+    if (id === BBS_SCREEN && dynamic?.bbsEntry)
+      return dynamic.bbsChooseBoard ? BBS_BOARDS_SCREEN : dynamic.bbsEntry
     return parentScreen(id, tree, loc)
   }
   const path: ScreenId[] = [screen]
@@ -404,6 +456,8 @@ export const SCREEN_GUIDANCE: Record<ScreenId, string> = {
   [PATTERN_SCREENS.amount]: 'どれくらいか選んでください。',
   [PATTERN_SCREENS.when]: 'いつか選んでください。',
   [PATTERN_SCREENS.where]: 'どこか選んでください。',
+  [BBS_BOARDS_SCREEN]: '読む板を選んでください。',
+  [BBS_SCREEN]: '読みたい投稿を選んでください。',
   morse: '短押し・長押しで文字を入力します。',
 }
 
@@ -522,6 +576,11 @@ export interface MenuOptions {
   patternTyping?: PatternSlot
   /** できた文を、パターン作文から開いたか(#239 段 4)。できた文の最後に いつを足す・どこを足す を出す */
   sentenceFromPattern?: boolean
+  /**
+   * 掲示板(#239 段 7)。boards は押した入口の板(板を選ぶ画面に並べる)、view は読んでいる板の投稿の状態
+   * (投稿を読む画面に出す)
+   */
+  bbs?: { boards?: readonly BbsBoard[]; view?: BbsView }
 }
 
 /** 互換の名前(HomeMenuOptions)。中身は MenuOptions と同じ */
@@ -574,6 +633,15 @@ function panelItem(
         ...(icon ? { icon } : {}),
         action: { type: 'patternStart' },
         preview: previewText(PATTERN_CHAIN.map((slot) => tx(SCREEN_TITLES[PATTERN_SCREENS[slot]]))),
+      }
+    case 'bbs':
+      // 掲示板の入口(#239 段 7)。押すと、板が 1 つならその板の投稿を読む画面へ、2 つ以上なら板を選ぶ画面へ進む
+      return {
+        id: 'bbs-open',
+        label: panel.label,
+        ...(icon ? { icon } : {}),
+        action: { type: 'bbsOpen', boards: panel.boards.map((b) => ({ ...b })) },
+        preview: previewText(panel.boards.map((b) => b.name)),
       }
     case 'builtin':
       // 描く builtin は letters(文字盤の入口)だけ(visiblePanels で絞ってある)
@@ -827,6 +895,52 @@ export function buildMorseMenu(): MenuItem[] {
   return subScreen([])
 }
 
+/**
+ * 板を選ぶ(#239 段 7): 戻る / 緊急 / 板(6 つまで。仕様 6.4)。押した入口のパネルの板を、パネルの順に並べる
+ */
+export function buildBbsBoardsMenu(options: MenuOptions = {}): MenuItem[] {
+  return subScreen(
+    (options.bbs?.boards ?? []).map(
+      (board, index): MenuItem => ({
+        id: `bbs-board-${index}`,
+        label: board.name,
+        action: { type: 'bbsBoard', board: { ...board } },
+      }),
+    ),
+  )
+}
+
+/**
+ * 投稿を読む(#239 段 7。設計 §4.5): 戻る / 緊急 / 新しい投稿 5 つ / 読み直す(いつも 8 マス)。
+ * 投稿のマスは新しい順で、押すと本文を声で読む(伝達欄も履歴も変えない)。投稿が 5 つに満たないマスは空きマスにし、
+ * 読み直す の位置を動かさない。読み込み中・板がまだ無い・投稿が無い・読めないときは、最初のマスにその文を出し
+ * (押すとその文を読む)、ほかは空きマス
+ */
+export function buildBbsMenu(options: MenuOptions = {}): MenuItem[] {
+  const view: BbsView = options.bbs?.view ?? { status: 'loading' }
+  const loc = options.locale ?? currentLocale()
+  const status = bbsStatusText(view)
+  const filled: MenuItem[] = status
+    ? [{ id: 'bbs-status', label: status.label, action: { type: 'bbsRead', text: status.speech } }]
+    : view.status === 'ok'
+      ? view.posts.slice(0, BBS_POST_SLOTS).map((post, index) => ({
+          id: `bbs-post-${index}`,
+          label: bbsPostLabel(post.message),
+          action: { type: 'bbsRead', text: bbsPostSpeech(post, loc) } as ActionId,
+        }))
+      : []
+  const blanks: MenuItem[] = Array.from({ length: BBS_POST_SLOTS - filled.length }, (_, index) => ({
+    id: `empty-bbs-${filled.length + index}`,
+    label: '',
+    action: { type: 'empty' },
+  }))
+  return subScreen([
+    ...filled,
+    ...blanks,
+    { id: 'bbs-reload', label: t('読み直す'), action: { type: 'bbsReload' } },
+  ])
+}
+
 /** 画面の項目を組み立てる。表示中メニューは App がここでしか作らない */
 export function buildMenu(screen: ScreenId, options: MenuOptions = {}): MenuItem[] {
   switch (screen) {
@@ -846,6 +960,10 @@ export function buildMenu(screen: ScreenId, options: MenuOptions = {}): MenuItem
       return buildLettersRowMenu(options.letterRow)
     case 'morse':
       return buildMorseMenu()
+    case BBS_BOARDS_SCREEN:
+      return buildBbsBoardsMenu(options)
+    case BBS_SCREEN:
+      return buildBbsMenu(options)
   }
   const slot = patternSlotOf(screen)
   if (slot) return buildPatternStepMenu(slot, options)

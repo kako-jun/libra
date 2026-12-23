@@ -4,7 +4,10 @@
 // 呼び出し順序は従来の App.tsx の実装と一致させる(Effect の並び = 実際の発火順)。
 // 正本: docs/requirements.md §3, §4 / Issue #76, #108, #120, #123, #125, #203
 
+import type { BbsBoard } from 'masumel'
 import {
+  BBS_BOARDS_SCREEN,
+  BBS_SCREEN,
   SENTENCE_SCREEN,
   parentScreen,
   transmissionTone,
@@ -76,6 +79,16 @@ export interface PatternState {
   entry: ScreenId
 }
 
+/** 掲示板を開いている間の状態(#239 段 7) */
+export interface BbsState {
+  /** 押した入口(bbs パネル)の板。2 つ以上なら、板を選ぶ画面に並べる */
+  boards: BbsBoard[]
+  /** 読んでいる板。板を選ぶ前は null */
+  board: BbsBoard | null
+  /** 入口を押した画面。板を選ぶ画面(板が 1 つなら投稿を読む画面)の「戻る」とパンくずの行き先 */
+  entry: ScreenId
+}
+
 /** できた文を作った道(#239 段 4)。文字盤か、パターン作文か */
 export type SentenceSource = 'letters' | 'pattern'
 
@@ -128,6 +141,8 @@ export interface TransmissionState {
   pattern: PatternState | null
   /** できた文を作った道(#239 段 4)。できた文の画面の文と「戻る」の行き先が、これで決まる */
   sentenceSource: SentenceSource
+  /** 掲示板(#239 段 7)。入口を押す前は null */
+  bbs: BbsState | null
   /** 下位画面での無入力ステップ数(カーソルが進んだ項目数。Issue #76) */
   idleSteps: number
 }
@@ -146,6 +161,8 @@ export interface TransmissionState {
  *   「なし」「効果音だけ」でも、全文を読む。伝達ではないので、伝達欄も履歴も変えない
  * - registerSentence: できた文を、その画面の定型文に登録する(#239 段 3)。パネル定義の組み替え・検査・保存と、
  *   結果を知らせるのは App(パネル定義と保存を持つ側)。登録した後も文は残す(続けて「伝える」を選べる)
+ * - bbsLoad: 掲示板の板を読む(#239 段 7)。通信は App が行い、結果を投稿を読む画面に出す。失敗しても
+ *   伝達・緊急・スキャンには触らない
  */
 export type TransmissionEffect =
   | { type: 'feedback'; event: FeedbackEvent }
@@ -156,6 +173,7 @@ export type TransmissionEffect =
   | { type: 'announceFirstItem'; screen: ScreenId }
   | { type: 'readAloud'; text: string }
   | { type: 'registerSentence'; screen: ScreenId; text: string }
+  | { type: 'bbsLoad'; board: BbsBoard }
 
 export interface TransitionResult {
   state: TransmissionState
@@ -203,6 +221,7 @@ export function initialTransmissionState(restored: EmergencyState | null): Trans
     painChoice: undefined,
     pattern: null,
     sentenceSource: 'letters',
+    bbs: null,
     idleSteps: 0,
   }
 }
@@ -474,6 +493,24 @@ function emptyPattern(entry: ScreenId): PatternState {
   return { slots: {}, typing: null, typed: '', entry }
 }
 
+/**
+ * 掲示板の画面の「戻る」の行き先(#239 段 7)。板を選ぶ画面は入口を押した画面へ、投稿を読む画面は、板が 2 つ以上なら
+ * 板を選ぶ画面へ、1 つなら入口を押した画面へ。掲示板の画面でないとき・状態が無いときは undefined(静的な親)
+ */
+function bbsParent(state: TransmissionState): ScreenId | undefined {
+  const bbs = state.bbs
+  if (!bbs) return undefined
+  if (state.screen === BBS_BOARDS_SCREEN) return bbs.entry
+  if (state.screen === BBS_SCREEN) return bbs.boards.length > 1 ? BBS_BOARDS_SCREEN : bbs.entry
+  return undefined
+}
+
+/** 板を読む画面へ進み、板を読む(#239 段 7)。読み込みの結果を読み上げより後に出すため、bbsLoad は最後に置く */
+function openBoard(state: TransmissionState, bbs: BbsState, board: BbsBoard): TransitionResult {
+  const moved = goToScreen({ ...state, bbs: { ...bbs, board } }, BBS_SCREEN)
+  return result(moved.state, [...moved.effects, { type: 'bbsLoad', board }], moved.screenChanged)
+}
+
 /** できた文が空のときに戻る画面(文を作り直す画面)。文字盤から来たなら文字盤の行、パターン作文なら最初の段 */
 function sentenceRestart(state: TransmissionState): ScreenId {
   return state.sentenceSource === 'pattern' ? PATTERN_FIRST_SCREEN : 'letters'
@@ -522,7 +559,7 @@ export function runMenuAction(
             ? PATTERN_LAST_SCREEN
             : current === PATTERN_FIRST_SCREEN
               ? state.pattern?.entry
-              : undefined)
+              : bbsParent(state))
       const parent = current === 'home' ? 'home' : (dynamic ?? parentOf(current))
       return goToScreen(state, parent)
     }
@@ -639,6 +676,25 @@ export function runMenuAction(
       const text = sentenceText(state)
       // 画面は移らないので screenChanged は false(既定値)
       return result(state, text ? [{ type: 'readAloud', text }] : [])
+    }
+    case 'bbsOpen': {
+      // 掲示板の入口(#239 段 7)。押した画面を「戻る」の行き先として覚える。板が 1 つなら板を選ぶ画面を通らない
+      const bbs: BbsState = { boards: action.boards, board: null, entry: state.screen }
+      if (action.boards.length === 1) return openBoard(state, bbs, action.boards[0])
+      return goToScreen({ ...state, bbs }, BBS_BOARDS_SCREEN)
+    }
+    case 'bbsBoard': {
+      const bbs: BbsState = state.bbs ?? { boards: [action.board], board: null, entry: 'home' }
+      return openBoard(state, bbs, action.board)
+    }
+    case 'bbsRead': {
+      // 投稿を声で読む。伝達ではないので、伝達欄も履歴も変えない(できた文の「読み上げる」と同じ)
+      return result(state, action.text ? [{ type: 'readAloud', text: action.text }] : [])
+    }
+    case 'bbsReload': {
+      // 画面は移らないので screenChanged は false(既定値)
+      const board = state.bbs?.board
+      return result(state, board ? [{ type: 'bbsLoad', board }] : [])
     }
     case 'sentenceRegister': {
       const text = sentenceText(state)

@@ -17,11 +17,13 @@ import { isTileIconKey } from './iconKeys'
 import { phraseProblemKind } from './phrases'
 import {
   LIBRA_RESERVED_NAMES,
+  STANDARD_BBS_BOARDS,
   checkMasumel,
   panelCapacity as masumelCapacity,
   type MasumelCheckOptions,
   type MasumelCheckResult,
   type MasumelDoc,
+  type BbsBoard,
   type MasumelIssue,
   type PanelDef,
   type ScreenDef,
@@ -33,14 +35,16 @@ import {
  * 変えたら版を上げる。上げないと、利用者のファイルの base と新しい標準ツリーの違いをアプリが
  * 見分けられず、編集画面の「標準に増えたパネル」を示せない。
  * 2 は #239 段 3 で、ホームの「その他」に「私の言葉」(myPhrases)を足した版。
- * 3 は #239 段 4 で、「私の言葉」の最後にパターン作文の入口(パネルの種類 pattern)を足した版
+ * 3 は #239 段 4 で、「私の言葉」の最後にパターン作文の入口(パネルの種類 pattern)を足した版。
+ * 4 は #239 段 7 で、「私の言葉」の最後(パターン作文の入口の後ろ)に掲示板の入口(パネルの種類 bbs)を足した版
  */
-export const STANDARD_TREE_BASE = 'libra-standard/3'
+export const STANDARD_TREE_BASE = 'libra-standard/4'
 
 /** このアプリが知っている標準ツリーの版(古い版の base のファイルも、警告なしで読む) */
 export const KNOWN_STANDARD_BASES: readonly string[] = [
   'libra-standard/1',
   'libra-standard/2',
+  'libra-standard/3',
   STANDARD_TREE_BASE,
 ]
 
@@ -96,7 +100,7 @@ export const LIBRA_CHECK_OPTIONS: MasumelCheckOptions = {
  *   編集画面でも保存しない)。取り込んだファイル・保存した値のどちらも、画面に出さないために止める。
  *   標準ツリーと同じ画面・同じパネル(英語の Back = 背中 など)は外す
  * - 警告 builtinUnsupported: この版の libra が描かない builtin
- * - 警告 fixedPanelsChanged: 標準ツリーで位置と有無を変えないパネル(下の画面へ進むパネル・文字盤の入口・パターン作文の入口・
+ * - 警告 fixedPanelsChanged: 標準ツリーで位置と有無を変えないパネル(下の画面へ進むパネル・文字盤の入口・パターン作文の入口・掲示板の入口・
  *   返事の 続けて・やめて・変えて)の並びが、標準ツリーと違う(本人が覚えた場所が変わる。編集画面でも保存はできる)
  * - 警告 painAskMissing: 痛い場所の画面の定型文に、痛みの強さの段(ask: painIntensity)が無い
  */
@@ -221,6 +225,8 @@ function samePanelWords(standard: PanelDef, panel: PanelDef): boolean {
       return standard.type === 'keyboard' && standard.label === panel.label
     case 'pattern':
       return standard.type === 'pattern' && standard.label === panel.label
+    case 'bbs':
+      return standard.type === 'bbs' && standard.label === panel.label
     case 'builtin':
       return (
         standard.type === 'builtin' &&
@@ -234,7 +240,8 @@ function samePanelWords(standard: PanelDef, panel: PanelDef): boolean {
 
 /**
  * 位置と有無を変えないパネルの見分け(requirements.md §6.1)。該当しなければ null。
- * 下の画面へ進むパネル(行き先で)・文字盤の入口・パターン作文の入口・builtin(名前で)・変えられない定型文(id と言葉で)
+ * 下の画面へ進むパネル(行き先で)・文字盤の入口・パターン作文の入口・掲示板の入口(#239 段 7)・builtin(名前で)・
+ * 変えられない定型文(id と言葉で)
  */
 function fixedKey(screenId: string, panel: PanelDef): string | null {
   switch (panel.type) {
@@ -244,6 +251,8 @@ function fixedKey(screenId: string, panel: PanelDef): string | null {
       return 'keyboard'
     case 'pattern':
       return 'pattern'
+    case 'bbs':
+      return 'bbs'
     case 'builtin':
       return `builtin:${panel.name}`
     case 'phrase':
@@ -442,13 +451,14 @@ export function treeParents(tree: MasumelDoc): Map<string, string> {
 
 /**
  * 定型文より後ろに置くパネルの種類(「その他は最後」#203・定型文の後に自由な文 要件 §2)。
- * 下の画面へ進むパネル(「その他」など)・文字盤の入口・パターン作文の入口(#239 段 4)・builtin。
+ * 下の画面へ進むパネル(「その他」など)・文字盤の入口・パターン作文の入口(#239 段 4)・掲示板の入口(#239 段 7)・builtin。
  * 定型文を足すとき(編集画面・文字盤やパターン作文で作った文の登録)は、並びの最後に続くこのまとまりの前に入れる
  */
 export const TRAILING_PANEL_TYPES: readonly PanelDef['type'][] = [
   'screen',
   'keyboard',
   'pattern',
+  'bbs',
   'builtin',
 ]
 
@@ -480,7 +490,7 @@ export function fixedPanelLabels(_screen: ScreenDef, isRoot: boolean): string[] 
 }
 
 /**
- * 新しいパネルを入れる添字。定型文は、並びの最後に続く 下の画面へ進むパネル・文字盤の入口・パターン作文の入口の
+ * 新しいパネルを入れる添字。定型文は、並びの最後に続く 下の画面へ進むパネル・文字盤の入口・パターン作文の入口・掲示板の入口の
  * まとまりの前に入れる(「その他は最後」#203)。ほかの種類は末尾に足す
  */
 export function newPanelIndex(screen: ScreenDef, panel: PanelDef): number {
@@ -490,6 +500,17 @@ export function newPanelIndex(screen: ScreenDef, panel: PanelDef): number {
 /** 新しいパネルの既定。痛い場所の画面の定型文は、選んだあとに痛みの強さを選ぶ(今までの痛い場所の言葉と同じ) */
 export function newPanelDefaults(screenId: string, type: PanelDef['type']): Partial<PanelDef> {
   return type === 'phrase' && PAIN_SCREENS.includes(screenId) ? { ask: 'painIntensity' } : {}
+}
+
+/**
+ * 編集画面で掲示板のパネルに選べる板(#239 段 7)。libra が知っている板は、標準ツリーの板(masumel の STANDARD_BBS_BOARDS)。
+ * 板の名前は表示の言語のもの
+ */
+export function editorBbsBoards(loc: Locale): BbsBoard[] {
+  return STANDARD_BBS_BOARDS.map((board) => ({
+    id: board.id,
+    name: board.names[loc] ?? board.names.ja ?? board.id,
+  }))
 }
 
 /** 画面の説明。痛い場所の画面では、強さの付き方を出す */
@@ -537,7 +558,12 @@ function placeOf(issue: MasumelIssue): string {
 
 /** 検査で見つけたこと 1 つを、どこが・なぜ駄目かを書いた 1 つの文にする */
 export function describeIssue(issue: MasumelIssue): string {
-  const place = placeOf(issue)
+  // 掲示板のパネルの板のこと(detail.board)は、何番目の板かを場所に足す(#239 段 7)
+  const board = issue.detail?.board
+  const place =
+    board !== undefined
+      ? t('{place}{n} 番目の板の ', { place: placeOf(issue), n: Number(board) })
+      : placeOf(issue)
   const d = issue.detail ?? {}
   const key = String(d.key ?? '')
   const value = String(d.value ?? '')
@@ -578,6 +604,8 @@ export function describeIssue(issue: MasumelIssue): string {
     case 'posValue':
     case 'duplicatePos':
     case 'multipleRoots':
+    // caregiverMissing も esuna だけ(esuna の介助者メニューへの入口。masumel の仕様 9.6)
+    case 'caregiverMissing':
       return t(
         '{place}esuna のパネル定義の書き方があります。libra のパネル定義を選んでください。',
         {
@@ -634,7 +662,7 @@ export function describeIssue(issue: MasumelIssue): string {
       )
     case 'panelType':
       return t(
-        '{place}パネルの種類 {value} は、ありません。phrase・screen・keyboard・pattern・builtin・empty のどれかにしてください。',
+        '{place}パネルの種類 {value} は、ありません。phrase・screen・keyboard・pattern・bbs・builtin・empty のどれかにしてください。',
         { place, value },
       )
     case 'iconPattern':
@@ -645,6 +673,21 @@ export function describeIssue(issue: MasumelIssue): string {
           value,
         },
       )
+    case 'boardsCount':
+      return t(
+        '{place}掲示板の板が {count} 個あります。板は {min} 個から {max} 個までにしてください。',
+        { place, count: Number(d.count), min: Number(d.min), max: Number(d.max) },
+      )
+    case 'boardId':
+      return t(
+        '{place}id {value} は、掲示板の板の公開 ID の形ではありません。github-9731ab06 のように、小文字の英数字と、- と 16 進の 8 字で書きます。',
+        { place, value },
+      )
+    case 'duplicateBoard':
+      return t('{place}id {id} が、同じパネルのほかの板と重なっています。', {
+        place,
+        id: String(d.id ?? ''),
+      })
     case 'askValue':
       return t(
         '{place}ask の値 {value} は、ありません。libra で使えるのは painIntensity だけです。',

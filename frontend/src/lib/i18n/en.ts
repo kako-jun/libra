@@ -650,8 +650,8 @@ export const EN: Record<keyof typeof JA, string> = {
     '{place}The value {value} of {key} cannot be used. Start with a letter or digit, and use only letters, digits, -, _ and .',
   '{place}画面の id {value} が、ほかの画面と重なっています。画面の id は重ならないようにしてください。':
     '{place}The screen id {value} is the same as another screen. Each screen needs its own id.',
-  '{place}パネルの種類 {value} は、ありません。phrase・screen・keyboard・pattern・builtin・empty のどれかにしてください。':
-    '{place}There is no panel type {value}. Use phrase, screen, keyboard, pattern, builtin or empty.',
+  '{place}パネルの種類 {value} は、ありません。phrase・screen・keyboard・pattern・bbs・builtin・empty のどれかにしてください。':
+    '{place}There is no panel type {value}. Use phrase, screen, keyboard, pattern, bbs, builtin or empty.',
   '{place}絵の名前（icon）{value} は使えません。小文字の英数字と - だけで書いてください。':
     '{place}The picture name (icon) {value} cannot be used. Use only lowercase letters, digits and -.',
   '{place}ask の値 {value} は、ありません。libra で使えるのは painIntensity だけです。':
@@ -795,4 +795,24 @@ export const EN: Record<keyof typeof JA, string> = {
   '{place}esuna のパネル定義の書き方があります。libra のパネル定義を選んでください。':
     '{place}This is written the way an esuna panel file is. Choose a libra panel file.',
   '表示ラベルが空です。': 'The label is empty.',
+  // 掲示板(#239 段 7)
+  板を選ぶ: 'Choose a board',
+  掲示板: 'Message board',
+  '読む板を選んでください。': 'Choose the board to read.',
+  '読みたい投稿を選んでください。': 'Choose a post to read.',
+  読み直す: 'Read again',
+  読み込んでいます: 'Loading',
+  '読み込んでいます。': 'Loading.',
+  まだ投稿がありません: 'No posts yet',
+  'まだ投稿がありません。': 'There are no posts yet.',
+  いまは読めません: 'Cannot read it now',
+  'いまは読めません。通信できるときに「読み直す」を選んでください。':
+    'Cannot read it now. When there is a connection, choose "Read again".',
+  '{place}{n} 番目の板の ': '{place}board {n}: ',
+  '{place}掲示板の板が {count} 個あります。板は {min} 個から {max} 個までにしてください。':
+    '{place}The message board has {count} boards. Use {min} to {max} boards.',
+  '{place}id {value} は、掲示板の板の公開 ID の形ではありません。github-9731ab06 のように、小文字の英数字と、- と 16 進の 8 字で書きます。':
+    "{place}The id {value} is not in the form of a board's public id. Write it like github-9731ab06: lowercase letters and digits, then - and 8 hex digits.",
+  '{place}id {id} が、同じパネルのほかの板と重なっています。':
+    '{place}The id {id} is the same as another board of this panel.',
 }
