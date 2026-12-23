@@ -70,6 +70,7 @@ import {
   type SavedPanels,
 } from './lib/panelTree'
 import { describeRefusal, registerSentence, registerTargets } from './lib/sentenceRegister'
+import { PATTERN_SCREENS, composePatternSentence, patternSlotOf } from './lib/pattern'
 import type { MasumelDoc } from './lib/masumel'
 import { EMERGENCY_REPEAT_MS, canVibrate, playFeedback, type FeedbackEvent } from './lib/feedback'
 import { MORSE_MAX_HOLD_MS, createMorseInput } from './lib/morseInput'
@@ -100,6 +101,8 @@ import {
   runMenuAction,
   stepHistory as stepHistoryTransition,
   type HistoryEntry,
+  type PatternState,
+  type SentenceSource,
   type TransmissionEffect,
   type TransmissionState,
   type TransitionResult,
@@ -172,12 +175,16 @@ export function transmissionGuardFallbackMs(textLength: number): number {
   return Math.min(120_000, Math.max(15_000, 10_000 + textLength * 1_000))
 }
 
-/** 入力途中の文字列(文字盤の文)を画面上部に出す画面。できた文と登録する場所でも、扱っている文を見せる(#239 段 3) */
+/**
+ * 入力途中の文字列(文字盤の文)を画面上部に出す画面。できた文と登録する場所でも、扱っている文を見せる(#239 段 3)。
+ * パターン作文の段では、選んだ言葉でできていく文を出す(#239 段 4)
+ */
 const LETTER_SCREENS: ScreenId[] = [
   'letters',
   'lettersRow',
   SENTENCE_SCREEN,
   SENTENCE_REGISTER_SCREEN,
+  ...Object.values(PATTERN_SCREENS),
 ]
 
 // PR#16 Opus レビュー nit: <meta name="theme-color"> をテーマに追従させる。
@@ -349,6 +356,9 @@ export default function App() {
   const [inputTest, setInputTest] = createSignal(INITIAL_INPUT_TEST)
   const [pointerTest, setPointerTest] = createSignal(INITIAL_POINTER_TEST)
   const [letterText, setLetterText] = createSignal('')
+  // パターン作文の途中の状態と、できた文を作った道(#239 段 4)
+  const [pattern, setPattern] = createSignal<PatternState | null>(null)
+  const [sentenceSource, setSentenceSource] = createSignal<SentenceSource>('letters')
   // 痛みの強さの画面で使う、直前に選んだ痛い場所(Issue #12)
   const [painChoice, setPainChoice] = createSignal<PainChoice | undefined>(undefined)
   // 文字盤の文字段階で表示している行(LETTER_ROWS の添字)
@@ -377,6 +387,8 @@ export default function App() {
     letterText: letterText(),
     letterRow: letterRow(),
     painChoice: painChoice(),
+    pattern: pattern(),
+    sentenceSource: sentenceSource(),
     idleSteps,
   })
   /** 遷移結果の状態をシグナル・変数へ戻す。変わっていない項目は触らない(効果の再実行を防ぐ) */
@@ -396,6 +408,8 @@ export default function App() {
     if (letterText() !== next.letterText) setLetterText(next.letterText)
     if (letterRow() !== next.letterRow) setLetterRow(next.letterRow)
     if (painChoice() !== next.painChoice) setPainChoice(next.painChoice)
+    if (pattern() !== next.pattern) setPattern(next.pattern)
+    if (sentenceSource() !== next.sentenceSource) setSentenceSource(next.sentenceSource)
     idleSteps = next.idleSteps
   }
   // 最新の表示(message)に当たる履歴の位置。緊急の開始・解除で最新が空のときは -1
@@ -442,16 +456,18 @@ export default function App() {
   // 表示中のパネル定義(表示言語のもの)。画面の言葉・並び・「戻る」の行き先・題は、ここから決める
   const activeTree = createMemo(() => treeFor(savedPanels(), localeSignal()))
   const parentOf = (id: ScreenId) => parentScreen(id, activeTree(), localeSignal())
-  const currentMenu = createMemo(() =>
-    buildMenu(screen(), {
-      emergencyDetails: emergencyDetails(),
-      letterRow: letterRow(),
-      tree: activeTree(),
-      locale: localeSignal(),
-      morseEnabled: settings().morseEnabled,
-      pain: painChoice(),
-    }),
-  )
+  /** 画面を組み立てるときの状態(表示中メニューと、遷移先の先頭項目の読み上げで同じものを使う) */
+  const menuOptions = () => ({
+    emergencyDetails: emergencyDetails(),
+    letterRow: letterRow(),
+    tree: activeTree(),
+    locale: localeSignal(),
+    morseEnabled: settings().morseEnabled,
+    pain: painChoice(),
+    patternTyping: pattern()?.typing ?? undefined,
+    sentenceFromPattern: sentenceSource() === 'pattern',
+  })
+  const currentMenu = createMemo(() => buildMenu(screen(), menuOptions()))
 
   // 再起動で復元した緊急は、ブラウザが振動を許す(ユーザー操作を一度受ける)まで振動しない。
   // 案内の出し分け用。解除はブラウザ自身の判定(navigator.userActivation.hasBeenActive)に合わせ、
@@ -515,6 +531,8 @@ export default function App() {
         painLabel: painChoice()?.label,
         painFrom: painChoice()?.from,
         letterRowLabel: letterRows()[letterRow()]?.name,
+        sentenceFromPattern: sentenceSource() === 'pattern',
+        patternTyping: pattern()?.typing ?? undefined,
       },
       activeTree(),
       localeSignal(),
@@ -544,10 +562,32 @@ export default function App() {
     return layout.fill ? Math.max(0, layout.cols * layout.rows - currentMenu().length) : 0
   })
 
+  /**
+   * 画面上部に大きく出す文。文字盤では打った文、パターン作文の段のために開いた文字盤ではその段の言葉、
+   * パターン作文の段と、パターン作文から来た できた文・登録する場所では、選んだ言葉でできていく文(#239 段 4)
+   */
+  const stripText = createMemo(() => {
+    const current = screen()
+    const p = pattern()
+    if (p?.typing && (current === 'letters' || current === 'lettersRow')) {
+      return p.typed || t('文字を選んでください。')
+    }
+    const fromPattern =
+      patternSlotOf(current) !== undefined ||
+      ((current === SENTENCE_SCREEN || current === SENTENCE_REGISTER_SCREEN) &&
+        sentenceSource() === 'pattern')
+    if (fromPattern) {
+      return (
+        composePatternSentence(p?.slots ?? {}, localeSignal()) ||
+        t('選んだ言葉で、ここに文ができます。')
+      )
+    }
+    return letterText() || t('文字を選んでください。')
+  })
   // 入力途中の文字列は折り返して大きく出し、長くなっても直近の入力(末尾)が見えるようにする
   let letterOutputEl: HTMLOutputElement | undefined
   createEffect(() => {
-    letterText()
+    stripText()
     // 文字盤を離れると入力欄ごと破棄され、戻ると作り直されて先頭へ戻るので、画面遷移でも追う
     screen()
     if (letterOutputEl) letterOutputEl.scrollTop = letterOutputEl.scrollHeight
@@ -737,7 +777,8 @@ export default function App() {
     const unregister = registerAppBusy({
       busy: () =>
         computeBusy({
-          letterText: letterText(),
+          // パターン作文の段のために文字盤で打ちかけの言葉も、未送信の文として守る(#239 段 4)
+          letterText: letterText() + (pattern()?.typed ?? ''),
           morseText: morseText(),
           morseCode: morseView()?.code ?? '',
           morseHolding: morseHold() !== null,
@@ -788,14 +829,7 @@ export default function App() {
           // S4: 聴覚スキャンON時、遷移直後の先頭項目(通常下位画面では戻る)も読む。
           // 伝達の発話中なら、その読み上げは保留され伝達の終了後に読まれる(Issue #101)
           if (settings().auditoryScan) {
-            const first = buildMenu(effect.screen, {
-              emergencyDetails: emergencyDetails(),
-              letterRow: letterRow(),
-              tree: activeTree(),
-              locale: localeSignal(),
-              morseEnabled: settings().morseEnabled,
-              pain: painChoice(),
-            })[0]
+            const first = buildMenu(effect.screen, menuOptions())[0]
             if (first) announceScanItem(first.label)
           }
           break
@@ -1473,7 +1507,7 @@ export default function App() {
 
       <Show when={LETTER_SCREENS.includes(screen())}>
         <section class="letter-strip">
-          <output ref={letterOutputEl}>{letterText() || t('文字を選んでください。')}</output>
+          <output ref={letterOutputEl}>{stripText()}</output>
           <Show when={sentenceNote() ?? registerScreenNote()}>
             {(note) => (
               <p class="sentence-note" aria-live="polite">

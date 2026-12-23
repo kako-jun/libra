@@ -1,6 +1,6 @@
 format: masumel/1
 app: libra
-base: libra-standard/2
+base: libra-standard/3
 locale: en
 screens:
   - id: home
@@ -228,4 +228,5 @@ screens:
       - { type: phrase, id: test-result, label: Test results, text: "How were my test results?" }
   - id: myPhrases
     title: My words
-    panels: []
+    panels:
+      - { type: pattern, label: Build a sentence }

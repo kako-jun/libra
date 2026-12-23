@@ -668,8 +668,8 @@ export const EN: Record<keyof typeof JA, string> = {
     '{place}The value {value} of {key} cannot be used. Start with a letter or digit, and use only letters, digits, -, _ and .',
   '{place}画面の id {value} が、ほかの画面と重なっています。画面の id は重ならないようにしてください。':
     '{place}The screen id {value} is the same as another screen. Each screen needs its own id.',
-  '{place}パネルの種類 {value} は、ありません。phrase・screen・keyboard・builtin・empty のどれかにしてください。':
-    '{place}There is no panel type {value}. Use phrase, screen, keyboard, builtin or empty.',
+  '{place}パネルの種類 {value} は、ありません。phrase・screen・keyboard・pattern・builtin・empty のどれかにしてください。':
+    '{place}There is no panel type {value}. Use phrase, screen, keyboard, pattern, builtin or empty.',
   '{place}絵の名前（icon）{value} は使えません。小文字の英数字と - だけで書いてください。':
     '{place}The picture name (icon) {value} cannot be used. Use only lowercase letters, digits and -.',
   '{place}ask の値 {value} は、ありません。libra で使えるのは painIntensity だけです。':
@@ -790,4 +790,20 @@ export const EN: Record<keyof typeof JA, string> = {
   '端末に保存できなかったので、登録できませんでした。': 'It could not be saved on this device.',
   '空きマスのある画面がありません。介助者に「フレーズ」タブで空きを作ってもらってください。':
     'No screen has an empty cell. Ask your caregiver to make room in the Phrases tab.',
+  文を作る: 'Build a sentence',
+  何を: 'What',
+  どうしたい: 'What to do',
+  どれだけ: 'How much',
+  いつ: 'When',
+  どこ: 'Where',
+  '何のことか選んでください。': 'Choose what it is about.',
+  'どうしてほしいか選んでください。': 'Choose what you want done.',
+  'どれくらいか選んでください。': 'Choose how much.',
+  'いつか選んでください。': 'Choose when.',
+  'どこか選んでください。': 'Choose where.',
+  飛ばす: 'Skip',
+  文字盤で書く: 'Use the letter board',
+  いつを足す: 'Add when',
+  どこを足す: 'Add where',
+  '選んだ言葉で、ここに文ができます。': 'Your sentence appears here as you choose words.',
 }

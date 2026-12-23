@@ -5,8 +5,8 @@
 // - ホーム: 先頭に 緊急・もう一度・はい・いいえ(位置と時間は構造で守る)
 // - ホーム以外の画面: 先頭に 戻る・緊急
 // - 文字盤の行を選ぶ画面: モールスを使う設定のときだけ、最後にモールスの入口(#239 段 3。それまではホームの「その他」)
-// 中身をアプリが作る画面(緊急の詳細・緊急を解除・痛みの強さ・文字盤の行と文字・モールス・できた文と登録する場所)は、
-// ここで組み立てる。
+// 中身をアプリが作る画面(緊急の詳細・緊急を解除・痛みの強さ・文字盤の行と文字・モールス・できた文と登録する場所・
+// パターン作文の段)は、ここで組み立てる。
 // 正本: docs/requirements.md §2, §4 / docs/menu-tree.md
 
 import { currentLocale, t, tx, type Locale } from './i18n'
@@ -21,6 +21,14 @@ import {
 } from './panelTree'
 import { isTileIconKey } from './iconKeys'
 import { registerTargets } from './sentenceRegister'
+import {
+  PATTERN_CHAIN,
+  PATTERN_LAST_SCREEN,
+  PATTERN_OPTIONS,
+  PATTERN_SCREENS,
+  patternSlotOf,
+  type PatternSlot,
+} from './pattern'
 
 export type Tone = 'neutral' | 'urgent'
 
@@ -42,6 +50,12 @@ export const APP_SCREEN_IDS = [
   'morse',
   SENTENCE_SCREEN,
   SENTENCE_REGISTER_SCREEN,
+  // パターン作文の段(#239 段 4)。入口はパネル定義の pattern パネル
+  PATTERN_SCREENS.what,
+  PATTERN_SCREENS.action,
+  PATTERN_SCREENS.amount,
+  PATTERN_SCREENS.when,
+  PATTERN_SCREENS.where,
 ] as const
 export type AppScreenId = (typeof APP_SCREEN_IDS)[number]
 
@@ -89,6 +103,11 @@ export const PATIENT_SCREEN_IDS: readonly ScreenId[] = [
   'questionsMain',
   'questionsMore',
   MY_PHRASES_SCREEN,
+  PATTERN_SCREENS.what,
+  PATTERN_SCREENS.action,
+  PATTERN_SCREENS.amount,
+  PATTERN_SCREENS.when,
+  PATTERN_SCREENS.where,
   'letters',
   'lettersRow',
   SENTENCE_SCREEN,
@@ -115,6 +134,14 @@ export type ActionId =
   | { type: 'sentenceReadAloud' }
   /** できた文を、その画面の定型文に登録する */
   | { type: 'sentenceRegister'; screen: ScreenId }
+  /** パターン作文を始める(#239 段 4)。選んだ言葉を消して、最初の段(何を)へ進む */
+  | { type: 'patternStart' }
+  /** パターン作文の段で言葉を選ぶ。選んだら次の段(最後の段なら、できた文)へ進む */
+  | { type: 'patternChoose'; slot: PatternSlot; word: string }
+  /** パターン作文の段を飛ばす(その段に何も入れずに次へ進む) */
+  | { type: 'patternSkip'; slot: PatternSlot }
+  /** パターン作文の段の言葉を、文字盤で書く(その段だけ) */
+  | { type: 'patternType'; slot: PatternSlot }
   /** パネル定義の空きマス(empty)。押しても何も起きず、スキャンの枠も止まらない(isScanStop) */
   | { type: 'empty' }
 
@@ -182,11 +209,23 @@ function isKeyboardPanel(panel: PanelDef): boolean {
   return panel.type === 'keyboard' || (panel.type === 'builtin' && panel.name === 'letters')
 }
 
+/** パターン作文の入口(pattern)を持つ画面のうち、ホームから最初にたどり着く画面(#239 段 4) */
+function patternEntryScreen(tree: MasumelDoc): ScreenId | undefined {
+  for (const id of ['home', ...treeParents(tree).keys()]) {
+    if (findScreen(tree, id)?.panels.some((panel) => panel.type === 'pattern')) return id
+  }
+  return undefined
+}
+
 /**
  * 「戻る」の行き先。パネル定義の画面は木の親(その画面へ進むパネルを持つ画面)。中身をアプリが作る画面は:
  * 緊急の詳細 → ホーム、緊急を解除 → 緊急の詳細、文字盤の文字 → 文字盤の行、文字盤の行 → 文字盤の入口のある画面、
  * できた文 → 文字盤の行(打った文は残るので、直してもう一度確定できる)、登録する場所 → できた文、
- * モールス → 文字盤の行、痛みの強さ → 痛い場所(実際は App が、場所を選んだ画面 PainChoice.from へ戻す)。
+ * モールス → 文字盤の行、痛みの強さ → 痛い場所(実際は App が、場所を選んだ画面 PainChoice.from へ戻す)、
+ * パターン作文の段(#239 段 4): 何を → パターン作文の入口のある画面、どうしたい → 何を、どれだけ → どうしたい、
+ * いつ・どこ → できた文。
+ * パターン作文から来た できた文 → どれだけ、その段のために開いた文字盤の行 → その段 は、状態で決まるので
+ * runMenuAction(lib/transmission.ts)とパンくず(buildScreenBreadcrumb の dynamic)が決める。
  * 行き先の画面がパネル定義に無いときはホーム
  */
 export function parentScreen(screen: ScreenId, tree?: MasumelDoc, loc?: Locale): ScreenId {
@@ -209,7 +248,14 @@ export function parentScreen(screen: ScreenId, tree?: MasumelDoc, loc?: Locale):
       return SENTENCE_SCREEN
     case 'painIntensity':
       return inTree('painLocation')
+    case PATTERN_SCREENS.what:
+      return patternEntryScreen(doc) ?? 'home'
+    case PATTERN_SCREENS.when:
+    case PATTERN_SCREENS.where:
+      return SENTENCE_SCREEN
   }
+  const slot = patternSlotOf(screen)
+  if (slot) return PATTERN_SCREENS[PATTERN_CHAIN[PATTERN_CHAIN.indexOf(slot) - 1]]
   return treeParents(doc).get(screen) ?? 'home'
 }
 
@@ -231,6 +277,11 @@ export const SCREEN_TITLES: Record<AppScreenId, string> = {
   morse: 'モールス入力',
   [SENTENCE_SCREEN]: 'できた文',
   [SENTENCE_REGISTER_SCREEN]: '登録する場所',
+  [PATTERN_SCREENS.what]: '何を',
+  [PATTERN_SCREENS.action]: 'どうしたい',
+  [PATTERN_SCREENS.amount]: 'どれだけ',
+  [PATTERN_SCREENS.when]: 'いつ',
+  [PATTERN_SCREENS.where]: 'どこ',
 }
 
 /** 画面の題。中身をアプリが作る画面は現在の言語の辞書で、パネル定義の画面はファイルの title */
@@ -263,14 +314,27 @@ export interface BreadcrumbItem {
 /** 現在地をホームからの親子経路として表示する。親は parentScreen(パネル定義の木)から導く */
 export function buildScreenBreadcrumb(
   screen: ScreenId,
-  dynamic?: { painLabel?: string; painFrom?: ScreenId; letterRowLabel?: string },
+  dynamic?: {
+    painLabel?: string
+    painFrom?: ScreenId
+    letterRowLabel?: string
+    /** できた文(と登録する場所)を、パターン作文から開いたか(#239 段 4)。親を どれだけ にする */
+    sentenceFromPattern?: boolean
+    /** パターン作文の段のために文字盤を開いているときの段(#239 段 4)。文字盤の行の親をその段にする */
+    patternTyping?: PatternSlot
+  },
   tree?: MasumelDoc,
   loc?: Locale,
 ): BreadcrumbItem[] {
+  const parentOf = (id: ScreenId): ScreenId => {
+    if (id === SENTENCE_SCREEN && dynamic?.sentenceFromPattern) return PATTERN_LAST_SCREEN
+    if (id === 'letters' && dynamic?.patternTyping) return PATTERN_SCREENS[dynamic.patternTyping]
+    return parentScreen(id, tree, loc)
+  }
   const path: ScreenId[] = [screen]
   let current = screen
   while (current !== 'home' && path.length < 64) {
-    current = parentScreen(current, tree, loc)
+    current = parentOf(current)
     path.unshift(current)
   }
   const items: BreadcrumbItem[] = path.map((id, index) =>
@@ -329,6 +393,11 @@ export const SCREEN_GUIDANCE: Record<ScreenId, string> = {
   lettersRow: '入力する文字を選んでください。',
   [SENTENCE_SCREEN]: 'できた文をどうするか選んでください。',
   [SENTENCE_REGISTER_SCREEN]: '定型文を置く画面を選んでください。',
+  [PATTERN_SCREENS.what]: '何のことか選んでください。',
+  [PATTERN_SCREENS.action]: 'どうしてほしいか選んでください。',
+  [PATTERN_SCREENS.amount]: 'どれくらいか選んでください。',
+  [PATTERN_SCREENS.when]: 'いつか選んでください。',
+  [PATTERN_SCREENS.where]: 'どこか選んでください。',
   morse: '短押し・長押しで文字を入力します。',
 }
 
@@ -443,6 +512,10 @@ export interface MenuOptions {
   emergencyDetails?: readonly string[]
   /** 文字盤の文字段階(lettersRow)で表示する行の添字(LETTER_ROWS)。省略時は先頭の行 */
   letterRow?: number
+  /** パターン作文の段のために文字盤を開いているときの段(#239 段 4)。文字盤の中のモールスの入口を出さない */
+  patternTyping?: PatternSlot
+  /** できた文を、パターン作文から開いたか(#239 段 4)。できた文の最後に いつを足す・どこを足す を出す */
+  sentenceFromPattern?: boolean
 }
 
 /** 互換の名前(HomeMenuOptions)。中身は MenuOptions と同じ */
@@ -486,6 +559,16 @@ function panelItem(
       return navigate(`${kebab(panel.to)}-nav`, panel.label, panel.to, { ...options, icon })
     case 'keyboard':
       return navigate('letters-nav', panel.label, 'letters', { ...options, icon })
+    case 'pattern':
+      // パターン作文の入口(#239 段 4)。押すと、選んだ言葉を消して最初の段(何を)へ進む。
+      // 予告には段の名前(何を・どうしたい・どれだけ)を出す
+      return {
+        id: 'pattern-start',
+        label: panel.label,
+        ...(icon ? { icon } : {}),
+        action: { type: 'patternStart' },
+        preview: previewText(PATTERN_CHAIN.map((slot) => tx(SCREEN_TITLES[PATTERN_SCREENS[slot]]))),
+      }
     case 'builtin':
       // 描く builtin は letters(文字盤の入口)だけ(visiblePanels で絞ってある)
       return navigate('letters-nav', panel.label, 'letters', { ...options, icon })
@@ -643,7 +726,9 @@ export function buildLettersMenu(options: MenuOptions = {}): MenuItem[] {
     { id: 'backspace', label: t('1字消す'), action: { type: 'letterBackspace' } },
     ...rowItems,
     { id: 'commit', label: t('確定'), action: { type: 'letterCommit' } },
-    ...(options.morseEnabled
+    // パターン作文の段のために開いた文字盤(#239 段 4)では、モールスの入口を出さない(空きマス)。
+    // モールスで打った文は普段の文字盤の文になり、その段に入らないため
+    ...(options.morseEnabled && !options.patternTyping
       ? [navigate('morse-nav', t('モールス'), 'morse', { icon: 'morse' })]
       : []),
   ])
@@ -653,9 +738,11 @@ export function buildLettersMenu(options: MenuOptions = {}): MenuItem[] {
  * できた文(#239 段 3。設計 §4.2): 戻る / 緊急 / 伝える / 定型文に登録 / 読み上げる。
  * 文字盤の「確定」の次に来る。伝えるのは今までの「確定」と同じ伝達で、いちばん先に置く。
  * 「戻る」は文字盤の行へ戻る(打った文は消さない。設計の「作り直す」)。
- * BBS に書く(段 8)は、定型文に登録 と 読み上げる の間に入る
+ * BBS に書く(段 8)は、定型文に登録 と 読み上げる の間に入る。
+ * パターン作文から来たとき(#239 段 4)だけ、最後に いつを足す・どこを足す を出す(設計 §4.3 の「必要なら
+ * 『いつ』『どこ』を足せる」)。伝える・定型文に登録・読み上げる の位置は変わらない
  */
-export function buildSentenceMenu(): MenuItem[] {
+export function buildSentenceMenu(options: MenuOptions = {}): MenuItem[] {
   return subScreen([
     { id: 'sentence-tell', label: t('伝える'), action: { type: 'sentenceTell' } },
     {
@@ -664,6 +751,39 @@ export function buildSentenceMenu(): MenuItem[] {
       action: { type: 'navigate', screen: SENTENCE_REGISTER_SCREEN },
     },
     { id: 'sentence-read-aloud', label: t('読み上げる'), action: { type: 'sentenceReadAloud' } },
+    ...(options.sentenceFromPattern
+      ? [
+          {
+            id: 'pattern-add-when',
+            label: t('いつを足す'),
+            action: { type: 'navigate', screen: PATTERN_SCREENS.when } as ActionId,
+          },
+          {
+            id: 'pattern-add-where',
+            label: t('どこを足す'),
+            action: { type: 'navigate', screen: PATTERN_SCREENS.where } as ActionId,
+          },
+        ]
+      : []),
+  ])
+}
+
+/**
+ * パターン作文の段(#239 段 4。設計 §4.3): 戻る / 緊急 / 選択肢 4 つ / 飛ばす / 文字盤で書く(8 マス)。
+ * 選択肢は言語ごとにアプリが持つ(lib/pattern.ts)。「飛ばす」と「文字盤で書く」は、どの段も最後の 2 マス
+ */
+export function buildPatternStepMenu(slot: PatternSlot, options: MenuOptions = {}): MenuItem[] {
+  const loc = options.locale ?? currentLocale()
+  return subScreen([
+    ...PATTERN_OPTIONS[loc][slot].map(
+      (option): MenuItem => ({
+        id: `pattern-${slot}-${option.id}`,
+        label: option.label,
+        action: { type: 'patternChoose', slot, word: option.word },
+      }),
+    ),
+    { id: 'pattern-skip', label: t('飛ばす'), action: { type: 'patternSkip', slot } },
+    { id: 'pattern-type', label: t('文字盤で書く'), action: { type: 'patternType', slot } },
   ])
 }
 
@@ -713,7 +833,7 @@ export function buildMenu(screen: ScreenId, options: MenuOptions = {}): MenuItem
     case 'letters':
       return buildLettersMenu(options)
     case SENTENCE_SCREEN:
-      return buildSentenceMenu()
+      return buildSentenceMenu(options)
     case SENTENCE_REGISTER_SCREEN:
       return buildSentenceRegisterMenu(options)
     case 'lettersRow':
@@ -721,6 +841,8 @@ export function buildMenu(screen: ScreenId, options: MenuOptions = {}): MenuItem
     case 'morse':
       return buildMorseMenu()
   }
+  const slot = patternSlotOf(screen)
+  if (slot) return buildPatternStepMenu(slot, options)
   const def = findScreen(resolveTree(options.tree, options.locale), screen)
   // パネル定義に無い画面(読み込み直す前の古い画面など)は、戻る・緊急だけにする(ホームなら固定マスだけ)
   if (!def) return buildTreeScreen({ id: screen, title: '', panels: [] }, options)

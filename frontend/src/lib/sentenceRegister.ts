@@ -1,10 +1,11 @@
-// 文字盤で作った文を、パネル定義の定型文に登録する(Issue #239 段 3。設計 §4.2.1)。副作用は持たない。
+// 文字盤やパターン作文で作った文を、パネル定義の定型文に登録する(Issue #239 段 3・段 4。設計 §4.2.1)。副作用は持たない。
 // 保存(saveSavedPanel)と画面の切り替えは App が行う。
 // - 置き場所の候補: 空きマスのある画面。「私の言葉」(myPhrases)を先頭に、ホームから近い順に 6 つまで。
 //   ホーム・ホームの「その他」・痛い場所の画面は並べない(フレーズ編集の対象と同じ考え方。痛い場所の定型文は
 //   痛みの強さの段を通る決まりがある)
 // - 置く場所: 空きマス(empty)があれば、その画面の最初の空きマスに置き換える。無ければ、並びの最後に続く
-//   下の画面へ進むパネル(「その他」など)・文字盤の入口(keyboard)・builtin のまとまりの前に足す
+//   下の画面へ進むパネル(「その他」など)・文字盤の入口(keyboard)・パターン作文の入口(pattern)・builtin の
+//   まとまりの前に足す
 //   (まとまりが無ければ並びの最後)
 // - 登録した定型文に赤フラグ(urgent)は付けない(赤フラグは介助者だけが付ける。仕様 8.2)
 // 正本: docs/requirements.md §4.6.1
@@ -19,6 +20,7 @@ import {
   findScreen,
   newPhraseId,
   panelCapacity,
+  trailingStart,
   treeParents,
 } from './panelTree'
 import {
@@ -117,18 +119,13 @@ export function phraseLabelFor(text: string): string {
   return `${chars.slice(0, PHRASE_LABEL_MAX - 1).join('')}…`
 }
 
-/** 定型文より後ろに置くパネルの種類(その他・文字盤・モールスなど) */
-const TRAILING_TYPES: readonly PanelDef['type'][] = ['screen', 'keyboard', 'builtin']
-
 /** 定型文を置く位置(その画面のパネルの添字)と、置き換えるか(空きマス)を決める */
 function placeIn(panels: readonly PanelDef[]): { index: number; replace: boolean } {
   const empty = panels.findIndex((p) => p.type === 'empty')
   if (empty >= 0) return { index: empty, replace: true }
   // 「その他は最後」(#203)・定型文の後に自由な文(要件 §2): 最後に続く、下の画面へ進むパネル・
-  // 文字盤の入口・builtin のまとまりの前に入れる
-  let index = panels.length
-  while (index > 0 && TRAILING_TYPES.includes(panels[index - 1].type)) index--
-  return { index, replace: false }
+  // 文字盤の入口・パターン作文の入口・builtin のまとまりの前に入れる
+  return { index: trailingStart(panels), replace: false }
 }
 
 /**

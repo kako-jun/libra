@@ -1,5 +1,7 @@
 // パネル定義(形式 masumel/1)の型・検査・YAML への書き出し(Issue #239 段 2)。
 // 仕様の正本は kako-jun/masumel の docs/spec.ja.md(コミット 4ffe395 の時点)。
+// パネルの種類 pattern(パターン作文の入口。#239 段 4)は、仕様 §13 が「後の版で中身を決めて足す」としている種類で、
+// libra が先に足した。書けるキーは keyboard と同じ(type・label・icon)。仕様の側にも同じ内容を足す。
 //
 // このモジュールは libra の画面や文言に依らない(i18n も import しない)。検査の結果は、
 // 文ではなく「どこで・何が」の形(MasumelIssue)で返し、読める文にするのは呼び出し側
@@ -18,7 +20,7 @@
 /** 形式の名前と版 */
 export const MASUMEL_FORMAT = 'masumel/1'
 
-export const PANEL_TYPES = ['phrase', 'screen', 'keyboard', 'builtin', 'empty'] as const
+export const PANEL_TYPES = ['phrase', 'screen', 'keyboard', 'pattern', 'builtin', 'empty'] as const
 export type PanelType = (typeof PANEL_TYPES)[number]
 
 export interface PhrasePanel {
@@ -44,6 +46,13 @@ export interface KeyboardPanel {
   icon?: string
 }
 
+/** パターン作文の入口(#239 段 4)。段と選択肢はアプリが作る */
+export interface PatternPanel {
+  type: 'pattern'
+  label: string
+  icon?: string
+}
+
 export interface BuiltinPanel {
   type: 'builtin'
   name: string
@@ -55,7 +64,13 @@ export interface EmptyPanel {
   type: 'empty'
 }
 
-export type PanelDef = PhrasePanel | ScreenPanel | KeyboardPanel | BuiltinPanel | EmptyPanel
+export type PanelDef =
+  | PhrasePanel
+  | ScreenPanel
+  | KeyboardPanel
+  | PatternPanel
+  | BuiltinPanel
+  | EmptyPanel
 
 export interface ScreenDef {
   id: string
@@ -110,6 +125,7 @@ const PANEL_KEYS: Record<PanelType, readonly string[]> = {
   phrase: ['type', 'id', 'label', 'text', 'ask', 'urgent', 'icon'],
   screen: ['type', 'to', 'label', 'icon'],
   keyboard: ['type', 'label', 'icon'],
+  pattern: ['type', 'label', 'icon'],
   builtin: ['type', 'name', 'label', 'icon'],
   empty: ['type'],
 }
@@ -118,6 +134,7 @@ const PANEL_REQUIRED: Record<PanelType, readonly string[]> = {
   phrase: ['type', 'id', 'label', 'text'],
   screen: ['type', 'to', 'label'],
   keyboard: ['type', 'label'],
+  pattern: ['type', 'label'],
   builtin: ['type', 'name', 'label'],
   empty: ['type'],
 }
@@ -572,6 +589,12 @@ function checkPanel(
       ok = icon() && ok
       if (!ok) return null
       return withIcon<KeyboardPanel>({ type, label: raw.label as string })
+    }
+    case 'pattern': {
+      ok = text('label') && ok
+      ok = icon() && ok
+      if (!ok) return null
+      return withIcon<PatternPanel>({ type, label: raw.label as string })
     }
     case 'builtin': {
       const names = [...LIBRA_BUILTIN_NAMES, ...LIBRA_RESERVED_NAMES] as readonly string[]
