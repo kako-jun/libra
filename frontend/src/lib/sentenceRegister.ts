@@ -170,6 +170,36 @@ export function registerSentence(
   return { ok: true, doc: checked.doc, panel }
 }
 
+/**
+ * 登録した定型文(registerSentence で保存したもの)を、「パネル」タブの保存していない変更(下書き)にも足す。
+ * 下書きを保存したときに、本人が登録した定型文を消さないため。下書きは検査を通っていないこともある
+ * (介助者が直している途中)ので、ここでは検査しない(保存のときに編集画面が検査する)。
+ * 同じ文が下書きの同じ画面にもうあれば、下書きをそのまま返す。
+ * 下書きに同じ画面が無い・空きが無いときは null(置けない。呼ぶ側は下書きを捨てて介助者に知らせる)
+ */
+export function mergeRegistered(
+  draft: MasumelDoc,
+  screenId: string,
+  panel: PhrasePanel,
+): MasumelDoc | null {
+  const screen = findScreen(draft, screenId)
+  if (!screen) return null
+  if (screen.panels.some((p) => p.type === 'phrase' && p.text.trim() === panel.text.trim())) {
+    return draft
+  }
+  if (!hasRoom(screen)) return null
+  const id = screen.panels.some((p) => p.type === 'phrase' && p.id === panel.id)
+    ? newPhraseId(draft, screenId)
+    : panel.id
+  const { index, replace } = placeIn(screen.panels)
+  const panels = [...screen.panels]
+  panels.splice(index, replace ? 1 : 0, { ...panel, id })
+  return {
+    ...draft,
+    screens: draft.screens.map((s) => (s.id === screenId ? { ...s, panels } : s)),
+  }
+}
+
 /** 登録しなかった理由を、本人と介助者が読める 1 つの文にする(文の下の一行に出し、読み上げる) */
 export function describeRefusal(reason: RegisterRefusal, screenName: string): string {
   switch (reason) {

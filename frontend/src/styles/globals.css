@@ -1547,12 +1547,35 @@ h1[data-fit='wrap'] {
   --mm-fixed-bg: var(--caregiver-action-disabled-bg);
   --mm-fixed-text: var(--caregiver-action-disabled-text);
   --mm-urgent-bg: var(--tile-urgent-bg);
+  /* libra のテーマには、注意の色(caregiver-status-warn)が 1 つしかない。エラーと警告は、色ではなく
+     編集画面の見出し(「保存できない理由」「注意（このまま保存できます）」)で見分ける */
   --mm-error: var(--caregiver-status-warn-text);
   --mm-error-bg: var(--caregiver-status-warn-bg);
   --mm-warn: var(--caregiver-status-warn-text);
   --mm-warn-bg: var(--caregiver-status-warn-bg);
   font-size: 1rem;
   line-height: 1.4;
+}
+
+/* #239 段 5: 本人が定型文を登録して、保存していない変更を捨てたときの知らせ(編集画面の上) */
+.panels-dropped-draft {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 10px 8px 12px;
+  color: var(--caregiver-status-warn-text);
+  background: var(--caregiver-status-warn-bg);
+}
+
+.panels-dropped-draft > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.panels-dropped-draft > .caregiver-action {
+  align-self: flex-end;
+  min-height: 48px;
 }
 
 /* Issue #6: 押下時間の下限があるとき、押している間の進み具合を画面上端に出す。

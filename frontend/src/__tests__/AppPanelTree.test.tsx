@@ -260,3 +260,22 @@ describe('検査を通らない保存値(Issue #239 段 2 レビュー)', () => 
     expect(tileLabels(container)).toContain('私の言葉')
   })
 })
+
+describe('#239 段 5: 変えられない定型文を中に持つ画面は消せない', () => {
+  it('ホーム › 返事 には「消す」が出ず、理由を言う。返事の 続けて・やめて・変えて は消えない', () => {
+    const { container } = render(() => <App />)
+    openCaregiverMenu(container)
+    const editor = openPanelEditor(container)
+    editorOpenScreen(editor, 'ホーム')
+    editorOpenPanel(editor, '返事')
+    expect(editor.querySelector('.mm-remove')).toBeNull()
+    expect(editor.querySelector('.mm-remove-locked')?.textContent).toBe(
+      '行き先の画面か、行き先の下にある画面に、変えられないパネルがあるので、このパネルは消せません。',
+    )
+    // 変えられない定型文の無い画面へ進むパネル(要望)は消せる
+    editorOpenScreen(editor, 'ホーム')
+    editorOpenPanel(editor, '要望')
+    expect(editor.querySelector('.mm-remove')).not.toBeNull()
+    expect(editor.querySelector('.mm-remove-locked')).toBeNull()
+  })
+})

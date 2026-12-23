@@ -11,6 +11,7 @@ import { standardTree } from '../lib/panelTree'
 import { buildMenu, type ScreenId } from '../lib/menus'
 import {
   breadcrumb,
+  editorScreenPath,
   isEmergency,
   isHome,
   setSettings,
@@ -201,9 +202,7 @@ describe('S6-06: パネルの編集画面の画面の一覧に、新しい 6 グ
         draft={{ get: () => null, set: () => {} }}
       />
     ))
-    const names = Array.from(container.querySelectorAll('.mm-screen-button')).map((el) =>
-      el.getAttribute('aria-label'),
-    )
+    const names = Array.from(container.querySelectorAll('.mm-screen-button')).map(editorScreenPath)
     // 画面の一覧の名前は、ホームからの道順(Issue #239 段 5)
     const pathOf = (id: string) =>
       screenOutline(tree)

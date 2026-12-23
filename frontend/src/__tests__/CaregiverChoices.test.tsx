@@ -27,6 +27,7 @@ import {
   editorOpenPanel,
   editorOpenScreen,
   editorPanelLabels,
+  editorScreenPath,
   menuOpen,
   openCaregiverMenu,
   radioByName,
@@ -465,7 +466,7 @@ describe('Issue #145・#239 段 5: パネルの編集画面の画面の一覧', 
       return [
         Number(li.style.getPropertyValue('--mm-depth')),
         button.querySelector('.mm-row-label')?.textContent ?? '',
-        button.getAttribute('aria-label') ?? '',
+        editorScreenPath(button),
       ]
     })
 
@@ -502,6 +503,10 @@ describe('Issue #145・#239 段 5: パネルの編集画面の画面の一覧', 
       [3, 'その他', 'その他 › 聞きたい › その他'],
       [2, '私の言葉', 'その他 › 私の言葉'],
     ])
+    // 読み上げ名は、道順のあとにパネルの数も言う
+    expect(editor(container).querySelector('.mm-screen-button')?.getAttribute('aria-label')).toBe(
+      'ホーム（パネル 4 / 4）',
+    )
     // 段 2 より前のまとまりの画面は、どれも一覧にある
     for (const group of PHRASE_GROUPS) expect(groupLabel(group), group).toBeTruthy()
   })

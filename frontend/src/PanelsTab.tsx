@@ -8,6 +8,7 @@
 // - 足せるパネルの種類(定型文・下の画面・文字盤・パターン作文。builtin は足せない)
 // - 新しい定型文を入れる位置(「その他は最後」#203)と、痛い場所の画面の既定(痛みの強さの段)と説明
 // - 文字数の上限(表示名 20 字・伝える文 100 字)
+import { Show } from 'solid-js'
 import { PanelEditor, type DraftStore } from 'masumel/editor'
 import type { MasumelDoc } from 'masumel'
 import {
@@ -34,33 +35,55 @@ export interface PanelsTabProps {
   save: (doc: MasumelDoc | null) => boolean
   /** 保存していない変更の置き場(介助者メニューを閉じても残す) */
   draft: DraftStore
+  /**
+   * 本人が定型文を登録したとき、保存していない変更に置けなかったので変更を捨てた、という知らせ。
+   * 無ければ null。編集画面の上に、介助者が「わかった」を押すまで出す
+   */
+  droppedNote?: string | null
+  onDismissDropped?: () => void
 }
 
 export default function PanelsTab(props: PanelsTabProps) {
   return (
-    <PanelEditor
-      app="libra"
-      uiLocale={props.locale}
-      doc={props.tree}
-      standard={standardTree(props.locale)}
-      check={checkPanels}
-      describe={describeIssue}
-      save={props.save}
-      fixedLabels={fixedPanelLabels}
-      isLocked={isLockedPanel}
-      addableTypes={['phrase', 'screen', 'keyboard', 'pattern']}
-      urgent
-      asks={(screenId) =>
-        PAIN_SCREENS.includes(screenId)
-          ? [{ name: 'painIntensity', label: t('選んだあとに、痛みの強さを選ぶ') }]
-          : []
-      }
-      newPanelDefaults={newPanelDefaults}
-      insertIndex={newPanelIndex}
-      limits={{ label: PHRASE_LABEL_MAX, text: PHRASE_TEXT_MAX, title: PHRASE_LABEL_MAX }}
-      screenNote={editorScreenNote}
-      panelNotes={editorPanelNotes}
-      draft={props.draft}
-    />
+    <>
+      <Show when={props.droppedNote}>
+        {(note) => (
+          <div class="panels-dropped-draft" role="status">
+            <p>{note()}</p>
+            <button
+              type="button"
+              class="caregiver-action panels-dropped-dismiss"
+              onClick={() => props.onDismissDropped?.()}
+            >
+              {t('わかった')}
+            </button>
+          </div>
+        )}
+      </Show>
+      <PanelEditor
+        app="libra"
+        uiLocale={props.locale}
+        doc={props.tree}
+        standard={standardTree(props.locale)}
+        check={checkPanels}
+        describe={describeIssue}
+        save={props.save}
+        fixedLabels={fixedPanelLabels}
+        isLocked={isLockedPanel}
+        addableTypes={['phrase', 'screen', 'keyboard', 'pattern']}
+        urgent
+        asks={(screenId) =>
+          PAIN_SCREENS.includes(screenId)
+            ? [{ name: 'painIntensity', label: t('選んだあとに、痛みの強さを選ぶ') }]
+            : []
+        }
+        newPanelDefaults={newPanelDefaults}
+        insertIndex={newPanelIndex}
+        limits={{ label: PHRASE_LABEL_MAX, text: PHRASE_TEXT_MAX, title: PHRASE_LABEL_MAX }}
+        screenNote={editorScreenNote}
+        panelNotes={editorPanelNotes}
+        draft={props.draft}
+      />
+    </>
   )
 }

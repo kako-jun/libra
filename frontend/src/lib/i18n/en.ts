@@ -770,6 +770,9 @@ export const EN: Record<keyof typeof JA, string> = {
   '端末に保存できなかったので、登録できませんでした。': 'It could not be saved on this device.',
   '空きマスのある画面がありません。介助者に「パネル」タブで空きを作ってもらってください。':
     'No screen has a free cell. Ask a caregiver to make room in the "Panels" tab.',
+  '本人が「{labels}」を登録しましたが、保存していなかった変更には置く場所が無かったので、保存していなかった変更を捨てました。登録した言葉は保存してあります。必要なら、もう一度直してください。':
+    'The person saved "{labels}", but the changes that were not saved had no room for it, so those changes were thrown away. The saved words are kept. If needed, make the changes again.',
+  わかった: 'OK',
   文を作る: 'Build a sentence',
   何を: 'What',
   どうしたい: 'What to do',

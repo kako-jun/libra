@@ -272,11 +272,18 @@ export function editorToScreens(editor: HTMLElement): void {
   expect(editor.querySelector('.mm-screens'), '画面の一覧').toBeTruthy()
 }
 
+/**
+ * 画面の一覧の行の道順。行の読み上げ名は「道順(パネル n / 上限)」なので、最後の括弧を外す
+ * (日本語は全角の括弧、英語は半角の括弧)
+ */
+export const editorScreenPath = (button: Element): string =>
+  (button.getAttribute('aria-label') ?? '').replace(/(（[^（]*）| \([^(]*\))$/, '')
+
 /** 画面の一覧から、ホームからの道順(例「要望 › その他」。ホームは「ホーム」)の画面を開く */
 export function editorOpenScreen(editor: HTMLElement, path: string): void {
   editorToScreens(editor)
   const button = Array.from(editor.querySelectorAll<HTMLElement>('.mm-screen-button')).find(
-    (b) => b.getAttribute('aria-label') === path,
+    (b) => editorScreenPath(b) === path,
   )
   expect(button, `画面「${path}」`).toBeTruthy()
   fireEvent.click(button as HTMLElement)

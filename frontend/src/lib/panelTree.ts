@@ -570,7 +570,9 @@ export function describeIssue(issue: MasumelIssue): string {
         place,
         key,
       })
-    // 次の 5 つは esuna の規則で、libra の検査では出ない(esuna のファイルは appMismatch で最初に止める)
+    // 次の 5 つは esuna の規則で、libra の検査では出ない(esuna のファイルは appMismatch で最初に止める)。
+    // multipleRoots も esuna だけ: libra のルートは id が home の画面なので、home が 2 つあっても
+    // masumel の検査は duplicateScreen だけを返す
     case 'kindValue':
     case 'appPanelType':
     case 'posValue':

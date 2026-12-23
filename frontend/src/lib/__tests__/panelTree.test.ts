@@ -7,6 +7,8 @@ import enRaw from '../../../../docs/masumel/libra-standard.en.yaml?raw'
 import { LOCALES, setLocale, translateIn, type Locale } from '../i18n'
 import {
   LIBRA_RESERVED_NAMES,
+  canRemovePanel,
+  removePanel,
   serializeMasumel,
   type MasumelIssue,
   type MasumelIssueCode,
@@ -510,6 +512,24 @@ describe('編集画面に渡す libra の決まり(#239 段 5)', () => {
       'phrase',
     ])
     expect(isLockedPanel('requests', phrase('continue'))).toBe(false)
+  })
+
+  it('ホーム › 返事 は、返事の画面に変えられない定型文があるので、消せない(masumel の canRemovePanel)', () => {
+    const tree = standardTree('ja')
+    const home = findScreen(tree, 'home')!
+    const index = (to: string) => home.panels.findIndex((p) => p.type === 'screen' && p.to === to)
+    expect(canRemovePanel(tree, 'home', index('reply'), isLockedPanel)).toBe(false)
+    expect(removePanel(tree, 'home', index('reply'), isLockedPanel)).toBeNull()
+    // 変えられない定型文の無い画面へ進むパネルは消せる
+    expect(canRemovePanel(tree, 'home', index('requests'), isLockedPanel)).toBe(true)
+  })
+
+  it('ホーム(home)の画面が 2 つあっても、画面の id の重なりだけを言う(esuna の multipleRoots は出ない)', () => {
+    const tree = standardTree('ja')
+    const doc = { ...tree, screens: [...tree.screens, { id: 'home', title: 'ホーム', panels: [] }] }
+    const codes = checkPanels(doc).errors.map((e) => e.code)
+    expect(codes).toContain('duplicateScreen')
+    expect(codes).not.toContain('multipleRoots')
   })
 
   it('固定マスの名前は、ホームが 緊急・もう一度・はい・いいえ、ほかが 戻る・緊急', () => {

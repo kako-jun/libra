@@ -147,6 +147,9 @@ export interface CaregiverMenuProps {
   replacePanels: (loc: Locale, doc: MasumelDoc | null) => boolean
   /** 「パネル」タブの編集画面の、保存していない変更の置き場(Issue #239 段 5。メニューを閉じても残す) */
   panelDraft: DraftStore
+  /** 本人の登録で、保存していない変更を捨てたときの知らせ(無ければ null) */
+  droppedDraftNote: () => string | null
+  onDismissDroppedDraft: () => void
   /** 保存した値が検査を通らず、標準ツリーで開いている言語(「使用準備」と「データ」タブに注意を出す) */
   rejectedPanels?: Accessor<readonly Locale[]>
   behaviorNotes: Accessor<BehaviorNoteMap>
@@ -790,6 +793,8 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
               locale={localeSignal()}
               save={(doc) => props.replacePanels(localeSignal(), doc)}
               draft={props.panelDraft}
+              droppedNote={props.droppedDraftNote()}
+              onDismissDropped={props.onDismissDroppedDraft}
             />
           </div>
         </Show>
