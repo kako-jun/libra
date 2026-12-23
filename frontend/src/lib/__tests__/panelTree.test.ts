@@ -16,7 +16,9 @@ import {
   LOCKED_PHRASES,
   PANELS_STORAGE_KEY,
   STANDARD_TREE_BASE,
+  STANDARD_WORD_EXCEPTIONS,
   checkPanels,
+  checkStandardTree,
   describeIssue,
   editablePhrases,
   findScreen,
@@ -105,6 +107,24 @@ describe('標準ツリー(同梱のファイル)', () => {
           expect(other.text, screen.id).toBe(translateIn('en', panel.text))
       })
     })
+  })
+
+  it('標準ツリー自身の検査(ビルドでも使う)は、取り違える言葉を止める。外すのは英語の Back(背中)だけ', () => {
+    for (const loc of LOCALES) {
+      const result = checkStandardTree(standardTree(loc))
+      expect(result.errors, loc).toEqual([])
+      expect(result.warnings, loc).toEqual([])
+    }
+    expect(STANDARD_WORD_EXCEPTIONS).toEqual({ ja: [], en: [{ screen: 'painBack', id: 'back' }] })
+    const broken = editScreen('ja', 'home', (panels) =>
+      panels.map((p) => (p.type === 'screen' && p.to === 'requests' ? { ...p, label: 'はい' } : p)),
+    )
+    expect(checkStandardTree(broken).errors.map((e) => e.code)).toEqual(['reservedPhrase'])
+    // 同じ言葉でも、外す一覧に無い場所なら止める
+    const enBack = editScreen('en', 'painHead', (panels) =>
+      panels.map((p) => (p.type === 'phrase' && p.id === 'eye' ? { ...p, label: 'Back' } : p)),
+    )
+    expect(checkStandardTree(enBack).errors.map((e) => e.code)).toEqual(['reservedPhrase'])
   })
 
   it('treeFor: 保存が無い言語は標準ツリー', () => {

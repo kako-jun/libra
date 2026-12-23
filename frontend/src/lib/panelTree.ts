@@ -97,15 +97,23 @@ export function checkPanels(data: unknown): MasumelCheckResult {
   return libraChecks(result, standardTree(result.doc.locale as Locale))
 }
 
-/** libra だけの規則(checkPanels の説明)。standard は比べる標準ツリー(標準ツリー自身の検査では自分) */
-function libraChecks(result: MasumelCheckResult, standard: MasumelDoc): MasumelCheckResult {
+/**
+ * libra だけの規則(checkPanels の説明)。standard は並びを比べる標準ツリー(標準ツリー自身の検査では自分)。
+ * wordExceptions は言葉の規則から外すパネルを持つ木(利用者の定義では標準ツリー、標準ツリー自身の検査では
+ * STANDARD_WORD_EXCEPTIONS のパネルだけを残した木)
+ */
+function libraChecks(
+  result: MasumelCheckResult,
+  standard: MasumelDoc,
+  wordExceptions: MasumelDoc = standard,
+): MasumelCheckResult {
   const doc = result.doc as MasumelDoc
   const loc = doc.locale as Locale
   const errors = [...result.errors]
   const warnings = [...result.warnings]
   doc.screens.forEach((screen, i) => {
     const where = { index: i + 1, id: screen.id, title: screen.title }
-    const standardScreen = findScreen(standard, screen.id)
+    const exceptionScreen = findScreen(wordExceptions, screen.id)
     screen.panels.forEach((panel, j) => {
       if (panel.type === 'empty') return
       if (panel.type === 'builtin' && !isLibraReservedName(panel.name)) {
@@ -120,7 +128,7 @@ function libraChecks(result: MasumelCheckResult, standard: MasumelDoc): MasumelC
       }
       // 予約名の builtin は描かない(reservedBuiltin の警告)ので、言葉は見ない
       if (panel.type === 'builtin' && isLibraReservedName(panel.name)) return
-      if (standardScreen?.panels.some((s) => samePanelWords(s, panel))) return
+      if (exceptionScreen?.panels.some((s) => samePanelWords(s, panel))) return
       const kind = phraseProblemKind(
         { label: panel.label, text: panel.type === 'phrase' ? panel.text : panel.label },
         loc,
@@ -254,11 +262,36 @@ export function standardTree(loc: Locale): MasumelDoc {
   return result.doc
 }
 
-/** 標準ツリーの検査(checkPanels と同じ規則。比べる標準ツリーは自分自身)。ビルドの検査も使う */
+/**
+ * 標準ツリーで、固定マスと取り違える言葉の規則から外す定型文(画面 id と定型文の id)。
+ * 英語の「背中」は Back で、戻る(Back)と同じ綴りになる。固定マスの「戻る」とは構造(位置)で見分ける
+ */
+export const STANDARD_WORD_EXCEPTIONS: Readonly<
+  Record<Locale, readonly { screen: string; id: string }[]>
+> = {
+  ja: [],
+  en: [{ screen: 'painBack', id: 'back' }],
+}
+
+/**
+ * 標準ツリーの検査(checkPanels と同じ規則)。並びを比べる標準ツリーは自分自身で、言葉の規則から外すのは
+ * STANDARD_WORD_EXCEPTIONS の定型文だけ(標準ツリーに取り違える言葉を入れたら止める)。ビルドの検査も使う
+ */
 export function checkStandardTree(data: unknown): MasumelCheckResult {
   const result = checkMasumel(data, LIBRA_CHECK_OPTIONS)
   if (!result.doc) return result
-  return libraChecks(result, result.doc)
+  const exceptions = STANDARD_WORD_EXCEPTIONS[result.doc.locale as Locale] ?? []
+  const wordExceptions: MasumelDoc = {
+    ...result.doc,
+    screens: result.doc.screens.map((screen) => ({
+      ...screen,
+      panels: screen.panels.filter(
+        (p) =>
+          p.type === 'phrase' && exceptions.some((e) => e.screen === screen.id && e.id === p.id),
+      ),
+    })),
+  }
+  return libraChecks(result, result.doc, wordExceptions)
 }
 
 /** 端末に保存した、言語ごとの利用者のパネル定義 */
