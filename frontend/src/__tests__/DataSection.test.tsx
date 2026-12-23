@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library'
 import { createSignal } from 'solid-js'
 import { DataSection, RELOAD_DELAY_MS } from '../DataSection'
-import { serializeMasumel, type MasumelDoc } from '../lib/masumel'
-import { standardTree, withEditablePhrases } from '../lib/panelTree'
+import { serializeMasumel, type MasumelDoc } from 'masumel'
+import { standardTree } from '../lib/panelTree'
+import { withEditablePhrases } from '../lib/__tests__/panelKit'
 import {
   BACKUP_MAX_BYTES,
   DEFAULT_SETTINGS,

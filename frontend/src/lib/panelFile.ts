@@ -4,7 +4,7 @@
 // 検査は lib/panelTree.ts の checkPanels(仕様 10 章)。
 
 import { checkPanels } from './panelTree'
-import type { MasumelCheckResult } from './masumel'
+import type { MasumelCheckResult } from 'masumel'
 
 /** 取り込めるファイルの大きさの上限(設定のファイルと同じ 1MB) */
 export const PANELS_MAX_BYTES = 1024 * 1024

@@ -11,7 +11,7 @@
 
 import { currentLocale, t, tx, type Locale } from './i18n'
 import { PAIN_INTENSITY_WORDS, composePainText, type PainIntensity } from './phrases'
-import type { MasumelDoc, PanelDef, ScreenDef } from './masumel'
+import type { MasumelDoc, PanelDef, ScreenDef } from 'masumel'
 import {
   MY_PHRASES_SCREEN,
   SUPPORTED_BUILTINS,

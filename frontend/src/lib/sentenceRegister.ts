@@ -1,8 +1,8 @@
 // 文字盤やパターン作文で作った文を、パネル定義の定型文に登録する(Issue #239 段 3・段 4。設計 §4.2.1)。副作用は持たない。
 // 保存(saveSavedPanel)と画面の切り替えは App が行う。
 // - 置き場所の候補: 空きマスのある画面。「私の言葉」(myPhrases)を先頭に、ホームから近い順に 6 つまで。
-//   ホーム・ホームの「その他」・痛い場所の画面は並べない(フレーズ編集の対象と同じ考え方。痛い場所の定型文は
-//   痛みの強さの段を通る決まりがある)
+//   ホーム・ホームの「その他」・痛い場所の画面は並べない(ホームとホームの「その他」は入口だけを置く画面で、
+//   痛い場所の定型文は痛みの強さの段を通る決まりがある)
 // - 置く場所: 空きマス(empty)があれば、その画面の最初の空きマスに置き換える。無ければ、並びの最後に続く
 //   下の画面へ進むパネル(「その他」など)・文字盤の入口(keyboard)・パターン作文の入口(pattern)・builtin の
 //   まとまりの前に足す
@@ -11,14 +11,19 @@
 // 正本: docs/requirements.md §4.6.1
 
 import { t, type Locale } from './i18n'
-import type { MasumelDoc, PanelDef, PhrasePanel, ScreenDef } from './masumel'
+import {
+  newPhraseId,
+  type MasumelDoc,
+  type PanelDef,
+  type PhrasePanel,
+  type ScreenDef,
+} from 'masumel'
 import {
   HOME_OTHER_SCREEN,
   MY_PHRASES_SCREEN,
   PAIN_SCREENS,
   checkPanels,
   findScreen,
-  newPhraseId,
   panelCapacity,
   trailingStart,
   treeParents,
@@ -152,7 +157,7 @@ export function registerSentence(
     phraseProblemKind({ label: text, text }, tree.locale as Locale)
   if (problem === 'emptyLabel' || problem === 'emptyText') return { ok: false, reason: 'empty' }
   if (problem !== null) return { ok: false, reason: problem }
-  const panel: PhrasePanel = { type: 'phrase', id: newPhraseId(tree, screenId, []), label, text }
+  const panel: PhrasePanel = { type: 'phrase', id: newPhraseId(tree, screenId), label, text }
   const { index, replace } = placeIn(screen.panels)
   const panels = [...screen.panels]
   panels.splice(index, replace ? 1 : 0, panel)
@@ -163,6 +168,36 @@ export function registerSentence(
   const checked = checkPanels(doc)
   if (!checked.doc) return { ok: false, reason: 'invalid' }
   return { ok: true, doc: checked.doc, panel }
+}
+
+/**
+ * 登録した定型文(registerSentence で保存したもの)を、「パネル」タブの保存していない変更(下書き)にも足す。
+ * 下書きを保存したときに、本人が登録した定型文を消さないため。下書きは検査を通っていないこともある
+ * (介助者が直している途中)ので、ここでは検査しない(保存のときに編集画面が検査する)。
+ * 同じ文が下書きの同じ画面にもうあれば、下書きをそのまま返す。
+ * 下書きに同じ画面が無い・空きが無いときは null(置けない。呼ぶ側は下書きを捨てて介助者に知らせる)
+ */
+export function mergeRegistered(
+  draft: MasumelDoc,
+  screenId: string,
+  panel: PhrasePanel,
+): MasumelDoc | null {
+  const screen = findScreen(draft, screenId)
+  if (!screen) return null
+  if (screen.panels.some((p) => p.type === 'phrase' && p.text.trim() === panel.text.trim())) {
+    return draft
+  }
+  if (!hasRoom(screen)) return null
+  const id = screen.panels.some((p) => p.type === 'phrase' && p.id === panel.id)
+    ? newPhraseId(draft, screenId)
+    : panel.id
+  const { index, replace } = placeIn(screen.panels)
+  const panels = [...screen.panels]
+  panels.splice(index, replace ? 1 : 0, { ...panel, id })
+  return {
+    ...draft,
+    screens: draft.screens.map((s) => (s.id === screenId ? { ...s, panels } : s)),
+  }
 }
 
 /** 登録しなかった理由を、本人と介助者が読める 1 つの文にする(文の下の一行に出し、読み上げる) */

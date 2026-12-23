@@ -12,6 +12,8 @@ import {
 } from './lib/pwaUpdate'
 // BIZ UDGothic(全字)を同梱してオフラインでも動くようにする（requirements.md §8、Issue #156）。
 import './styles/fonts.css'
+// Issue #239 段 5: パネルの編集画面(masumel の共通の部品)の見た目。色は globals.css の .mm-editor で libra に合わせる
+import 'masumel/editor.css'
 import './styles/globals.css'
 
 // Issue #158: beforeinstallprompt は起動直後に 1 回出て、取り直せないので、描画より前に預かる

@@ -2,27 +2,28 @@
 //
 // デシジョンテーブル
 //   対象                                         | 検査
-//   PhraseEditor の注意書き(.phrase-note)         | 描画して、全て「。」で終わる(痛い場所の説明・「痛いです」なしの注意)
-//   PhraseEditor の警告・理由の行(.caregiver-status)| 描画して、全て「。」で終わる(項目数超過・表示されない理由)
+//   パネルの編集画面の説明(.mm-note)              | 描画して、全て「。」で終わる(痛い場所の説明・「痛いです」なしの注意・いっぱい)
+//   パネルの編集画面の理由(.mm-issues li など)     | 描画して、全て「。」で終わる(取り違える言葉・表示名が空)
 //   WAKE_LOCK_LABELS / OFFLINE_READY_LABELS 状態値 | 値が語 → 句読点なし / 値が文(「 — 」を含む) → 「。」で終わる
-//   JSX の <p>/<li> の本文テキスト(App/PhraseEditor)| 最後が文字なら「。」で終わる(ラベル用クラスは除く)
+//   JSX の <p>/<li> の本文テキスト(App/CaregiverMenu)| 最後が文字なら「。」で終わる(ラベル用クラスは除く)
 //   JSX の <button>/<h2>/<h3> のテキスト            | 句読点で終わらない
 //   変異(「。」を消す/状態値を文にして「。」なし)   | 上の検査が落ちること(下の「変異」テストで検出器自体を確認)
 //
 // 限界: 静的走査が見逃すのは、最後の子が {式}・子要素の要素(<p>{note}</p> など)、div/span 等の
-// 対象外タグ、実行時に組み立てる動的な文言。描画テストが見るのは PhraseEditor の注意書きだけ。
+// 対象外タグ、実行時に組み立てる動的な文言。描画テストが見るのはパネルの編集画面の注意書きだけ
+// (編集画面の部品の言葉は kako-jun/masumel にあり、masumel のテストも同じ規則を見る)。
 // 誤検出しうるのは、導入文(「次の手順:」)や閉じ括弧で終わる本文(「…（注）」)。
 // 逃げ道は、見出し・ラベル用の p/li にクラス名へ label を含めること。
-// 変異テストは特定の文言(PhraseEditor の「フレーズだけです。」「…末尾）。」「フレーズを追加」)に
+// 変異テストは特定の文言(CaregiverMenu の「ここで変える設定はありません。」「閉じる」)に
 // 依存するので、その文言を変えたらテスト側の置換も更新する。
 import { describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render } from '@solidjs/testing-library'
+import { cleanup, render } from '@solidjs/testing-library'
 import ts from 'typescript'
 import appSrc from '../App.tsx?raw'
 import caregiverMenuSrc from '../CaregiverMenu.tsx?raw'
-import phraseEditorSrc from '../PhraseEditor.tsx?raw'
-import { chooseRadio } from './appTestKit'
-import PhraseEditor from '../PhraseEditor'
+import { editorOpenPanel, editorOpenScreen, editorSetLabel } from './appTestKit'
+import PanelsTab from '../PanelsTab'
+import type { MasumelDoc } from 'masumel'
 import { OFFLINE_READY_LABELS, WAKE_LOCK_LABELS } from '../App'
 import { createSignal } from 'solid-js'
 import { DEFAULT_PHRASES, treeWith } from '../lib/__tests__/panelKit'
@@ -140,40 +141,50 @@ export function jsxViolations(findings: JsxFinding[]): string[] {
     .map((f) => `${f.file} <${f.tag}> ${f.kind}: 「${f.text}」`)
 }
 
-describe('Issue #46 PhraseEditor の注意書きは全て句点で終わる(描画)', () => {
-  it('痛い場所: 説明・「痛いです」なしの注意・いっぱいの注意・表示されない理由が全て「。」', () => {
+describe('Issue #46 パネルの編集画面の注意書きは全て句点で終わる(描画)', () => {
+  it('痛い場所: 説明・「痛いです」なしの注意・いっぱいの注意・取り違える言葉と空の表示名の理由が全て「。」', () => {
     const [tree, setTree] = createSignal(
       treeWith({
         painLeg: [
           ...DEFAULT_PHRASES.painLeg.slice(0, 4),
-          { id: 'nopain', label: '手', text: 'その他の場所です。' }, // 「痛いです」なし → 注意
-          { id: 'reserved', label: 'はい。', text: 'x。' }, // 予約ラベル → 理由
+          { id: 'nopain', label: '手', text: 'その他の場所です。', ask: 'painIntensity' }, // 「痛いです」なし → 注意
+          { id: 'more', label: 'ひざ', text: 'ひざが痛いです。', ask: 'painIntensity' },
         ],
       }),
     )
+    const [draft, setDraft] = createSignal<MasumelDoc | null>(null)
     const { container } = render(() => (
-      <PhraseEditor
+      <PanelsTab
         tree={tree()}
         locale="ja"
-        replaceTree={(doc) => {
-          setTree(doc)
+        save={(doc) => {
+          if (doc) setTree(doc)
           return true
         }}
+        draft={{ get: draft, set: setDraft }}
       />
     ))
-    chooseRadio(container, '不快 › 痛い › 脚・足')
-    // 1 行目のラベルを空にする → 表示されない理由(編集している間だけ一覧に残る)
-    const first = container.querySelector('.phrase-row label:first-child input') as HTMLInputElement
-    fireEvent.input(first, { target: { value: '' } })
-    const lines = Array.from(container.querySelectorAll('.phrase-note, .caregiver-status')).map(
-      (e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim(),
-    )
-    // 説明 + 注意 + いっぱい + 理由2件
-    expect(lines.length).toBeGreaterThanOrEqual(5)
-    for (const l of lines) expect(KUTEN_END.test(l), l).toBe(true)
-    // 新しい composePainText の挙動(句点の前に入る)と注意書きが矛盾しない
-    expect(lines.join('\n')).toContain('句点で終わる')
-    expect(lines.join('\n')).toContain('この画面はいっぱいです。')
+    const editor = container.querySelector('.mm-editor') as HTMLElement
+    editorOpenScreen(editor, '不快 › 痛い › 脚・足')
+    const lines = () =>
+      Array.from(
+        container.querySelectorAll('.mm-note, .mm-status, .mm-issues li, .mm-field-problem'),
+      ).map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim())
+    const seen: string[] = [...lines()]
+    editorOpenPanel(editor, '手')
+    seen.push(...lines())
+    // 表示名を予約の言葉にする → 理由。空にする → 表示名を書く旨
+    editorSetLabel(editor, 'はい')
+    seen.push(...lines())
+    editorSetLabel(editor, '')
+    seen.push(...lines())
+    expect(seen.length).toBeGreaterThanOrEqual(5)
+    for (const l of seen) expect(KUTEN_END.test(l), l).toBe(true)
+    // composePainText の挙動(句点の前に入る)と注意書きが矛盾しない
+    expect(seen.join('\n')).toContain('句点で終わる')
+    expect(seen.join('\n')).toContain('この画面はいっぱいです。')
+    expect(seen.join('\n')).toContain('取り違える')
+    expect(seen.join('\n')).toContain('表示名を書いてください。')
     cleanup()
   })
 })
@@ -207,40 +218,37 @@ describe('Issue #46 JSX テキストの静的走査(本文は句点・ラベル�
   const findings = [
     ...scanJsx('App.tsx', appSrc),
     ...scanJsx('CaregiverMenu.tsx', caregiverMenuSrc),
-    ...scanJsx('PhraseEditor.tsx', phraseEditorSrc),
   ]
 
   it('走査が本文・ラベルの両方を実際に拾っている(空振りでない)', () => {
     expect(findings.filter((f) => f.kind === 'body').length).toBeGreaterThanOrEqual(10)
     expect(findings.filter((f) => f.kind === 'label').length).toBeGreaterThanOrEqual(5)
-    // モールス凡例・PhraseEditor の注意書きを含む
+    // モールス凡例・介助者メニューの説明を含む
     expect(findings.some((f) => f.tag === 'li' && f.text.includes('パネルで選ぶ画面へ戻る'))).toBe(
       true,
     )
-    expect(findings.some((f) => f.tag === 'p' && f.text.includes('末尾に、とても'))).toBe(true)
+    expect(
+      findings.some((f) => f.tag === 'p' && f.text.includes('ここで変える設定はありません')),
+    ).toBe(true)
   })
 
   it('現行ソースに違反がない', () => {
     expect(jsxViolations(findings)).toEqual([])
   })
 
-  it('変異: PhraseEditor の注意書き(:79 と :142 相当)の句点を消すと検出される', () => {
-    const noKuten = phraseEditorSrc
-      .replace(
-        'ここで編集できるのは下のフレーズだけです。',
-        'ここで編集できるのは下の定型文だけです',
-      )
-      .replace(
-        '句点で終わる文は句点の前に、句点がない文は末尾に付きます。',
-        '句点で終わる文は句点の前に、句点がない文は末尾に付きます',
-      )
-    expect(noKuten).not.toBe(phraseEditorSrc)
-    const v = jsxViolations(scanJsx('PhraseEditor.tsx', noKuten))
-    expect(v.length).toBeGreaterThanOrEqual(2)
+  it('変異: 介助者メニューの説明の句点を消すと検出される', () => {
+    const noKuten = caregiverMenuSrc.replace(
+      'ここで変える設定はありません。',
+      'ここで変える設定はありません',
+    )
+    expect(noKuten).not.toBe(caregiverMenuSrc)
+    const v = jsxViolations(scanJsx('CaregiverMenu.tsx', noKuten))
+    expect(v.length).toBeGreaterThanOrEqual(1)
   })
 
   it('変異: ボタンのラベルに句点を付けると検出される', () => {
-    const mutated = phraseEditorSrc.replace('フレーズを追加', 'フレーズを追加。')
-    expect(jsxViolations(scanJsx('PhraseEditor.tsx', mutated)).length).toBe(1)
+    const mutated = caregiverMenuSrc.replace("{t('閉じる')}", "{t('閉じる。')}")
+    expect(mutated).not.toBe(caregiverMenuSrc)
+    expect(jsxViolations(scanJsx('CaregiverMenu.tsx', mutated)).length).toBe(1)
   })
 })

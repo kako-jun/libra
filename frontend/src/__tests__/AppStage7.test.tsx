@@ -1,5 +1,5 @@
 // #203 段階 7(アイコンの仕組み)の App レベルの追加テスト。
-// TileIcon の描画(採用済みの絵だけ出す・読み上げ対象外)と、PhraseEditor の規則
+// TileIcon の描画(採用済みの絵だけ出す・読み上げ対象外)と、パネルの編集画面の規則
 // (アイコン付きの言葉の注意・ラベルを変えると外れる)を固定する。
 // 割り当てとレジストリの中身は lib/__tests__/stage7Icons.test.ts が見る。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -9,9 +9,14 @@ import { savedPhrases as savedPanelPhrases } from '../lib/__tests__/panelKit'
 import TileIcon from '../TileIcon'
 import type { TileIconKey } from '../lib/iconKeys'
 import {
-  chooseRadio,
+  editorOpenPanel,
+  editorOpenScreen,
+  editorPanelLabels,
+  editorSave,
+  editorSetLabel,
+  editorSetText,
   openCaregiverMenu,
-  selectCaregiverTab,
+  openPanelEditor,
   setupApp,
   teardownApp,
 } from './appTestKit'
@@ -51,73 +56,72 @@ describe('S7-05: TileIcon は採用済みの絵だけを picture/img で出し�
   })
 })
 
-// ---- フレーズ編集(介助者メニュー) ----
+// ---- パネルの編集画面(介助者メニューの「パネル」タブ。#239 段 5) ----
 
-const ICON_NOTE = '絵が付いています。ラベルを変えると外れます。'
+const ICON_NOTE = '絵が付いています。表示名を変えると外れます。'
 
 const openEditor = (container: HTMLElement): HTMLElement => {
   openCaregiverMenu(container)
-  selectCaregiverTab(container, 'フレーズ')
-  return container.querySelector('.phrase-editor') as HTMLElement
+  return openPanelEditor(container)
 }
 
-const rowByLabel = (editor: HTMLElement, label: string): HTMLElement =>
-  Array.from(editor.querySelectorAll('.phrase-row')).find(
-    (r) => (r.querySelector('input') as HTMLInputElement).value === label,
-  ) as HTMLElement
+/** 開いている画面の、表示名が label のパネルを開き、パネルの編集の文を返す(一覧へ戻る) */
+const panelText = (editor: HTMLElement, label: string): string => {
+  editorOpenPanel(editor, label)
+  const text = editor.querySelector('.mm-panel')?.textContent ?? ''
+  fireEvent.click(editor.querySelector('.mm-back') as HTMLElement)
+  return text
+}
 
 const savedPhrases = (group: string): { id: string; label: string; icon?: string }[] =>
   savedPanelPhrases(group) ?? []
 
-describe('S7-06: 編集画面のアイコンの注意は、アイコンの付いた言葉の行にだけ出る', () => {
-  it('要望: トイレ・おむつ・眠りたい の行にだけ注意が出て、赤い言葉(来てほしい・助けて)には出ない', () => {
+describe('S7-06: 編集画面のアイコンの注意は、アイコンの付いたパネルにだけ出る', () => {
+  it('要望: トイレ・おむつ・眠りたい にだけ注意が出て、赤い言葉(来てほしい・助けて)には出ない', () => {
     const { container } = render(() => <App />)
     const editor = openEditor(container)
-    chooseRadio(editor, '要望')
+    editorOpenScreen(editor, '要望')
     for (const label of ['トイレ', 'おむつを替えてほしい', '眠りたい']) {
-      expect(rowByLabel(editor, label).textContent, label).toContain(ICON_NOTE)
+      expect(panelText(editor, label), label).toContain(ICON_NOTE)
     }
     for (const label of ['来てほしい', '助けて']) {
-      expect(rowByLabel(editor, label).textContent, label).not.toContain(ICON_NOTE)
+      expect(panelText(editor, label), label).not.toContain(ICON_NOTE)
     }
   })
 
-  it('気持ちの行には注意が出ない(アイコンの無いまとまり)', () => {
+  it('気持ちの定型文には注意が出ない(アイコンの無いまとまり。「その他」は下の画面へ進むパネルで絵がある)', () => {
     const { container } = render(() => <App />)
     const editor = openEditor(container)
-    chooseRadio(editor, 'その他 › 気持ち')
-    for (const row of Array.from(editor.querySelectorAll('.phrase-row'))) {
-      expect(row.textContent).not.toContain(ICON_NOTE)
+    editorOpenScreen(editor, 'その他 › 気持ち')
+    for (const label of editorPanelLabels(editor).filter((l) => l !== 'その他')) {
+      expect(panelText(editor, label), label).not.toContain(ICON_NOTE)
     }
   })
 })
 
-describe('S7-07: ラベルを変えるとアイコンが外れ、文だけの変更では外れない', () => {
-  it('トイレ のラベルを書き換えると、保存値から icon が消えて注意も消える', () => {
+describe('S7-07: 表示名を変えるとアイコンが外れ、文だけの変更では外れない', () => {
+  it('トイレ の表示名を書き換えて保存すると、保存値から icon が消えて注意も消える', () => {
     const { container } = render(() => <App />)
     const editor = openEditor(container)
-    chooseRadio(editor, '要望')
-    const row = rowByLabel(editor, 'トイレ')
-    fireEvent.input(row.querySelector('input') as HTMLInputElement, {
-      target: { value: 'トイレへ行きたい' },
-    })
+    editorOpenScreen(editor, '要望')
+    editorOpenPanel(editor, 'トイレ')
+    editorSetLabel(editor, 'トイレへ行きたい')
+    expect(editor.querySelector('.mm-panel')?.textContent).not.toContain(ICON_NOTE)
+    editorSave(editor)
     const saved = savedPhrases('moodRequest').find((p) => p.id === 'toilet')
     expect(saved?.label).toBe('トイレへ行きたい')
     expect(saved?.icon).toBeUndefined()
-    expect(rowByLabel(editor, 'トイレへ行きたい').textContent).not.toContain(ICON_NOTE)
   })
 
-  it('トイレ の文だけを書き換えると、保存値に icon が残り、注意も残る', () => {
+  it('トイレ の文だけを書き換えて保存すると、保存値に icon が残り、注意も残る', () => {
     const { container } = render(() => <App />)
     const editor = openEditor(container)
-    chooseRadio(editor, '要望')
-    const row = rowByLabel(editor, 'トイレ')
-    const inputs = row.querySelectorAll('input')
-    fireEvent.input(inputs[1] as HTMLInputElement, {
-      target: { value: 'トイレへ連れて行ってください。' },
-    })
+    editorOpenScreen(editor, '要望')
+    editorOpenPanel(editor, 'トイレ')
+    editorSetText(editor, 'トイレへ連れて行ってください。')
+    expect(editor.querySelector('.mm-panel')?.textContent).toContain(ICON_NOTE)
+    editorSave(editor)
     const saved = savedPhrases('moodRequest').find((p) => p.id === 'toilet')
     expect(saved?.icon).toBe('toilet')
-    expect(rowByLabel(editor, 'トイレ').textContent).toContain(ICON_NOTE)
   })
 })

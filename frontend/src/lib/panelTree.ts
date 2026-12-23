@@ -4,7 +4,9 @@
 // - 利用者のパネル定義: 設定(`libra`)とは別のキー `libra:panels` に、言語ごとに保存する。
 //   あればそれを使い、無ければ標準ツリーを使う。起動のたびに検査し、エラーがあれば標準ツリーで開く
 // - 検査の結果を、読める文にする(describeIssue)
-// - 今のフレーズ編集(PhraseEditor。段 5 で消す)が、画面の定型文だけを書き換えるための関数
+// - 介助者メニューの「パネル」タブの編集画面(masumel の共通の部品。段 5)に渡す、libra の決まり
+//   (固定マスの名前・変えられない定型文・新しい定型文を入れる位置・痛い場所の既定と説明)
+// 検査と YAML の書き出しは、両アプリで共通の masumel(kako-jun/masumel)にある。
 //
 // 画面の組み立て(固定マス・差し込む項目)は lib/menus.ts が行う。このモジュールは menus.ts を import しない。
 
@@ -16,20 +18,20 @@ import { phraseProblemKind } from './phrases'
 import {
   LIBRA_RESERVED_NAMES,
   checkMasumel,
+  panelCapacity as masumelCapacity,
   type MasumelCheckOptions,
   type MasumelCheckResult,
   type MasumelDoc,
   type MasumelIssue,
   type PanelDef,
-  type PhrasePanel,
   type ScreenDef,
-} from './masumel'
+} from 'masumel'
 
 /**
  * 標準ツリー自身の名前と版。標準ツリーの base は自分の名前を書く。
  * 版の上げ方: masumel の仕様 §12.2 のとおり、標準ツリーの中身(画面・パネル・文言・アイコン)を
  * 変えたら版を上げる。上げないと、利用者のファイルの base と新しい標準ツリーの違いをアプリが
- * 見分けられず、「標準に増えたパネル」(段 5)を示せない。
+ * 見分けられず、編集画面の「標準に増えたパネル」を示せない。
  * 2 は #239 段 3 で、ホームの「その他」に「私の言葉」(myPhrases)を足した版。
  * 3 は #239 段 4 で、「私の言葉」の最後にパターン作文の入口(パネルの種類 pattern)を足した版
  */
@@ -56,11 +58,12 @@ export const MY_PHRASES_SCREEN = 'myPhrases'
 
 /**
  * この版の libra が描く builtin の名前。`letters` は文字盤の入口(keyboard と同じ)として描く。
- * ほかの名前は役割が固定マスやほかの入口と重なり、扱いが仕様 §14 で未決なので、警告して描かない(段 5 で決める)
+ * ほかの名前は役割が固定マスやほかの入口と重なるので、警告して描かない。編集画面では builtin を足せない
+ * (#239 段 5 で決めた。masumel の仕様 11.1)
  */
 export const SUPPORTED_BUILTINS: readonly string[] = ['letters']
 
-/** 痛い場所の画面(標準ツリーの id)。フレーズ編集で足した言葉は、ここでは痛みの強さの段を通る */
+/** 痛い場所の画面(標準ツリーの id)。編集画面で足した定型文は、ここでは痛みの強さの段を通る */
 export const PAIN_SCREENS: readonly string[] = [
   'painLocation',
   'painHead',
@@ -71,9 +74,10 @@ export const PAIN_SCREENS: readonly string[] = [
 ]
 
 /**
- * フレーズ編集で変えられない定型文(画面 id → 定型文の id)。返事の 続けて・やめて・変えて は、
- * はい・いいえ と同じく編集できない(#203 段階 3)。ファイルの上では普通の phrase で、
- * 見分け方は仕様 §14 の未決(段 5 で決める)
+ * 編集画面で変えられない定型文(画面 id → 定型文の id)。返事の 続けて・やめて・変えて は、
+ * はい・いいえ と同じく編集できない(#203 段階 3)。ファイルの上では普通の phrase で、どれが変えられないかは
+ * アプリが決める(#239 段 5 で決めた。masumel の仕様 11.1)。編集画面では、固定マスと同じく灰色で、変えられない・
+ * 動かせない・消せない
  */
 export const LOCKED_PHRASES: Readonly<Record<string, readonly string[]>> = {
   reply: ['continue', 'stop', 'change'],
@@ -89,11 +93,11 @@ export const LIBRA_CHECK_OPTIONS: MasumelCheckOptions = {
 /**
  * libra の検査。masumel の検査(checkMasumel)に、この版の libra だけの規則を足す:
  * - エラー reservedPhrase: はい・いいえ・戻るの固定マスや緊急と取り違える言葉(phraseProblemKind。
- *   フレーズ編集で保存しない言葉と同じ基準)。取り込んだファイル・保存した値のどちらも、画面に出さないために止める。
+ *   編集画面でも保存しない)。取り込んだファイル・保存した値のどちらも、画面に出さないために止める。
  *   標準ツリーと同じ画面・同じパネル(英語の Back = 背中 など)は外す
  * - 警告 builtinUnsupported: この版の libra が描かない builtin
  * - 警告 fixedPanelsChanged: 標準ツリーで位置と有無を変えないパネル(下の画面へ進むパネル・文字盤の入口・パターン作文の入口・
- *   返事の 続けて・やめて・変えて)の並びが、標準ツリーと違う(フレーズ編集では変えられない。段 5 まではファイルだけ)
+ *   返事の 続けて・やめて・変えて)の並びが、標準ツリーと違う(本人が覚えた場所が変わる。編集画面でも保存はできる)
  * - 警告 painAskMissing: 痛い場所の画面の定型文に、痛みの強さの段(ask: painIntensity)が無い
  */
 export function checkPanels(data: unknown): MasumelCheckResult {
@@ -229,7 +233,7 @@ function samePanelWords(standard: PanelDef, panel: PanelDef): boolean {
 }
 
 /**
- * 位置と有無を変えないパネルの見分け(requirements.md §6 フレーズ編集)。該当しなければ null。
+ * 位置と有無を変えないパネルの見分け(requirements.md §6.1)。該当しなければ null。
  * 下の画面へ進むパネル(行き先で)・文字盤の入口・パターン作文の入口・builtin(名前で)・変えられない定型文(id と言葉で)
  */
 function fixedKey(screenId: string, panel: PanelDef): string | null {
@@ -385,7 +389,7 @@ export function localeName(loc: string): string {
  */
 export function rejectedPanelsNotice(locales: readonly Locale[]): string {
   return t(
-    'パネル: 保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています — 「データ」タブで正しいパネルのファイルを取り込むか、「フレーズ」タブで初期値に戻してください。',
+    'パネル: 保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています — 「データ」タブで正しいパネルのファイルを取り込むか、表示する言語を{languages}にして、「パネル」タブの「全部の画面を標準に戻す」で標準に戻してください。',
     { languages: locales.map(localeName).join(t('・')) },
   )
 }
@@ -396,7 +400,7 @@ export function rejectedPanelsNotice(locales: readonly Locale[]): string {
  */
 export function rejectedPanelsDataNotice(locales: readonly Locale[]): string {
   return t(
-    '保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています。下の「パネルのファイルを選ぶ」で正しいパネルのファイルを取り込むか、「フレーズ」タブで初期値に戻してください。',
+    '保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています。下の「パネルのファイルを選ぶ」で正しいパネルのファイルを取り込むか、表示する言語を{languages}にして、「パネル」タブの「全部の画面を標準に戻す」で標準に戻してください。',
     { languages: locales.map(localeName).join(t('・')) },
   )
 }
@@ -434,12 +438,12 @@ export function treeParents(tree: MasumelDoc): Map<string, string> {
   return parents
 }
 
-// ---- フレーズ編集(PhraseEditor。段 5 で共通の編集画面に置き換える)のための関数 ----
+// ---- 定型文を足す位置と、画面に置けるパネルの数 ----
 
 /**
  * 定型文より後ろに置くパネルの種類(「その他は最後」#203・定型文の後に自由な文 要件 §2)。
  * 下の画面へ進むパネル(「その他」など)・文字盤の入口・パターン作文の入口(#239 段 4)・builtin。
- * 定型文を足すとき(フレーズ編集・文字盤やパターン作文で作った文の登録)は、並びの最後に続くこのまとまりの前に入れる
+ * 定型文を足すとき(編集画面・文字盤やパターン作文で作った文の登録)は、並びの最後に続くこのまとまりの前に入れる
  */
 export const TRAILING_PANEL_TYPES: readonly PanelDef['type'][] = [
   'screen',
@@ -455,71 +459,63 @@ export function trailingStart(panels: readonly PanelDef[]): number {
   return index
 }
 
-/** その画面の、編集できる定型文(変えられない定型文を除く)を並び順で返す */
-export function editablePhrases(tree: MasumelDoc, screenId: string): PhrasePanel[] {
-  const locked = LOCKED_PHRASES[screenId] ?? []
-  return (findScreen(tree, screenId)?.panels ?? []).filter(
-    (p): p is PhrasePanel => p.type === 'phrase' && !locked.includes(p.id),
-  )
-}
-
 /**
- * その画面に置けるパネルの数(固定マスを除いた数)。アプリが設定で差し込む項目(モールスの入口)は、
+ * その画面に置けるパネルの数(固定マスを除いた数。仕様 8.1)。アプリが設定で差し込む項目(モールスの入口)は、
  * #239 段 3 から文字盤の行を選ぶ画面(中身をアプリが作る画面)に出るので、パネル定義の画面には数えない
  */
 export function panelCapacity(screenId: string): number {
-  return screenId === 'home' ? 4 : 6
+  return masumelCapacity('libra', { id: screenId })
+}
+
+// ---- 介助者メニューの「パネル」タブの編集画面(masumel の PanelEditor)に渡す libra の決まり ----
+
+/** 変えられない定型文か(LOCKED_PHRASES) */
+export function isLockedPanel(screenId: string, panel: PanelDef): boolean {
+  return panel.type === 'phrase' && (LOCKED_PHRASES[screenId] ?? []).includes(panel.id)
+}
+
+/** 固定マスの名前(並びの先頭から順に)。ホームは 緊急・もう一度・はい・いいえ、ほかは 戻る・緊急(menus.ts と同じ並び) */
+export function fixedPanelLabels(_screen: ScreenDef, isRoot: boolean): string[] {
+  return isRoot ? [t('緊急'), t('もう一度'), t('はい'), t('いいえ')] : [t('戻る'), t('緊急')]
 }
 
 /**
- * その画面の編集できる定型文を phrases に入れ替えたパネル定義を返す(もとの tree は変えない)。
- * 定型文でないパネル(下の画面へ進むパネル・文字盤など)と、変えられない定型文の位置は変えない。
- * 編集できる定型文があった場所に、新しい並びを先頭から順に入れる。余った分は、最後の編集できる
- * 定型文の場所の後ろに足す。編集できる定型文が 1 つも無かった画面では、変えられない定型文の後ろ、
- * それも無ければ、並びの最後に続く 定型文より後ろに置くパネル(TRAILING_PANEL_TYPES。「その他」・
- * 文字盤の入口・パターン作文の入口など)のまとまりの前、まとまりが無ければ最後に足す
+ * 新しいパネルを入れる添字。定型文は、並びの最後に続く 下の画面へ進むパネル・文字盤の入口・パターン作文の入口の
+ * まとまりの前に入れる(「その他は最後」#203)。ほかの種類は末尾に足す
  */
-export function withEditablePhrases(
-  tree: MasumelDoc,
-  screenId: string,
-  phrases: readonly PhrasePanel[],
-): MasumelDoc {
-  const screen = findScreen(tree, screenId)
-  if (!screen) return tree
-  const locked = LOCKED_PHRASES[screenId] ?? []
-  const isEditable = (p: (typeof screen.panels)[number]) =>
-    p.type === 'phrase' && !locked.includes(p.id)
-  const queue = [...phrases]
-  const next: typeof screen.panels = []
-  let lastEditable = -1
-  for (const panel of screen.panels) {
-    if (!isEditable(panel)) {
-      next.push(panel)
-      continue
-    }
-    const replacement = queue.shift()
-    if (replacement) {
-      next.push(replacement)
-      lastEditable = next.length - 1
-    }
+export function newPanelIndex(screen: ScreenDef, panel: PanelDef): number {
+  return panel.type === 'phrase' ? trailingStart(screen.panels) : screen.panels.length
+}
+
+/** 新しいパネルの既定。痛い場所の画面の定型文は、選んだあとに痛みの強さを選ぶ(今までの痛い場所の言葉と同じ) */
+export function newPanelDefaults(screenId: string, type: PanelDef['type']): Partial<PanelDef> {
+  return type === 'phrase' && PAIN_SCREENS.includes(screenId) ? { ask: 'painIntensity' } : {}
+}
+
+/** 画面の説明。痛い場所の画面では、強さの付き方を出す */
+export function editorScreenNote(screenId: string): string | undefined {
+  if (!PAIN_SCREENS.includes(screenId)) return undefined
+  return t(
+    '痛い場所を選ぶと、続けて強さを選びます。強さは「場所だけ・少し・かなり・とても」の4つです。伝える文に 「痛いです」を含めると「胸がとても痛いです。」のように強さが入ります。含まない文は、句点で終わるなら句点の前に「…変です、とても。」のように、句点がなければ末尾に、とてもと付きます。',
+  )
+}
+
+/** パネルの説明。痛みの強さの段を通る定型文で、伝える文に「痛いです」が無いときに、強さの付き方を出す */
+export function editorPanelNotes(_screenId: string, panel: PanelDef): string[] {
+  if (
+    panel.type === 'phrase' &&
+    panel.ask === 'painIntensity' &&
+    panel.text.trim() !== '' &&
+    !panel.text.includes('痛いです') &&
+    !panel.text.includes('hurts')
+  ) {
+    return [
+      t(
+        'この文には「痛いです」が無いので、強さは「、とても」の形で付きます。句点で終わる文は句点の前に、句点がない文は末尾に付きます。',
+      ),
+    ]
   }
-  if (queue.length > 0) {
-    let at: number
-    if (lastEditable >= 0) at = lastEditable + 1
-    else {
-      const lastLocked = next.reduce(
-        (found, p, i) => (p.type === 'phrase' && locked.includes(p.id) ? i : found),
-        -1,
-      )
-      if (lastLocked >= 0) at = lastLocked + 1
-      else at = trailingStart(next)
-    }
-    next.splice(at, 0, ...queue)
-  }
-  return {
-    ...tree,
-    screens: tree.screens.map((s) => (s.id === screenId ? { ...s, panels: next } : s)),
-  }
+  return []
 }
 
 // ---- 検査の結果を読める文にする(仕様 10.3) ----
@@ -569,6 +565,25 @@ export function describeIssue(issue: MasumelIssue): string {
         place,
         key,
       })
+    case 'appKey':
+      return t('{place}{key} は、libra のパネル定義では使えないキーです。消してください。', {
+        place,
+        key,
+      })
+    // 次の 5 つは esuna の規則で、libra の検査では出ない(esuna のファイルは appMismatch で最初に止める)。
+    // multipleRoots も esuna だけ: libra のルートは id が home の画面なので、home が 2 つあっても
+    // masumel の検査は duplicateScreen だけを返す
+    case 'kindValue':
+    case 'appPanelType':
+    case 'posValue':
+    case 'duplicatePos':
+    case 'multipleRoots':
+      return t(
+        '{place}esuna のパネル定義の書き方があります。libra のパネル定義を選んでください。',
+        {
+          place,
+        },
+      )
     case 'notString':
       return t('{place}{key} には、文字を書いてください。', { place, key })
     case 'notText':
@@ -649,7 +664,7 @@ export function describeIssue(issue: MasumelIssue): string {
         '{place}パネルが {count} 個あります。この画面に置けるパネルは {max} 個までです。固定の {fixed} マスと合わせて 8 マスまでです。',
         { place, count: Number(d.count), max: Number(d.max), fixed: Number(d.fixed) },
       )
-    // tooManyCells は今の libra では出ない(libra は insertedCells を渡さない。汎用の検査器 masumel.ts のために残す)
+    // tooManyCells は今の libra では出ない(libra は insertedCells を渡さない。両アプリで共通の検査器 masumel のために残す)
     case 'tooManyCells':
       return t(
         '{place}パネルが {count} 個あります。この画面にはアプリが差し込むマスも {inserted} 個入るので、置けるパネルは {max} 個までです。',
@@ -746,19 +761,4 @@ function reservedPhraseText(place: string, label: string, kind: string): string 
 export function panelsFileName(loc: Locale, now: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `libra-panels-${loc}-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.yaml`
-}
-
-/** 編集で足す定型文の id。その画面のどの定型文とも重ならない値にする */
-export function newPhraseId(
-  tree: MasumelDoc,
-  screenId: string,
-  draft: readonly PhrasePanel[],
-): string {
-  const used = new Set<string>(draft.map((p) => p.id))
-  for (const panel of findScreen(tree, screenId)?.panels ?? []) {
-    if (panel.type === 'phrase') used.add(panel.id)
-  }
-  let n = draft.length + 1
-  while (used.has(`custom-${n}`)) n += 1
-  return `custom-${n}`
 }

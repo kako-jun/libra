@@ -5,11 +5,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@solidjs/testing-library'
 import App from '../App'
-import PhraseEditor from '../PhraseEditor'
+import PanelsTab from '../PanelsTab'
+import { screenOutline } from 'masumel'
 import { standardTree } from '../lib/panelTree'
 import { buildMenu, type ScreenId } from '../lib/menus'
 import {
   breadcrumb,
+  editorScreenPath,
   isEmergency,
   isHome,
   setSettings,
@@ -189,15 +191,23 @@ describe('S6-05: 新しい言葉はすべてホームから 4 回以内で届く
   })
 })
 
-describe('S6-06: フレーズ編集の対象に新しい 6 グループが出る', () => {
-  it('PhraseEditor のラジオに feelingsMore・greetingsMore・surroundings・surroundingsMore・questions・questionsMore がある', () => {
+describe('S6-06: パネルの編集画面の画面の一覧に、新しい 6 グループが出る', () => {
+  it('feelingsMore・greetingsMore・surroundings・surroundingsMore・questions・questionsMore を選べる', () => {
+    const tree = standardTree('ja')
     const { container } = render(() => (
-      <PhraseEditor tree={standardTree('ja')} locale="ja" replaceTree={() => true} />
+      <PanelsTab
+        tree={tree}
+        locale="ja"
+        save={() => true}
+        draft={{ get: () => null, set: () => {} }}
+      />
     ))
-    const values = Array.from(
-      container.querySelectorAll<HTMLInputElement>('input[name="phrase-target"]'),
-    ).map((el) => el.value)
-    // 値は画面の id(Issue #239 段 2。まわり・聞きたいの本体の画面は surroundingsMain・questionsMain)
+    const names = Array.from(container.querySelectorAll('.mm-screen-button')).map(editorScreenPath)
+    // 画面の一覧の名前は、ホームからの道順(Issue #239 段 5)
+    const pathOf = (id: string) =>
+      screenOutline(tree)
+        .find((item) => item.screen.id === id)
+        ?.path.join(' › ')
     for (const group of [
       'feelingsMore',
       'greetingsMore',
@@ -206,7 +216,8 @@ describe('S6-06: フレーズ編集の対象に新しい 6 グループが出る
       'questionsMain',
       'questionsMore',
     ]) {
-      expect(values, group).toContain(group)
+      expect(pathOf(group), group).toBeTruthy()
+      expect(names, group).toContain(pathOf(group))
     }
     cleanup()
   })

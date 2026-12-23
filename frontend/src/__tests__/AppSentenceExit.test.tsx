@@ -1,13 +1,23 @@
 // #239 段 3: 文字盤で作った文の出口(できた文の画面)と、定型文への登録の App レベルのテスト。
 // 登録の規則そのもの(置き場所・置く位置・断る理由)は lib/__tests__/sentenceRegister.test.ts が固定する。
 // ここでは画面の並び・伝わる文・保存・登録した定型文の呼び出し・結果の一行と読み上げを見る。
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { render } from '@solidjs/testing-library'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render } from '@solidjs/testing-library'
 import App from '../App'
+import { DROPPED_NOTE_DELAY_MS } from '../PanelsTab'
 import { PANELS_STORAGE_KEY, standardTree } from '../lib/panelTree'
 import {
   breadcrumb,
   clearDeviceCalls,
+  closeCaregiverMenu,
+  editorConfirm,
+  editorOpenPanel,
+  editorOpenScreen,
+  editorPanelLabels,
+  editorSave,
+  editorSetLabel,
+  openCaregiverMenu,
+  openPanelEditor,
   isHome,
   selectByScan,
   setSettings,
@@ -218,7 +228,7 @@ describe('定型文に登録(設計 §4.2.1)', () => {
     tap(container, '定型文に登録')
     expect(tileLabels(container)).toEqual(['戻る', '緊急'])
     expect(sentenceNote(container)).toBe(
-      '空きマスのある画面がありません。介助者に「フレーズ」タブで空きを作ってもらってください。',
+      '空きマスのある画面がありません。介助者に「パネル」タブで空きを作ってもらってください。',
     )
   })
 
@@ -282,5 +292,76 @@ describe('定型文に登録(設計 §4.2.1)', () => {
       >
     ).en
     expect(en.screens.find((s) => s.id === 'myPhrases')?.panels).toHaveLength(2)
+  })
+})
+
+describe('定型文に登録と、「パネル」タブの保存していない変更(#239 段 5)', () => {
+  /** 介助者が「パネル」タブで、保存せずに変更を残してメニューを閉じる */
+  function leaveDraft(c: HTMLElement, change: (editor: HTMLElement) => void) {
+    openCaregiverMenu(c)
+    const editor = openPanelEditor(c)
+    change(editor)
+    expect(editor.textContent).toContain('保存していない変更があります。')
+    closeCaregiverMenu(c)
+  }
+
+  it('変更に置ける場所があれば、登録した定型文を変更にも足す。介助者が保存しても消えない', () => {
+    const { container } = render(() => <App />)
+    leaveDraft(container, (editor) => {
+      editorOpenScreen(editor, '要望')
+      editorOpenPanel(editor, 'トイレ')
+      editorSetLabel(editor, 'お手洗い')
+    })
+    typeAndCommit(container, MIZU)
+    tap(container, '定型文に登録')
+    tap(container, '私の言葉')
+    expect(sentenceNote(container)).toBe('「みす」を私の言葉に登録しました。')
+    openCaregiverMenu(container)
+    const editor = openPanelEditor(container)
+    expect(editor.textContent).toContain('保存していない変更があります。')
+    expect(container.querySelector('.panels-dropped-draft')).toBeNull()
+    editorSave(editor)
+    const saved = savedJa()
+    expect(saved?.screens.find((s) => s.id === 'myPhrases')?.panels[0]).toMatchObject({
+      label: 'みす',
+      text: 'みす',
+    })
+    expect(saved?.screens.find((s) => s.id === 'requests')?.panels.map((p) => p.label)).toContain(
+      'お手洗い',
+    )
+  })
+
+  it('変更に置けない(変更で画面を消した)ときは、変更を捨てて介助者に知らせる。登録した定型文は消えない', () => {
+    const { container } = render(() => <App />)
+    // 変更で ホームの「その他」› 私の言葉 を消す
+    leaveDraft(container, (editor) => {
+      editorOpenScreen(editor, 'その他')
+      editorOpenPanel(editor, '私の言葉')
+      editorConfirm(editor, '.mm-remove')
+    })
+    typeAndCommit(container, MIZU)
+    tap(container, '定型文に登録')
+    tap(container, '私の言葉')
+    expect(sentenceNote(container)).toBe('「みす」を私の言葉に登録しました。')
+    openCaregiverMenu(container)
+    const editor = openPanelEditor(container)
+    // 変更は捨てたので、保存していない変更は無く、登録した定型文が編集画面にも出る
+    expect(editor.textContent).not.toContain('保存していない変更があります。')
+    const note = container.querySelector('.panels-dropped-draft') as HTMLElement
+    // 読み上げの領域は空で出してから文を入れる(中身の入った領域を一度に出すと読み上げられないため)
+    const status = note.querySelector('[role="status"]') as HTMLElement
+    expect(status.textContent).toBe('')
+    vi.advanceTimersByTime(DROPPED_NOTE_DELAY_MS)
+    expect(status.textContent).toBe(
+      '本人が「みす」を登録しましたが、保存していなかった変更には置く場所が無かったので、保存していなかった変更を捨てました。登録した言葉は保存してあります。必要なら、もう一度直してください。',
+    )
+    editorOpenScreen(editor, 'その他 › 私の言葉')
+    expect(editorPanelLabels(editor)).toContain('みす')
+    expect(savedJa()?.screens.find((s) => s.id === 'myPhrases')?.panels[0]).toMatchObject({
+      label: 'みす',
+    })
+    // 「わかった」で知らせを閉じる
+    fireEvent.click(note.querySelector('.panels-dropped-dismiss') as HTMLElement)
+    expect(container.querySelector('.panels-dropped-draft')).toBeNull()
   })
 })

@@ -2,14 +2,75 @@
 // 端末に保存する。段 2 より前のテストが設定の `phrases`(まとまりごとの言葉)で書いていた準備を、
 // パネル定義(保存キー `libra:panels`)で同じように書けるようにする。
 import type { Locale } from '../i18n'
-import type { MasumelDoc, PhrasePanel } from '../masumel'
+import { findScreen, type MasumelDoc, type PhrasePanel } from 'masumel'
 import {
+  LOCKED_PHRASES,
   PAIN_SCREENS,
   PANELS_STORAGE_KEY,
-  editablePhrases,
   standardTree,
-  withEditablePhrases,
+  trailingStart,
 } from '../panelTree'
+
+// ---- 画面の定型文だけを差し替える(段 5 より前のフレーズ編集の関数。テストの準備のためだけに残す) ----
+
+/** その画面の、編集できる定型文(変えられない定型文を除く)を並び順で返す */
+export function editablePhrases(tree: MasumelDoc, screenId: string): PhrasePanel[] {
+  const locked = LOCKED_PHRASES[screenId] ?? []
+  return (findScreen(tree, screenId)?.panels ?? []).filter(
+    (p): p is PhrasePanel => p.type === 'phrase' && !locked.includes(p.id),
+  )
+}
+
+/**
+ * その画面の編集できる定型文を phrases に入れ替えたパネル定義を返す(もとの tree は変えない)。
+ * 定型文でないパネル(下の画面へ進むパネル・文字盤など)と、変えられない定型文の位置は変えない。
+ * 編集できる定型文があった場所に、新しい並びを先頭から順に入れる。余った分は、最後の編集できる
+ * 定型文の場所の後ろに足す。編集できる定型文が 1 つも無かった画面では、変えられない定型文の後ろ、
+ * それも無ければ、並びの最後に続く 定型文より後ろに置くパネル(TRAILING_PANEL_TYPES。「その他」・
+ * 文字盤の入口・パターン作文の入口など)のまとまりの前、まとまりが無ければ最後に足す
+ */
+export function withEditablePhrases(
+  tree: MasumelDoc,
+  screenId: string,
+  phrases: readonly PhrasePanel[],
+): MasumelDoc {
+  const screen = findScreen(tree, screenId)
+  if (!screen) return tree
+  const locked = LOCKED_PHRASES[screenId] ?? []
+  const isEditable = (p: (typeof screen.panels)[number]) =>
+    p.type === 'phrase' && !locked.includes(p.id)
+  const queue = [...phrases]
+  const next: typeof screen.panels = []
+  let lastEditable = -1
+  for (const panel of screen.panels) {
+    if (!isEditable(panel)) {
+      next.push(panel)
+      continue
+    }
+    const replacement = queue.shift()
+    if (replacement) {
+      next.push(replacement)
+      lastEditable = next.length - 1
+    }
+  }
+  if (queue.length > 0) {
+    let at: number
+    if (lastEditable >= 0) at = lastEditable + 1
+    else {
+      const lastLocked = next.reduce(
+        (found, p, i) => (p.type === 'phrase' && locked.includes(p.id) ? i : found),
+        -1,
+      )
+      if (lastLocked >= 0) at = lastLocked + 1
+      else at = trailingStart(next)
+    }
+    next.splice(at, 0, ...queue)
+  }
+  return {
+    ...tree,
+    screens: tree.screens.map((s) => (s.id === screenId ? { ...s, panels: next } : s)),
+  }
+}
 
 /** 段 2 より前の、まとまり(保存キー)の名前 → 画面の id。名前の違うものだけ */
 export const GROUP_SCREEN: Readonly<Record<string, string>> = {

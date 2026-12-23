@@ -1,6 +1,6 @@
 // 文字盤で作った文の、定型文への登録(Issue #239 段 3。設計 §4.2.1)
 import { describe, expect, it } from 'vitest'
-import type { MasumelDoc, PanelDef } from '../masumel'
+import type { MasumelDoc, PanelDef } from 'masumel'
 import { MY_PHRASES_SCREEN, checkPanels, findScreen, standardTree } from '../panelTree'
 import { PHRASE_LABEL_MAX, PHRASE_TEXT_MAX } from '../phrases'
 import {

@@ -180,7 +180,7 @@ describe('Issue #140 / #157: タブの並びと矢印キーの移動順', () => 
     '選び方',
     '音と振動',
     '表示',
-    'フレーズ',
+    'パネル',
     'モールス',
     '入力テスト',
     'データ',
@@ -220,7 +220,9 @@ describe('Issue #163: 介助者メニューの文字(静的。計算後の値は
       .map((m) => ({ selectors: m[1].split(',').map((s) => s.trim()), body: m[2] }))
       .filter((r) =>
         r.selectors.some((s) =>
-          /^\.(caregiver-(?!button)|phrase-|settings-backup|app-(?!shell)|install-|photo-)/.test(s),
+          /^\.(caregiver-(?!button)|phrase-|mm-|settings-backup|app-(?!shell)|install-|photo-)/.test(
+            s,
+          ),
         ),
       )
 
@@ -236,7 +238,7 @@ describe('Issue #163: 介助者メニューの文字(静的。計算後の値は
       '.caregiver-group-title': '700',
       '.caregiver-tab.active': '700',
       '.caregiver-status-mark': '700',
-      '.caregiver-radios input:checked + span, .phrase-target input:checked + span': '700',
+      '.caregiver-radios input:checked + span, .mm-types input:checked + span': '700',
     })
     const panel = menuRules().find((r) => r.selectors.join() === '.caregiver-panel')
     expect(panel?.body).toMatch(/(^|[;\s])font-size:\s*1rem/)
@@ -319,11 +321,29 @@ describe('Issue #141 / #142 / #143: スタイル(静的。実寸は実ブラウ�
     )
   })
 
-  it('フレーズ編集の列は入力欄の最小幅で広がらない(320 幅で横にはみ出さない)', () => {
-    for (const selector of ['.phrase-editor', '.phrase-list', '.phrase-row', '.phrase-row label']) {
-      expect(bodies(selector), selector).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/)
+  it('パネルの編集画面の列は入力欄の最小幅で広がらない(320 幅で横にはみ出さない。#239 段 5)', async () => {
+    // 編集画面の見た目は masumel の editor.css。libra は文字の大きさ(1rem)と色だけを合わせる
+    expect(bodies('.mm-editor')).toMatch(/(^|[;\s])font-size:\s*1rem/)
+    // @ts-expect-error node:fs の型定義は無い(実行時には存在する)
+    const fs = (await import('node:fs')) as { readFileSync: (path: string, enc: string) => string }
+    const cwd = (globalThis as unknown as { process: { cwd: () => string } }).process.cwd()
+    const shared = fs
+      .readFileSync(`${cwd}/node_modules/masumel/dist/editor/editor.css`, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+    const rule = (selector: string) =>
+      [...shared.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter((m) =>
+          m[1]
+            .split(',')
+            .map((x) => x.trim())
+            .includes(selector),
+        )
+        .map((m) => m[2])
+        .join(';')
+    for (const selector of ['.mm-editor', '.mm-field', '.mm-panel-row', '.mm-input']) {
+      expect(rule(selector), selector).toMatch(/(^|[;\s])min-width:\s*0/)
     }
-    expect(bodies('.phrase-row input')).toMatch(/(^|[;\s])width:\s*100%/)
+    expect(rule('.mm-input')).toMatch(/(^|[;\s])width:\s*100%/)
   })
 
   it('文字サイズの見本は中央に置き、高さは固定', () => {

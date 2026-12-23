@@ -12,14 +12,20 @@ import {
   EMERGENCY_MESSAGE,
   breadcrumb,
   buttonByText,
-  chooseRadio,
+  clearByBandButton,
   clearDeviceCalls,
+  editorOpenPanel,
+  editorOpenScreen,
+  editorPanelLabels,
+  editorSave,
+  editorSetLabel,
+  editorSetText,
   isEmergency,
   isHome,
   openCaregiverMenu,
+  openPanelEditor,
   pressSwitch,
   scanningLabel,
-  selectCaregiverTab,
   setSettings,
   setupApp,
   shownMessage,
@@ -312,51 +318,50 @@ describe('S4-19: 新しい赤い言葉の読み上げ(助けて)', () => {
   })
 })
 
-// ---- フレーズ編集(介助者メニュー) ----
+// ---- パネルの編集画面(介助者メニューの「パネル」タブ。#239 段 5) ----
 
 const openEditor = (container: HTMLElement): HTMLElement => {
   openCaregiverMenu(container)
-  selectCaregiverTab(container, 'フレーズ')
-  return container.querySelector('.phrase-editor') as HTMLElement
+  return openPanelEditor(container)
 }
 
-/** 編集画面の行を、表示ラベルの入力値 → 「押すと緊急になります。」の有無 で返す */
-const noteByLabel = (editor: HTMLElement): Map<string, boolean> => {
+/** 開いている画面のパネルを、表示名 → 「押すと緊急」の印の有無 で返す */
+const urgentByLabel = (editor: HTMLElement): Map<string, boolean> => {
   const result = new Map<string, boolean>()
-  for (const row of Array.from(editor.querySelectorAll('.phrase-row'))) {
-    const input = row.querySelector('input') as HTMLInputElement
-    result.set(input.value, (row.textContent ?? '').includes('押すと緊急になります。'))
+  for (const button of Array.from(editor.querySelectorAll('.mm-panel-button'))) {
+    const label = button.querySelector('.mm-row-label')?.textContent ?? ''
+    result.set(label, button.querySelector('.mm-tag-urgent') !== null)
   }
   return result
 }
 
-describe('S4-39/S4-40: 編集画面の「押すと緊急になります。」の注記', () => {
+describe('S4-39/S4-40: 編集画面の「押すと緊急」の印', () => {
   it('段階 4 の赤い既定 8 語(不快 2・不快 › その他 4・要望 2)にだけ付き、それ以外には付かない', () => {
     const { container } = render(() => <App />)
     const editor = openEditor(container)
 
-    chooseRadio(editor, '不快')
-    let notes = noteByLabel(editor)
-    expect([...notes].filter(([, v]) => v).map(([k]) => k)).toEqual(['苦しい', '息ができない'])
-    expect(notes.get('痰を取ってほしい')).toBe(false)
-    expect(notes.get('体の向きを変えたい')).toBe(false)
+    editorOpenScreen(editor, '不快')
+    let marks = urgentByLabel(editor)
+    expect([...marks].filter(([, v]) => v).map(([k]) => k)).toEqual(['苦しい', '息ができない'])
+    expect(marks.get('痰を取ってほしい')).toBe(false)
+    expect(marks.get('体の向きを変えたい')).toBe(false)
 
-    chooseRadio(editor, '不快 › その他')
-    notes = noteByLabel(editor)
-    expect([...notes].filter(([, v]) => v).map(([k]) => k)).toEqual([
+    editorOpenScreen(editor, '不快 › その他')
+    marks = urgentByLabel(editor)
+    expect([...marks].filter(([, v]) => v).map(([k]) => k)).toEqual([
       '気分が悪い',
       '吐きそう',
       '管が抜けた',
       '落ちそう',
     ])
-    expect(notes.get('熱っぽい')).toBe(false)
+    expect(marks.get('熱っぽい')).toBe(false)
 
-    chooseRadio(editor, '要望')
-    notes = noteByLabel(editor)
-    expect([...notes].filter(([, v]) => v).map(([k]) => k)).toEqual(['来てほしい', '助けて'])
-    expect(notes.get('トイレ')).toBe(false)
-    expect(notes.get('おむつを替えてほしい')).toBe(false)
-    expect(notes.get('眠りたい')).toBe(false)
+    editorOpenScreen(editor, '要望')
+    marks = urgentByLabel(editor)
+    expect([...marks].filter(([, v]) => v).map(([k]) => k)).toEqual(['来てほしい', '助けて'])
+    expect(marks.get('トイレ')).toBe(false)
+    expect(marks.get('おむつを替えてほしい')).toBe(false)
+    expect(marks.get('眠りたい')).toBe(false)
 
     for (const group of [
       '不快 › その他 › その他',
@@ -364,29 +369,35 @@ describe('S4-39/S4-40: 編集画面の「押すと緊急になります。」の
       '要望 › その他 › その他',
       'その他 › あいさつ',
     ]) {
-      chooseRadio(editor, group)
-      notes = noteByLabel(editor)
-      expect([...notes.values()], group).not.toContain(true)
+      editorOpenScreen(editor, group)
+      marks = urgentByLabel(editor)
+      expect([...marks.values()], group).not.toContain(true)
     }
-    // あいさつの ありがとう にも注記は無い
-    expect(noteByLabel(editor).get('ありがとう')).toBe(false)
+    // あいさつの ありがとう にも印は無い
+    expect(urgentByLabel(editor).get('ありがとう')).toBe(false)
+  })
+
+  it('赤いパネルを開くと、赤フラグの切り替えに印が付き、「押すと緊急になります。」が出る', () => {
+    const { container } = render(() => <App />)
+    const editor = openEditor(container)
+    editorOpenScreen(editor, '不快')
+    editorOpenPanel(editor, '苦しい')
+    expect((editor.querySelector('.mm-urgent-toggle') as HTMLInputElement).checked).toBe(true)
+    expect(editor.querySelector('.mm-urgent-note')?.textContent).toBe('押すと緊急になります。')
   })
 })
 
-describe('S4-41: 赤い項目のラベルを編集しても、赤のまま(tone・注記・合流が残る)', () => {
-  it('苦しい のラベルを書き換えると、注記は残り、新しいラベルで押すと緊急に合流する', () => {
+describe('S4-41: 赤い項目のラベルを編集しても、赤のまま(urgent・印・合流が残る)', () => {
+  it('苦しい のラベルを書き換えて保存すると、印は残り、新しいラベルで押すと緊急に合流する', () => {
     const { container } = render(() => <App />)
     const editor = openEditor(container)
-    chooseRadio(editor, '不快')
-    const row = Array.from(editor.querySelectorAll('.phrase-row')).find(
-      (r) => (r.querySelector('input') as HTMLInputElement).value === '苦しい',
-    ) as HTMLElement
-    const labelInput = row.querySelector('input') as HTMLInputElement
-    fireEvent.input(labelInput, { target: { value: '息がしづらい' } })
-    const edited = Array.from(editor.querySelectorAll('.phrase-row')).find(
-      (r) => (r.querySelector('input') as HTMLInputElement).value === '息がしづらい',
-    ) as HTMLElement
-    expect(edited.textContent).toContain('押すと緊急になります。')
+    editorOpenScreen(editor, '不快')
+    editorOpenPanel(editor, '苦しい')
+    editorSetLabel(editor, '息がしづらい')
+    expect(editor.querySelector('.mm-urgent-note')?.textContent).toBe('押すと緊急になります。')
+    editorSave(editor)
+    editorOpenScreen(editor, '不快')
+    expect(urgentByLabel(editor).get('息がしづらい')).toBe(true)
     fireEvent.click(
       buttonByText(container.querySelector('.caregiver-panel') as HTMLElement, '閉じる'),
     )
@@ -397,15 +408,51 @@ describe('S4-41: 赤い項目のラベルを編集しても、赤のまま(tone�
   })
 })
 
+describe('S4-42 (#239 段 5): 介助者は赤フラグを付け外しできる', () => {
+  it('トイレ に赤フラグを付けて保存すると、押すと緊急に合流し、外して保存すると普通の伝達に戻る', () => {
+    const { container } = render(() => <App />)
+    let editor = openEditor(container)
+    editorOpenScreen(editor, '要望')
+    editorOpenPanel(editor, 'トイレ')
+    fireEvent.click(editor.querySelector('.mm-urgent-toggle') as HTMLElement)
+    expect(editor.querySelector('.mm-urgent-note')?.textContent).toBe('押すと緊急になります。')
+    editorSave(editor)
+    const saved = JSON.parse(window.localStorage.getItem('libra:panels') ?? '{}')
+    const requests = saved.ja.screens.find((s: { id: string }) => s.id === 'requests')
+    expect(requests.panels.find((p: { id?: string }) => p.id === 'toilet').urgent).toBe(true)
+    fireEvent.click(
+      buttonByText(container.querySelector('.caregiver-panel') as HTMLElement, '閉じる'),
+    )
+    tap(container, '要望')
+    tap(container, 'トイレ')
+    expect(isEmergency(container)).toBe(true)
+
+    clearByBandButton(container)
+    openCaregiverMenu(container)
+    editor = openPanelEditor(container)
+    editorOpenScreen(editor, '要望')
+    editorOpenPanel(editor, 'トイレ')
+    fireEvent.click(editor.querySelector('.mm-urgent-toggle') as HTMLElement)
+    expect(editor.querySelector('.mm-urgent-note')).toBeNull()
+    editorSave(editor)
+    fireEvent.click(
+      buttonByText(container.querySelector('.caregiver-panel') as HTMLElement, '閉じる'),
+    )
+    tap(container, '要望')
+    tap(container, 'トイレ')
+    expect(isEmergency(container)).toBe(false)
+  })
+})
+
 describe('S4-29: あいさつ(greetings)の編集は保存され、再読み込み後も残る', () => {
-  it('ありがとう の文を編集して閉じ、再読み込みしても編集画面に残る', () => {
+  it('ありがとう の文を編集して保存し、再読み込みしても編集画面に残る', () => {
     const first = render(() => <App />)
     const editor = openEditor(first.container)
-    chooseRadio(editor, 'その他 › あいさつ')
-    const row = editor.querySelector('.phrase-row') as HTMLElement
-    const inputs = row.querySelectorAll('input')
-    expect((inputs[0] as HTMLInputElement).value).toBe('ありがとう')
-    fireEvent.input(inputs[1], { target: { value: 'ありがとうございます。' } })
+    editorOpenScreen(editor, 'その他 › あいさつ')
+    expect(editorPanelLabels(editor)[0]).toBe('ありがとう')
+    editorOpenPanel(editor, 'ありがとう')
+    editorSetText(editor, 'ありがとうございます。')
+    editorSave(editor)
     fireEvent.click(
       buttonByText(first.container.querySelector('.caregiver-panel') as HTMLElement, '閉じる'),
     )
@@ -414,31 +461,28 @@ describe('S4-29: あいさつ(greetings)の編集は保存され、再読み込�
 
     const second = render(() => <App />)
     const editor2 = openEditor(second.container)
-    chooseRadio(editor2, 'その他 › あいさつ')
-    const row2 = editor2.querySelector('.phrase-row') as HTMLElement
-    const inputs2 = row2.querySelectorAll('input')
-    expect((inputs2[0] as HTMLInputElement).value).toBe('ありがとう')
-    expect((inputs2[1] as HTMLInputElement).value).toBe('ありがとうございます。')
+    editorOpenScreen(editor2, 'その他 › あいさつ')
+    editorOpenPanel(editor2, 'ありがとう')
+    expect((editor2.querySelector('.mm-label') as HTMLInputElement).value).toBe('ありがとう')
+    expect((editor2.querySelector('.mm-text') as HTMLInputElement).value).toBe(
+      'ありがとうございます。',
+    )
   })
 })
 
-describe('S4-37: 画面がいっぱい(8 マス)になると、フレーズを足せない(Issue #239 段 2)', () => {
+describe('S4-37: 画面がいっぱい(8 マス)になると、パネルを足せない(Issue #239 段 2・段 5)', () => {
   const make = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
       id: `c${i}`,
       label: `言葉${i}`,
       text: `言葉${i}です。`,
     }))
-  const addButton = (editor: HTMLElement) =>
-    Array.from(editor.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('フレーズを追加'),
-    ) as HTMLButtonElement
 
-  it('不快 › その他(既定 5 語 + その他 = 6 パネル)はいっぱいで追加できず、4 語なら追加できる', () => {
+  it('不快 › その他(既定 5 語 + その他 = 6 パネル)はいっぱいで足せず、4 語なら足せる', () => {
     const full = render(() => <App />)
     const editorFull = openEditor(full.container)
-    chooseRadio(editorFull, '不快 › その他')
-    expect(addButton(editorFull).disabled).toBe(true)
+    editorOpenScreen(editorFull, '不快 › その他')
+    expect(editorFull.querySelector('.mm-add')).toBeNull()
     expect(editorFull.textContent).toContain('この画面はいっぱいです。')
     full.unmount()
     cleanup()
@@ -447,8 +491,9 @@ describe('S4-37: 画面がいっぱい(8 マス)になると、フレーズを�
     savePanels({ discomfortOther: make(4) })
     const room = render(() => <App />)
     const editorRoom = openEditor(room.container)
-    chooseRadio(editorRoom, '不快 › その他')
-    expect(addButton(editorRoom).disabled).toBe(false)
+    editorOpenScreen(editorRoom, '不快 › その他')
+    expect(editorRoom.querySelector('.mm-add')).not.toBeNull()
     expect(editorRoom.textContent).not.toContain('この画面はいっぱいです。')
+    expect(editorRoom.textContent).toContain('空きは 1 マスです。')
   })
 })

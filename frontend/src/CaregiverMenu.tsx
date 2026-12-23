@@ -10,7 +10,8 @@ import {
 } from './lib/settings'
 import { HAPTIC_STRENGTHS, SCAN_SIGNAL_MODES } from './lib/feedback'
 import { effectiveDashMs } from './lib/morse'
-import type { MasumelDoc } from './lib/masumel'
+import type { MasumelDoc } from 'masumel'
+import type { DraftStore } from 'masumel/editor'
 import { rejectedPanelsNotice } from './lib/panelTree'
 import { detectLocale, formatNumber, locale as localeSignal, t, tx, type Locale } from './lib/i18n'
 import {
@@ -25,7 +26,7 @@ import type { OfflineReadyStatus } from './lib/offlineReady'
 import type { BehaviorNoteMap } from './lib/guidance'
 import type { InputTestState, PointerTestState } from './lib/inputTest'
 import { isCaregiverTabNavKey } from './lib/inputDispatch'
-import PhraseEditor, { phraseTargets } from './PhraseEditor'
+import PanelsTab from './PanelsTab'
 import { DataSection } from './DataSection'
 import RangeField from './RangeField'
 import ChoiceField from './ChoiceField'
@@ -39,7 +40,7 @@ const CAREGIVER_TABS = [
   { id: 'scan', label: '選び方' },
   { id: 'feedback', label: '音と振動' },
   { id: 'display', label: '表示' },
-  { id: 'phrases', label: 'フレーズ' },
+  { id: 'panels', label: 'パネル' },
   { id: 'input', label: 'モールス' },
   { id: 'inputtest', label: '入力テスト' },
   { id: 'backup', label: 'データ' },
@@ -144,8 +145,11 @@ export interface CaregiverMenuProps {
   panelTree: Accessor<MasumelDoc>
   /** その言語のパネル定義を保存して反映する。doc が null なら標準ツリーに戻す。保存できなければ false */
   replacePanels: (loc: Locale, doc: MasumelDoc | null) => boolean
-  /** すべての言語のパネル定義を標準ツリーに戻す(フレーズタブの「初期値に戻す」)。保存できなければ false */
-  resetPanels: () => boolean
+  /** 「パネル」タブの編集画面の、保存していない変更の置き場(Issue #239 段 5。メニューを閉じても残す) */
+  panelDraft: DraftStore
+  /** 本人の登録で、保存していない変更を捨てたときの知らせ(無ければ null) */
+  droppedDraftNote: () => string | null
+  onDismissDroppedDraft: () => void
   /** 保存した値が検査を通らず、標準ツリーで開いている言語(「使用準備」と「データ」タブに注意を出す) */
   rejectedPanels?: Accessor<readonly Locale[]>
   behaviorNotes: Accessor<BehaviorNoteMap>
@@ -774,32 +778,23 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
           </div>
         </Show>
 
-        <Show when={props.caregiverTab() === 'phrases'}>
+        <Show when={props.caregiverTab() === 'panels'}>
           <div
             class="caregiver-tabpanel"
             role="tabpanel"
             id="caregiver-tabpanel"
-            aria-labelledby="caregiver-tab-phrases"
+            aria-labelledby="caregiver-tab-panels"
             tabindex="0"
           >
-            <PhraseEditor
+            {/* Issue #239 段 5: 両アプリで共通の編集画面。「標準に戻す」は画面ごとと全部の画面の 2 つで、
+                編集画面の中にある(このタブには、タブごとの「初期値に戻す」を置かない) */}
+            <PanelsTab
               tree={props.panelTree()}
               locale={localeSignal()}
-              replaceTree={(doc) => props.replacePanels(localeSignal(), doc)}
-            />
-
-            <TabReset
-              tabLabel={t('フレーズ')}
-              targets={t(
-                'すべての言語のパネル（{groups} のフレーズと、取り込んだファイルで変えた画面の並びやつながり。どれも標準のパネルに戻ります）',
-                {
-                  groups: phraseTargets(props.panelTree())
-                    .map((node) => node.path)
-                    .join(tx('、')),
-                },
-              )}
-              onReset={props.resetPanels}
-              failure={t('保存できませんでした。今のパネルは変わっていません。')}
+              save={(doc) => props.replacePanels(localeSignal(), doc)}
+              draft={props.panelDraft}
+              droppedNote={props.droppedDraftNote()}
+              onDismissDropped={props.onDismissDroppedDraft}
             />
           </div>
         </Show>

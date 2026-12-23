@@ -13,7 +13,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import App from '../App'
-import { chooseRadio } from './appTestKit'
+import { chooseRadio, editorOpenPanel, editorOpenScreen, openPanelEditor } from './appTestKit'
 import * as offlineReadyModule from '../lib/offlineReady'
 import { DEFAULT_SETTINGS } from '../lib/settings'
 
@@ -554,10 +554,13 @@ describe('Issue #58: 常時案内(App 結合)', () => {
   })
 
   describe('介助者メニューと本人画面の実挙動', () => {
-    it('60秒の自動クローズ: フレーズ欄の打鍵では延びず、パネル内のタップでだけ延びる', () => {
+    it('60秒の自動クローズ: パネルの編集画面の入力欄の打鍵では延びず、パネル内のタップでだけ延びる', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
-      selectCaregiverTab(container, 'フレーズ')
+      const editor = openPanelEditor(container)
+      editorOpenScreen(editor, '要望')
+      editorOpenPanel(editor, 'トイレ')
+      // 画面とパネルを選んだ click は pointerdown ではないので、時間は開いたときから数える
       const field = container.querySelector(
         '.caregiver-panel textarea, .caregiver-panel input[type="text"]',
       ) as HTMLElement

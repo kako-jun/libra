@@ -317,7 +317,6 @@ export const EN: Record<keyof typeof JA, string> = {
   '疲れました。': 'I am tired.',
   安心した: 'Relieved',
   '安心しました。': 'I feel relieved.',
-  '表示ラベルが空です。': 'The label is empty.',
   '伝える文が空です。': 'The message is empty.',
   '「{label}」は予約された名前です。': '"{label}" is a reserved name.',
   '緊急と取り違えるため「緊急」を含むラベルは使えません。':
@@ -405,7 +404,7 @@ export const EN: Record<keyof typeof JA, string> = {
   選び方: 'Choosing',
   音と振動: 'Sound and vibration',
   表示: 'Display',
-  フレーズ: 'Phrases',
+  パネル: 'Panels',
   入力テスト: 'Input test',
   データ: 'Data',
   クレジット: 'Credits',
@@ -499,8 +498,6 @@ export const EN: Record<keyof typeof JA, string> = {
     'Voice mode, use vibration, vibration strength, signal when the frame moves',
   '言語・パネルの文字サイズ・明るさ・色をはっきりさせる・好きな画像':
     'Language, panel letter size, brightness, make colors clearer, favorite photo',
-  'すべての言語のパネル（{groups} のフレーズと、取り込んだファイルで変えた画面の並びやつながり。どれも標準のパネルに戻ります）':
-    'the panels for every language (the phrases for {groups}, and the order and links of screens changed by an imported file; all go back to the standard panels)',
   '「{tab}」タブの設定が初期値に戻ります。対象は{targets}です。元に戻せません。ほかのタブの設定は変わりません。よければもう一度押してください。':
     'The settings on the "{tab}" tab will go back to defaults. This covers: {targets}. This cannot be undone. Settings on other tabs will not change. If that is OK, press again.',
   '「{tab}」タブの設定を初期値に戻しました。':
@@ -524,10 +521,6 @@ export const EN: Record<keyof typeof JA, string> = {
   バージョン: 'Version',
   '{name}を減らす': 'Make {name} smaller',
   '{name}を増やす': 'Make {name} bigger',
-  フレーズ編集: 'Edit phrases',
-  編集する画面: 'Screen to edit',
-  '緊急・戻る・はい・いいえ・続けて/やめて/変えて の位置と内容は変えられません。ここで編集できるのは下のフレーズだけです。':
-    'The place and words of Emergency, Back, Yes, No, Keep going, Stop and Change it cannot be changed. Only the phrases below can be edited here.',
   '痛い場所を選ぶと、続けて強さを選びます。強さは「場所だけ・少し・かなり・とても」の4つです。伝える文に 「痛いです」を含めると「胸がとても痛いです。」のように強さが入ります。含まない文は、句点で終わるなら句点の前に「…変です、とても。」のように、句点がなければ末尾に、とてもと付きます。':
     'When a place that hurts is chosen, the level is chosen next. There are 4 levels: Just where, A little, Quite, Very much. If the message says it hurts, the level goes in, like "My chest hurts very much." If not, the level is added before the final period, or at the end if there is no period.',
   'この一覧から痛い画面に出るのは「胸」だけです。頭・首などのまとまりと細かい部位は、それぞれの編集先で編集します。編集先は、不快 › 痛い › 頭・首 などです。段階 5 より前に保存した一覧の胸以外の項目、たとえば頭・おなか・背中腰・手足・その他は、保存には残りますが画面には出ません。部位は新しいまとまりの画面に移りました。':
@@ -542,19 +535,8 @@ export const EN: Record<keyof typeof JA, string> = {
   '目安の {limit} 件を超えている画面があります:{list}。選ぶものが多すぎて緊急に届くまで時間がかかるため、件数を減らしてください。':
     'Some screens have more than the guide of {limit} items: {list}. With too many choices, an emergency takes longer to reach. Please reduce the number of items.',
   '{group}は{count}件': '{group}: {count} items',
-  表示ラベル: 'Label',
-  '短く書いてください。': 'Keep it short.',
-  伝える文: 'Message',
   'この文には「痛いです」が無いので、強さは「、とても」の形で付きます。句点で終わる文は句点の前に、句点がない文は末尾に付きます。':
     'This message does not say it hurts, so the level is added at the end. If the message ends with a period, the level goes before it.',
-  '絵が付いています。ラベルを変えると外れます。':
-    'This word has a picture. If you change the label, the picture is removed.',
-  '押すと緊急になります。': 'Choosing this starts an emergency.',
-  'このフレーズは表示されません:': 'This phrase will not be shown:',
-  上へ: 'Move up',
-  下へ: 'Move down',
-  削除: 'Delete',
-  フレーズを追加: 'Add a phrase',
   'ファイルが空です。このアプリで保存したファイルを選んでください。':
     'The file is empty. Please choose a file saved by this app.',
   'ファイルが大きすぎます。このアプリで保存したファイルを選んでください。':
@@ -731,10 +713,10 @@ export const EN: Record<keyof typeof JA, string> = {
     'Could not read the file. Reload the app, then choose the file again.',
   日本語: 'Japanese',
   英語: 'English',
-  'パネル: 保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています — 「データ」タブで正しいパネルのファイルを取り込むか、「フレーズ」タブで初期値に戻してください。':
-    'Panels: the saved {languages} panels have errors, so the standard panels are shown — Import a correct panels file in the "Data" tab, or reset in the "Phrases" tab.',
-  '保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています。下の「パネルのファイルを選ぶ」で正しいパネルのファイルを取り込むか、「フレーズ」タブで初期値に戻してください。':
-    'The saved {languages} panels have errors, so the standard panels are shown. Import a correct panels file with "Choose panels file" below, or reset in the "Phrases" tab.',
+  'パネル: 保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています — 「データ」タブで正しいパネルのファイルを取り込むか、表示する言語を{languages}にして、「パネル」タブの「全部の画面を標準に戻す」で標準に戻してください。':
+    'Panels: the saved {languages} panels have errors, so the standard panels are shown — Import a correct panels file in the "Data" tab, or switch the language to {languages} and press "Reset all screens to standard" in the "Panels" tab.',
+  '保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています。下の「パネルのファイルを選ぶ」で正しいパネルのファイルを取り込むか、表示する言語を{languages}にして、「パネル」タブの「全部の画面を標準に戻す」で標準に戻してください。':
+    'The saved {languages} panels have errors, so the standard panels are shown. Import a correct panels file with "Choose panels file" below, or switch the language to {languages} and press "Reset all screens to standard" in the "Panels" tab.',
   'パネルのファイルの保存を始めました。ファイル名は {name} です。ダウンロードの一覧で確認してください。':
     'Saving of the panels file has started. The file name is {name}. Check your downloads.',
   'ファイルを YAML として読めませんでした。{line} 行目のあたりを確かめてください。':
@@ -758,8 +740,6 @@ export const EN: Record<keyof typeof JA, string> = {
   パネルのファイルを選ぶ: 'Choose panels file',
   '取り込む前に、次のことを確かめてください。': 'Before you import, check the following.',
   'ほかに {count} 件あります。': 'There are {count} more.',
-  'この画面はいっぱいです。固定のマスと合わせて {limit} マスまでなので、フレーズを足すには、どれかを削除してください。':
-    'This screen is full. It can have up to {limit} cells including the fixed cells, so remove a phrase before you add one.',
   設定: 'Settings',
   私の言葉: 'My words',
   伝える: 'Tell',
@@ -788,8 +768,11 @@ export const EN: Record<keyof typeof JA, string> = {
   '保存したパネルに誤りがあるので、登録できません。介助者に直してもらってください。':
     'The saved panels have an error, so it cannot be saved. Ask your caregiver to fix them.',
   '端末に保存できなかったので、登録できませんでした。': 'It could not be saved on this device.',
-  '空きマスのある画面がありません。介助者に「フレーズ」タブで空きを作ってもらってください。':
-    'No screen has an empty cell. Ask your caregiver to make room in the Phrases tab.',
+  '空きマスのある画面がありません。介助者に「パネル」タブで空きを作ってもらってください。':
+    'No screen has a free cell. Ask a caregiver to make room in the "Panels" tab.',
+  '本人が「{labels}」を登録しましたが、保存していなかった変更には置く場所が無かったので、保存していなかった変更を捨てました。登録した言葉は保存してあります。必要なら、もう一度直してください。':
+    'The person saved "{labels}", but the changes that were not saved had no room for it, so those changes were thrown away. The saved words are kept. If needed, make the changes again.',
+  わかった: 'OK',
   文を作る: 'Build a sentence',
   何を: 'What',
   どうしたい: 'What to do',
@@ -806,4 +789,10 @@ export const EN: Record<keyof typeof JA, string> = {
   いつを足す: 'Add when',
   どこを足す: 'Add where',
   '選んだ言葉で、ここに文ができます。': 'Your sentence appears here as you choose words.',
+  '選んだあとに、痛みの強さを選ぶ': 'After it is chosen, choose how much it hurts',
+  '{place}{key} は、libra のパネル定義では使えないキーです。消してください。':
+    '{place}{key} cannot be used in a libra panel file. Remove it.',
+  '{place}esuna のパネル定義の書き方があります。libra のパネル定義を選んでください。':
+    '{place}This is written the way an esuna panel file is. Choose a libra panel file.',
+  '表示ラベルが空です。': 'The label is empty.',
 }

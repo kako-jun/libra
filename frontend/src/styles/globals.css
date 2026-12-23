@@ -1355,10 +1355,10 @@ h1[data-fit='wrap'] {
   font-size: max(12px, min(1rem, calc((100cqi - 30px) / var(--choice-chars) - 0.5px)));
 }
 
-/* ラジオの丸(値の選択肢と、フレーズの編集先で共通)。選択中は丸を塗り、名前を太字にする(色だけに頼らない)。
-   テーマの面の色に埋もれないよう、枠と塗りは文字色にする */
+/* ラジオの丸(値の選択肢と、パネルの編集画面の種類の選択肢で共通)。選択中は丸を塗り、名前を太字にする
+   (色だけに頼らない)。テーマの面の色に埋もれないよう、枠と塗りは文字色にする */
 .caregiver-radios input,
-.phrase-target input {
+.mm-types input {
   appearance: none;
   flex: none;
   width: 20px;
@@ -1370,62 +1370,29 @@ h1[data-fit='wrap'] {
 }
 
 .caregiver-radios input:checked,
-.phrase-target input:checked {
+.mm-types input:checked {
   background: var(--text);
   /* 枠と塗りの間にパネルの色のすき間を作り、ラジオの形にする */
   box-shadow: inset 0 0 0 3px var(--caregiver-panel-bg);
 }
 
 .caregiver-radios input:focus-visible,
-.phrase-target input:focus-visible {
+.mm-types input:focus-visible {
   outline: 3px solid var(--text);
   outline-offset: 2px;
 }
 
 .caregiver-radios input:checked + span,
-.phrase-target input:checked + span {
+.mm-types input:checked + span {
   font-weight: 700;
 }
 
 /* 強制カラー(OS のハイコントラスト)では背景と影が消えるので、ブラウザ標準のラジオに戻す */
 @media (forced-colors: active) {
   .caregiver-radios input,
-  .phrase-target input {
+  .mm-types input {
     appearance: auto;
   }
-}
-
-/* Issue #145: フレーズの編集先。パネルの階層を字下げした一覧。ボタンの見た目にしない */
-.phrase-target {
-  display: grid;
-  gap: 4px;
-}
-
-.phrase-target ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.phrase-target ul ul {
-  padding-left: 30px;
-}
-
-.phrase-target-option,
-.phrase-target-parent {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-}
-
-.phrase-target-option {
-  cursor: pointer;
-}
-
-/* 選べない見出し(快)は、丸の分を空けて、選べる項目と名前の位置をそろえる */
-.phrase-target-parent {
-  padding-left: 30px;
 }
 
 /* Issue #111: 状態・結果の表示。操作できないので、ボタンに見える囲み(枠・角丸)にしない。
@@ -1535,8 +1502,7 @@ h1[data-fit='wrap'] {
   }
 }
 
-/* Issue #8: フレーズ編集(介助者メニュー内)。タッチ操作しやすい大きさで縦に並べる */
-.phrase-editor,
+/* データタブ(介助者メニュー内)。タッチ操作しやすい大きさで縦に並べる */
 .settings-backup {
   display: grid;
   /* 列を親の幅に合わせる。指定が無いと入力欄の既定の最小幅で列が広がり、320 幅で横にはみ出す */
@@ -1544,45 +1510,6 @@ h1[data-fit='wrap'] {
   gap: 12px;
 }
 
-.phrase-note {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 1rem;
-  line-height: 1.4;
-}
-
-.phrase-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.phrase-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-  padding: 10px;
-  border: 1px solid var(--grid-line);
-  border-radius: 8px;
-}
-
-.phrase-row label {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-  font-size: 1rem;
-}
-
-.phrase-row input {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-}
-
-.phrase-row input,
 .settings-backup textarea {
   min-height: 44px;
   padding: 6px 8px;
@@ -1593,7 +1520,6 @@ h1[data-fit='wrap'] {
   font: inherit;
 }
 
-.phrase-row-actions,
 .phrase-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1601,18 +1527,55 @@ h1[data-fit='wrap'] {
   gap: 8px;
 }
 
-.phrase-row-actions button {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 6px 12px;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--grid-line);
-  border-radius: 6px;
+/* Issue #239 段 5: パネルの編集画面(kako-jun/masumel の共通の部品。見た目は masumel/editor.css)。
+   色は libra のテーマの色に合わせる(色の値はテーマの色トークンだけを使う)。
+   主な操作(保存)は介助者メニューのボタンと同じ濃い緑、ほかのボタンは「初期値に戻す」と同じ淡い面。
+   押すと緊急になるパネルは、本人の画面と同じ赤みのある面(--tile-urgent-bg)にする */
+.mm-editor {
+  --mm-text: var(--text);
+  --mm-muted: var(--text-muted);
+  --mm-border: var(--caregiver-action-bg);
+  --mm-focus: var(--text);
+  --mm-button-bg: var(--caregiver-status-ok-bg);
+  --mm-button-text: var(--text);
+  --mm-primary-bg: var(--caregiver-action-bg);
+  --mm-primary-text: var(--caregiver-action-text);
+  --mm-disabled-bg: var(--caregiver-action-disabled-bg);
+  --mm-disabled-text: var(--caregiver-action-disabled-text);
+  --mm-input-bg: var(--surface);
+  --mm-input-text: var(--text);
+  --mm-fixed-bg: var(--caregiver-action-disabled-bg);
+  --mm-fixed-text: var(--caregiver-action-disabled-text);
+  --mm-urgent-bg: var(--tile-urgent-bg);
+  /* libra のテーマには、注意の色(caregiver-status-warn)が 1 つしかない。エラーと警告は、色ではなく
+     編集画面の見出し(「保存できない理由」「注意（このまま保存できます）」)で見分ける */
+  --mm-error: var(--caregiver-status-warn-text);
+  --mm-error-bg: var(--caregiver-status-warn-bg);
+  --mm-warn: var(--caregiver-status-warn-text);
+  --mm-warn-bg: var(--caregiver-status-warn-bg);
+  font-size: 1rem;
+  line-height: 1.4;
 }
 
-.phrase-row-actions button:disabled {
-  opacity: 0.4;
+/* #239 段 5: 本人が定型文を登録して、保存していない変更を捨てたときの知らせ(編集画面の上) */
+.panels-dropped-draft {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 10px 8px 12px;
+  color: var(--caregiver-status-warn-text);
+  background: var(--caregiver-status-warn-bg);
+}
+
+.panels-dropped-draft > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.panels-dropped-draft > .caregiver-action {
+  align-self: flex-end;
+  min-height: 48px;
 }
 
 /* Issue #6: 押下時間の下限があるとき、押している間の進み具合を画面上端に出す。

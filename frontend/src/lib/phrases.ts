@@ -3,8 +3,9 @@
 // Issue #239 段 2)で、組み立ては lib/menus.ts、置き場は lib/panelTree.ts。
 // 正本: docs/requirements.md §4.4, §4.5, §6 / Issue #8
 //
-// phraseProblem は、介助者のフレーズ編集(PhraseEditor)で書いた言葉が表示に使えるかを決める
-// (使えない言葉はパネル定義に保存しない)。緊急・戻る・はい・いいえは menus.ts が構造で差し込むので、
+// phraseProblemKind(と文にした phraseProblem)は、介助者が「パネル」タブの編集画面で書いた言葉や、取り込んだ
+// パネル定義の言葉が表示に使えるかを決める(使えない言葉は検査のエラーにして、パネル定義に保存しない。
+// lib/panelTree.ts の checkPanels)。緊急・戻る・はい・いいえは menus.ts が構造で差し込むので、
 // 編集内容がどうであっても位置は変わらない。
 
 import { currentLocale, t, translateIn, tx, type Locale } from './i18n'

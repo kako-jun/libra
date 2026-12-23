@@ -183,40 +183,167 @@ const COLOR_FUNC_NAMES = ['rgb', 'rgba', 'hsl', 'hsla', 'oklch', 'oklab', 'lab',
  * image-set の中身は url() と解像度が主で色は入らないが、入った場合に備えて含める。
  */
 const COLOR_ARG_FUNC_NAMES = [
-  'linear-gradient', 'radial-gradient', 'conic-gradient',
-  'repeating-linear-gradient', 'repeating-radial-gradient', 'repeating-conic-gradient',
+  'linear-gradient',
+  'radial-gradient',
+  'conic-gradient',
+  'repeating-linear-gradient',
+  'repeating-radial-gradient',
+  'repeating-conic-gradient',
   'image-set',
 ]
 
 /** CSS の名前付き色(transparent と currentColor は明示許可なので含めない) */
 const NAMED_COLORS = [
-  'aliceblue', 'antiquewhite', 'aqua', 'aquamarine', 'azure', 'beige', 'bisque', 'black',
-  'blanchedalmond', 'blue', 'blueviolet', 'brown', 'burlywood', 'cadetblue', 'chartreuse',
-  'chocolate', 'coral', 'cornflowerblue', 'cornsilk', 'crimson', 'cyan', 'darkblue', 'darkcyan',
-  'darkgoldenrod', 'darkgray', 'darkgreen', 'darkgrey', 'darkkhaki', 'darkmagenta',
-  'darkolivegreen', 'darkorange', 'darkorchid', 'darkred', 'darksalmon', 'darkseagreen',
-  'darkslateblue', 'darkslategray', 'darkslategrey', 'darkturquoise', 'darkviolet', 'deeppink',
-  'deepskyblue', 'dimgray', 'dimgrey', 'dodgerblue', 'firebrick', 'floralwhite', 'forestgreen',
-  'fuchsia', 'gainsboro', 'ghostwhite', 'gold', 'goldenrod', 'gray', 'green', 'greenyellow',
-  'grey', 'honeydew', 'hotpink', 'indianred', 'indigo', 'ivory', 'khaki', 'lavender',
-  'lavenderblush', 'lawngreen', 'lemonchiffon', 'lightblue', 'lightcoral', 'lightcyan',
-  'lightgoldenrodyellow', 'lightgray', 'lightgreen', 'lightgrey', 'lightpink', 'lightsalmon',
-  'lightseagreen', 'lightskyblue', 'lightslategray', 'lightslategrey', 'lightsteelblue',
-  'lightyellow', 'lime', 'limegreen', 'linen', 'magenta', 'maroon', 'mediumaquamarine',
-  'mediumblue', 'mediumorchid', 'mediumpurple', 'mediumseagreen', 'mediumslateblue',
-  'mediumspringgreen', 'mediumturquoise', 'mediumvioletred', 'midnightblue', 'mintcream',
-  'mistyrose', 'moccasin', 'navajowhite', 'navy', 'oldlace', 'olive', 'olivedrab', 'orange',
-  'orangered', 'orchid', 'palegoldenrod', 'palegreen', 'paleturquoise', 'palevioletred',
-  'papayawhip', 'peachpuff', 'peru', 'pink', 'plum', 'powderblue', 'purple', 'rebeccapurple',
-  'red', 'rosybrown', 'royalblue', 'saddlebrown', 'salmon', 'sandybrown', 'seagreen', 'seashell',
-  'sienna', 'silver', 'skyblue', 'slateblue', 'slategray', 'slategrey', 'snow', 'springgreen',
-  'steelblue', 'tan', 'teal', 'thistle', 'tomato', 'turquoise', 'violet', 'wheat', 'white',
-  'whitesmoke', 'yellow', 'yellowgreen',
+  'aliceblue',
+  'antiquewhite',
+  'aqua',
+  'aquamarine',
+  'azure',
+  'beige',
+  'bisque',
+  'black',
+  'blanchedalmond',
+  'blue',
+  'blueviolet',
+  'brown',
+  'burlywood',
+  'cadetblue',
+  'chartreuse',
+  'chocolate',
+  'coral',
+  'cornflowerblue',
+  'cornsilk',
+  'crimson',
+  'cyan',
+  'darkblue',
+  'darkcyan',
+  'darkgoldenrod',
+  'darkgray',
+  'darkgreen',
+  'darkgrey',
+  'darkkhaki',
+  'darkmagenta',
+  'darkolivegreen',
+  'darkorange',
+  'darkorchid',
+  'darkred',
+  'darksalmon',
+  'darkseagreen',
+  'darkslateblue',
+  'darkslategray',
+  'darkslategrey',
+  'darkturquoise',
+  'darkviolet',
+  'deeppink',
+  'deepskyblue',
+  'dimgray',
+  'dimgrey',
+  'dodgerblue',
+  'firebrick',
+  'floralwhite',
+  'forestgreen',
+  'fuchsia',
+  'gainsboro',
+  'ghostwhite',
+  'gold',
+  'goldenrod',
+  'gray',
+  'green',
+  'greenyellow',
+  'grey',
+  'honeydew',
+  'hotpink',
+  'indianred',
+  'indigo',
+  'ivory',
+  'khaki',
+  'lavender',
+  'lavenderblush',
+  'lawngreen',
+  'lemonchiffon',
+  'lightblue',
+  'lightcoral',
+  'lightcyan',
+  'lightgoldenrodyellow',
+  'lightgray',
+  'lightgreen',
+  'lightgrey',
+  'lightpink',
+  'lightsalmon',
+  'lightseagreen',
+  'lightskyblue',
+  'lightslategray',
+  'lightslategrey',
+  'lightsteelblue',
+  'lightyellow',
+  'lime',
+  'limegreen',
+  'linen',
+  'magenta',
+  'maroon',
+  'mediumaquamarine',
+  'mediumblue',
+  'mediumorchid',
+  'mediumpurple',
+  'mediumseagreen',
+  'mediumslateblue',
+  'mediumspringgreen',
+  'mediumturquoise',
+  'mediumvioletred',
+  'midnightblue',
+  'mintcream',
+  'mistyrose',
+  'moccasin',
+  'navajowhite',
+  'navy',
+  'oldlace',
+  'olive',
+  'olivedrab',
+  'orange',
+  'orangered',
+  'orchid',
+  'palegoldenrod',
+  'palegreen',
+  'paleturquoise',
+  'palevioletred',
+  'papayawhip',
+  'peachpuff',
+  'peru',
+  'pink',
+  'plum',
+  'powderblue',
+  'purple',
+  'rebeccapurple',
+  'red',
+  'rosybrown',
+  'royalblue',
+  'saddlebrown',
+  'salmon',
+  'sandybrown',
+  'seagreen',
+  'seashell',
+  'sienna',
+  'silver',
+  'skyblue',
+  'slateblue',
+  'slategray',
+  'slategrey',
+  'snow',
+  'springgreen',
+  'steelblue',
+  'tan',
+  'teal',
+  'thistle',
+  'tomato',
+  'turquoise',
+  'violet',
+  'wheat',
+  'white',
+  'whitesmoke',
+  'yellow',
+  'yellowgreen',
 ]
-const NAMED_COLOR_RE = new RegExp(
-  `(?<![\\w-])(${NAMED_COLORS.join('|')})(?![\\w-])`,
-  'gi',
-)
+const NAMED_COLOR_RE = new RegExp(`(?<![\\w-])(${NAMED_COLORS.join('|')})(?![\\w-])`, 'gi')
 
 /**
  * 宣言値の中の色リテラルを探す。var(...) の中はフォールバックだけを再帰検査し、
@@ -314,25 +441,97 @@ const DARK_HC_SEL = ":root[data-theme='dark'][data-high-contrast='true']"
 const isDefinitionRule = (r: Rule) => /\[data-theme/.test(r.selector) || r.selector === ':root'
 
 /** globals.css に定義が無く、インライン style / JS の setProperty で定義される寸法変数(P3 の6個) */
-const JS_DEFINED_VARS = ['--cols', '--rows', '--choices', '--choice-chars', '--total-chars', '--h1-fit']
+const JS_DEFINED_VARS = [
+  '--cols',
+  '--rows',
+  '--choices',
+  '--choice-chars',
+  '--total-chars',
+  '--h1-fit',
+]
 
 /** H-7: 定義済み変数の一覧そのもの(追加・削除・改名で失敗させる) */
 const EXPECTED_DEFINED_VARS = [
-  '--bg', '--caregiver-action-bg', '--caregiver-action-disabled-bg',
-  '--caregiver-action-disabled-text', '--caregiver-action-text', '--caregiver-close-bg',
-  '--caregiver-panel-bg', '--caregiver-status-ok-bg', '--caregiver-status-ok-border',
-  '--caregiver-status-warn-bg', '--caregiver-status-warn-text', '--emergency-clear-width',
-  '--font-scale', '--grid-line', '--grid-line-width', '--guide-button-gap', '--guide-pad',
-  '--h1-max', '--h1-min', '--hold-progress-fill', '--hold-progress-track', '--icon-filter',
-  '--idle-ring-size', '--label-cqb', '--label-cqb-min', '--label-cqi', '--label-cqi-min',
-  '--label-fit-chars', '--label-max', '--label-nav-reserve', '--label-nav-reserve-override',
-  '--label-ratio', '--message-bg', '--message-text', '--nav-edge-tint', '--nav-edge-tint-end',
-  '--nav-edge-tint-scanning', '--nav-edge-tint-scanning-end', '--ring-extra',
-  '--scan-icon-filter', '--scan-ring', '--scan-ring-inset', '--scan-ring-width', '--scan-text',
-  '--scan-text-muted', '--scroll-row-min', '--surface', '--surface-calm', '--surface-scanning',
-  '--text', '--text-muted', '--tile-cqb', '--tile-cqi', '--tile-label-font',
-  '--tile-preview-font', '--tile-urgent-bg', '--tile-urgent-line', '--urgent-bg', '--urgent-text',
+  '--bg',
+  '--caregiver-action-bg',
+  '--caregiver-action-disabled-bg',
+  '--caregiver-action-disabled-text',
+  '--caregiver-action-text',
+  '--caregiver-close-bg',
+  '--caregiver-panel-bg',
+  '--caregiver-status-ok-bg',
+  '--caregiver-status-ok-border',
+  '--caregiver-status-warn-bg',
+  '--caregiver-status-warn-text',
+  '--emergency-clear-width',
+  '--font-scale',
+  '--grid-line',
+  '--grid-line-width',
+  '--guide-button-gap',
+  '--guide-pad',
+  '--h1-max',
+  '--h1-min',
+  '--hold-progress-fill',
+  '--hold-progress-track',
+  '--icon-filter',
+  '--idle-ring-size',
+  '--label-cqb',
+  '--label-cqb-min',
+  '--label-cqi',
+  '--label-cqi-min',
+  '--label-fit-chars',
+  '--label-max',
+  '--label-nav-reserve',
+  '--label-nav-reserve-override',
+  '--label-ratio',
+  '--message-bg',
+  '--message-text',
+  '--nav-edge-tint',
+  '--nav-edge-tint-end',
+  '--nav-edge-tint-scanning',
+  '--nav-edge-tint-scanning-end',
+  '--ring-extra',
+  '--scan-icon-filter',
+  '--scan-ring',
+  '--scan-ring-inset',
+  '--scan-ring-width',
+  '--scan-text',
+  '--scan-text-muted',
+  '--scroll-row-min',
+  '--surface',
+  '--surface-calm',
+  '--surface-scanning',
+  '--text',
+  '--text-muted',
+  '--tile-cqb',
+  '--tile-cqi',
+  '--tile-label-font',
+  '--tile-preview-font',
+  '--tile-urgent-bg',
+  '--tile-urgent-line',
+  '--urgent-bg',
+  '--urgent-text',
   '--urgent-text-muted',
+  // Issue #239 段 5: パネルの編集画面(masumel の共通の部品)の色を、libra の役割の色に結ぶ変数(.mm-editor)
+  '--mm-border',
+  '--mm-button-bg',
+  '--mm-button-text',
+  '--mm-disabled-bg',
+  '--mm-disabled-text',
+  '--mm-error',
+  '--mm-error-bg',
+  '--mm-fixed-bg',
+  '--mm-fixed-text',
+  '--mm-focus',
+  '--mm-input-bg',
+  '--mm-input-text',
+  '--mm-muted',
+  '--mm-primary-bg',
+  '--mm-primary-text',
+  '--mm-text',
+  '--mm-urgent-bg',
+  '--mm-warn',
+  '--mm-warn-bg',
 ]
 
 function listTsFiles(dir: string, base: string): string[] {
@@ -386,8 +585,8 @@ describe('I-3: 空振り防止ガード(検査対象が実際に読めている)
     expect(tsFiles.has('src/App.tsx')).toBe(true)
   })
 
-  it('globals.css の定義変数が60個解析できる', () => {
-    expect(definedVars().size).toBe(60)
+  it('globals.css の定義変数が79個解析できる', () => {
+    expect(definedVars().size).toBe(79)
   })
 
   it('テーマブロックが4つ解析できる', () => {
@@ -458,7 +657,8 @@ describe('E: 未定義変数の参照と、var() フォールバックの色リ�
       for (const d of r.decls) {
         const refs: string[] = []
         collectVarRefs(d.value, refs)
-        for (const ref of refs) if (!allowed.has(ref)) missing.push(`${r.selector} { ${d.prop} } → ${ref}`)
+        for (const ref of refs)
+          if (!allowed.has(ref)) missing.push(`${r.selector} { ${d.prop} } → ${ref}`)
       }
     }
     expect(missing).toEqual([])
@@ -569,20 +769,30 @@ describe('G-6: TS/TSX の色プロパティへの文字列代入(style オブジ
   // style オブジェクトに限らず、色プロパティへリテラル文字列を代入する
   // オブジェクトリテラル全般が同じ抜け道になるため、走査はファイル全体に行う。
   const STYLE_COLOR_PROPS = [
-    'color', 'background', 'backgroundColor',
-    'borderColor', 'borderTopColor', 'borderRightColor', 'borderBottomColor',
-    'borderLeftColor', 'outlineColor', 'caretColor', 'textDecorationColor',
-    'columnRuleColor', 'fill', 'stroke', 'stopColor', 'floodColor', 'lightingColor',
+    'color',
+    'background',
+    'backgroundColor',
+    'borderColor',
+    'borderTopColor',
+    'borderRightColor',
+    'borderBottomColor',
+    'borderLeftColor',
+    'outlineColor',
+    'caretColor',
+    'textDecorationColor',
+    'columnRuleColor',
+    'fill',
+    'stroke',
+    'stopColor',
+    'floodColor',
+    'lightingColor',
   ]
   const assignRe = new RegExp(
     `(?<![\\w$-])["']?(${STYLE_COLOR_PROPS.join('|')})["']?\\s*:\\s*(['"\`])([^'"\`]*)\\2`,
     'g',
   )
   const isAllowedValue = (v: string) =>
-    v === 'none' ||
-    v === 'currentColor' ||
-    v === 'transparent' ||
-    /^var\(\s*--[\w-]+\s*\)$/.test(v)
+    v === 'none' || v === 'currentColor' || v === 'transparent' || /^var\(\s*--[\w-]+\s*\)$/.test(v)
 
   it('色プロパティの文字列値は var(--x) / currentColor / transparent / none だけ', () => {
     const offenders: string[] = []
@@ -613,8 +823,7 @@ describe('G-6: TS/TSX の色プロパティへの文字列代入(style オブジ
 })
 
 describe('G-3〜G-5: theme-color の三者一致 pin と App.tsx の複製禁止', () => {
-  const htmlThemeColor = () =>
-    /<meta\s+name="theme-color"\s+content="([^"]+)"/.exec(indexHtml)?.[1]
+  const htmlThemeColor = () => /<meta\s+name="theme-color"\s+content="([^"]+)"/.exec(indexHtml)?.[1]
 
   it('index.html の theme-color ＝ manifest の theme_color ＝ ライトの --message-bg', () => {
     const manifest = JSON.parse(manifestRaw) as { theme_color?: string }
@@ -628,7 +837,7 @@ describe('G-3〜G-5: theme-color の三者一致 pin と App.tsx の複製禁止
     expect(manifest.background_color).toBe(valueIn(LIGHT_SEL, '--message-text'))
   })
 
-  it('App.tsx に色の複製が無く、theme-color 書き換えは getPropertyValue(\'--message-bg\') 経由', () => {
+  it("App.tsx に色の複製が無く、theme-color 書き換えは getPropertyValue('--message-bg') 経由", () => {
     const app = stripTsComments(tsFiles.get('src/App.tsx') ?? '')
     expect(app).not.toMatch(/THEME_COLOR/)
     expect(app).toContain("getPropertyValue('--message-bg')")
@@ -691,8 +900,10 @@ describe('H: 定義値の pin(役割の値そのものを固定する)', () => {
     // 素通りしてしまう。pin 対象の4変数は、素の :root(メディアクエリ内を含む)
     // 全体でちょうど1回ずつだけ定義されていることを固定する
     const pinned = [
-      '--hold-progress-track', '--hold-progress-fill',
-      '--nav-edge-tint-scanning', '--nav-edge-tint-scanning-end',
+      '--hold-progress-track',
+      '--hold-progress-fill',
+      '--nav-edge-tint-scanning',
+      '--nav-edge-tint-scanning-end',
     ]
     const plainRootDecls = rules()
       .filter((r) => r.selector === ':root')

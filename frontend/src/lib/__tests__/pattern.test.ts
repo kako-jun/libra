@@ -27,8 +27,8 @@ import {
   checkPanels,
   findScreen,
   standardTree,
-  withEditablePhrases,
 } from '../panelTree'
+import { withEditablePhrases } from './panelKit'
 import {
   goToScreen,
   initialTransmissionState,

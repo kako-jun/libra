@@ -152,7 +152,7 @@ describe('Issue #122: 好きな画像(本人画面・介助者メニュー「表
     window.localStorage.setItem(PHOTO_STORAGE_KEY, PHOTO)
     const { container } = render(() => <App />)
     openCaregiverMenu(container)
-    for (const tab of ['選び方', 'モールス', '音と振動', 'フレーズ']) {
+    for (const tab of ['選び方', 'モールス', '音と振動']) {
       selectCaregiverTab(container, tab)
       const reset = container.querySelector('.caregiver-reset-button') as HTMLElement
       fireEvent.click(reset)
