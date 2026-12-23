@@ -106,6 +106,13 @@ export { emergencyReleasedMessage } from './lib/transmission'
 /** スキャンの枠が止まる項目の数(空きマスを除く)。無入力の周回の数え方に使う */
 const scanStopCount = (items: readonly MenuItem[]): number => items.filter(isScanStop).length
 
+/**
+ * スキャンの状態を表示中メニューに合わせる。メニューが縮んで(モールスを切ったなど)カーソルを末尾へ寄せた先が
+ * 空きマスなら、前へ戻っていちばん近い止まれる項目に置く(枠を空きマスに止めない)
+ */
+const resyncToMenu = (state: ScanState, items: readonly MenuItem[]): ScanState =>
+  resync(state, items.length, (i) => (items[i] ? isScanStop(items[i]) : false))
+
 /** 案内を短縮形にする画面(globals.css の低い/狭い画面のブレークポイントと同じ) */
 const COMPACT_NOTES_QUERY = '(max-height: 500px), (max-width: 480px)'
 /** 帯の解除ボタン(#203): 1 回目の後の文。2 回目は 1 回目から CLEAR_CONFIRM_MIN_MS 以上・CLEAR_CONFIRM_MAX_MS 以内だけ解除する */
@@ -974,7 +981,7 @@ export default function App() {
       return
     }
     const itemCount = currentMenu().length
-    const resynced = resync(scanState(), itemCount)
+    const resynced = resyncToMenu(scanState(), currentMenu())
     const result = press(resynced, itemCount, now, scanConfig(), target?.index)
     setScanState(result.state)
     if (result.activatedIndex === null) return
@@ -993,7 +1000,7 @@ export default function App() {
   }>({
     getConfig: () => ({ minHoldMs: settings().minHoldMs, activateOn: settings().activateOn }),
     snapshot: () => {
-      const index = resync(scanState(), currentMenu().length).index
+      const index = resyncToMenu(scanState(), currentMenu()).index
       return { index, screen: screen(), itemId: currentMenu()[index]?.id }
     },
     onActivate: (target) => handleSwitchOn(Date.now(), target),
@@ -1096,7 +1103,7 @@ export default function App() {
       if (!caregiverMenuOpen() && screen() !== 'morse') {
         const now = Date.now()
         const items = currentMenu()
-        const previous = resync(scanState(), items.length)
+        const previous = resyncToMenu(scanState(), items)
         // 空きマス(パネル定義の empty)は飛ばす(isScanStop)。周回も、枠が止まる項目の数で数える
         const next = tick(previous, items.length, now, scanConfig(), (i) =>
           items[i] ? isScanStop(items[i]) : false,

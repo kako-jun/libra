@@ -8,7 +8,12 @@
 import { For, Show, createEffect, createSignal } from 'solid-js'
 import { t, type Locale } from './lib/i18n'
 import { serializeMasumel, type MasumelDoc, type MasumelIssue } from './lib/masumel'
-import { describeIssue, localeName, panelsFileName, rejectedPanelsNotice } from './lib/panelTree'
+import {
+  describeIssue,
+  localeName,
+  panelsFileName,
+  rejectedPanelsDataNotice,
+} from './lib/panelTree'
 import { PANELS_MAX_BYTES, parsePanelsYaml } from './lib/panelFile'
 import {
   BACKUP_MAX_BYTES,
@@ -499,9 +504,7 @@ function PanelData(props: {
             <span class="caregiver-status-mark" aria-hidden="true">
               !
             </span>
-            <span class="caregiver-status-text">
-              {rejectedPanelsNotice(props.rejected).replace(' — ', ' ')}
-            </span>
+            <span class="caregiver-status-text">{rejectedPanelsDataNotice(props.rejected)}</span>
           </p>
         </Show>
       </div>

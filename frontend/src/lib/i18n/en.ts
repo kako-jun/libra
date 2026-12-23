@@ -733,6 +733,8 @@ export const EN: Record<keyof typeof JA, string> = {
   英語: 'English',
   'パネル: 保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています — 「データ」タブで正しいパネルのファイルを取り込むか、「フレーズ」タブで初期値に戻してください。':
     'Panels: the saved {languages} panels have errors, so the standard panels are shown — Import a correct panels file in the "Data" tab, or reset in the "Phrases" tab.',
+  '保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています。下の「パネルのファイルを選ぶ」で正しいパネルのファイルを取り込むか、「フレーズ」タブで初期値に戻してください。':
+    'The saved {languages} panels have errors, so the standard panels are shown. Import a correct panels file with "Choose panels file" below, or reset in the "Phrases" tab.',
   'パネルのファイルの保存を始めました。ファイル名は {name} です。ダウンロードの一覧で確認してください。':
     'Saving of the panels file has started. The file name is {name}. Check your downloads.',
   'ファイルを YAML として読めませんでした。{line} 行目のあたりを確かめてください。':

@@ -381,6 +381,17 @@ export function rejectedPanelsNotice(locales: readonly Locale[]): string {
   )
 }
 
+/**
+ * 同じ注意の「データ」タブ版。そのタブの中で出すので「データ」タブへは送らず、
+ * 下の「パネルのファイルを選ぶ」で取り込むように言う。2 つの文に分ける(英語で続けて 1 文にしない)
+ */
+export function rejectedPanelsDataNotice(locales: readonly Locale[]): string {
+  return t(
+    '保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています。下の「パネルのファイルを選ぶ」で正しいパネルのファイルを取り込むか、「フレーズ」タブで初期値に戻してください。',
+    { languages: locales.map(localeName).join(t('・')) },
+  )
+}
+
 /** その言語で使うパネル定義。保存したものがあればそれ、無ければ標準ツリー */
 export function treeFor(saved: SavedPanels, loc: Locale): MasumelDoc {
   return saved[loc] ?? standardTree(loc)

@@ -181,4 +181,27 @@ describe('resync', () => {
     const next = resync(state, 0)
     expect(next.index).toBe(0)
   })
+
+  it('末尾へ寄せた先が止まれない項目(空きマス)なら、前へ戻っていちばん近い止まれる項目に置く', () => {
+    const state = { index: 6, nextAdvanceAt: 1000, lastPressAt: null }
+    // 0,1,2 は止まれる、3,4 は空きマス
+    const next = resync(state, 5, (i) => i <= 2)
+    expect(next.index).toBe(2)
+    expect(next.nextAdvanceAt).toBe(1000)
+  })
+
+  it('末尾へ寄せた先が止まれる項目なら、末尾のまま', () => {
+    const state = { index: 6, nextAdvanceAt: 1000, lastPressAt: null }
+    expect(resync(state, 5, (i) => i !== 2).index).toBe(4)
+  })
+
+  it('範囲内なら、今の項目が空きマスでも動かさない(進めるのは tick)', () => {
+    const state = { index: 3, nextAdvanceAt: 1000, lastPressAt: null }
+    expect(resync(state, 5, (i) => i <= 2)).toBe(state)
+  })
+
+  it('止まれる項目が 1 つも無ければ、末尾のまま', () => {
+    const state = { index: 6, nextAdvanceAt: 1000, lastPressAt: null }
+    expect(resync(state, 5, () => false).index).toBe(4)
+  })
 })

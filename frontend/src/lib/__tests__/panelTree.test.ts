@@ -26,6 +26,7 @@ import {
   loadSavedPanels,
   panelCapacity,
   panelsFileName,
+  rejectedPanelsDataNotice,
   rejectedPanelsNotice,
   saveSavedPanel,
   standardTree,
@@ -203,6 +204,20 @@ describe('保存(`libra:panels`)', () => {
     expect(rejectedPanelsNotice(['ja', 'en'])).toContain('保存した日本語・英語のパネル')
     setLocale('en')
     expect(rejectedPanelsNotice(['en'])).toContain('the saved English panels')
+  })
+
+  it('「データ」タブ版の注意は、そのタブへ送らず、2 つの文に分けて言う', () => {
+    const ja = rejectedPanelsDataNotice(['en'])
+    expect(ja).toBe(
+      '保存した英語のパネルに誤りがあるので、標準のパネルを出しています。下の「パネルのファイルを選ぶ」で正しいパネルのファイルを取り込むか、「フレーズ」タブで初期値に戻してください。',
+    )
+    expect(ja).not.toContain('「データ」タブ')
+    setLocale('en')
+    const en = rejectedPanelsDataNotice(['en'])
+    expect(en).toBe(
+      'The saved English panels have errors, so the standard panels are shown. Import a correct panels file with "Choose panels file" below, or reset in the "Phrases" tab.',
+    )
+    expect(en).not.toContain(' — ')
   })
 })
 

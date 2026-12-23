@@ -41,13 +41,26 @@ export function startScan(
 /**
  * 表示中メニューの項目数に合わせてカーソルを範囲内へ補正する。
  * メニューの項目数が画面遷移を経ずに減っても、カーソルが項目の外を指さないようにする。
+ * isStop を渡すと、末尾へ寄せた先が止まれない項目(パネル定義の空きマス)のとき、そこから前へ戻って
+ * いちばん近い止まれる項目に置く。止まれる項目が 1 つも無ければ末尾のまま
  */
-export function resync(state: ScanState, itemCount: number): ScanState {
+export function resync(
+  state: ScanState,
+  itemCount: number,
+  isStop: (index: number) => boolean = () => true,
+): ScanState {
   if (itemCount <= 0) {
     return state.index === 0 ? state : { ...state, index: 0 }
   }
   if (state.index < itemCount) return state
-  return { ...state, index: itemCount - 1 }
+  let index = itemCount - 1
+  for (let candidate = itemCount - 1; candidate >= 0; candidate -= 1) {
+    if (isStop(candidate)) {
+      index = candidate
+      break
+    }
+  }
+  return { ...state, index }
 }
 
 /**
