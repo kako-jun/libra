@@ -1981,6 +1981,7 @@ export default function App() {
           resetSection={resetSection}
           replaceSettings={replaceSettings}
           panelTree={activeTree}
+          panelTreeFor={(loc) => treeFor(savedPanels(), loc)}
           replacePanels={replacePanels}
           panelDraft={panelDraftStore}
           droppedDraftNote={droppedDraftNote}

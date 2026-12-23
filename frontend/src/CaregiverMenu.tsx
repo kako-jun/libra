@@ -143,6 +143,8 @@ export interface CaregiverMenuProps {
   replaceSettings: (next: Settings) => boolean
   /** 表示言語のパネル定義(Issue #239 段 2。保存したものか標準ツリー) */
   panelTree: Accessor<MasumelDoc>
+  /** 言語ごとの今のパネル定義(「データ」タブで、取り込むファイルと比べる。Issue #239 段 9) */
+  panelTreeFor?: (loc: Locale) => MasumelDoc
   /** その言語のパネル定義を保存して反映する。doc が null なら標準ツリーに戻す。保存できなければ false */
   replacePanels: (loc: Locale, doc: MasumelDoc | null) => boolean
   /** 「パネル」タブの編集画面の、保存していない変更の置き場(Issue #239 段 5。メニューを閉じても残す) */
@@ -811,6 +813,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
               settings={props.settings()}
               applySettings={props.replaceSettings}
               panelTree={props.panelTree()}
+              panelTreeFor={props.panelTreeFor}
               panelLocale={localeSignal()}
               applyPanels={props.replacePanels}
               rejectedPanels={props.rejectedPanels?.() ?? []}

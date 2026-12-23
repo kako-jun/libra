@@ -2705,6 +2705,14 @@ h1[data-fit='wrap'] {
   text-underline-offset: 0.15em;
 }
 
+/* データタブの公開ページのリンク。既定の青は暗い背景で読みにくいので文字の色にそろえる */
+.panels-public-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+}
+
 .app-info dd {
   margin: 0;
   color: var(--text-muted);

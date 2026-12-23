@@ -841,4 +841,33 @@ export const EN: Record<keyof typeof JA, string> = {
     'Cannot write now. Wait a little, then choose "Write" again.',
   '病院名・病室・本名は書かないでください。':
     'Do not write the name of the hospital, the room or your real name.',
+  'このファイルは、新しい版のアプリの標準のパネル {value} をもとに作られています。このアプリが知っているのは {known} までなので、標準に増えたパネルを示せません。アプリを新しくしてから取り込むと、正しく比べられます。':
+    'This file was made from the standard panels {value} of a newer version of the app. This app knows only up to {known}, so it cannot show panels added to the standard. Import the file after updating the app to compare it correctly.',
+  '「{title}」': '"{title}"',
+  '{named} ほか {count} 個': '{named} and {count} more',
+  'ファイルの名前: {title}': 'File name: {title}',
+  '作った人: {author}': 'Made by: {author}',
+  '画面が {screens} 個、パネルが {panels} 個あります。ほかに、どこからも進めない画面が {unused} 個あり、使われません。':
+    'Screens: {screens}. Panels: {panels}. Screens that cannot be reached from anywhere and are not used: {unused}.',
+  '画面が {screens} 個、パネルが {panels} 個あります。': 'Screens: {screens}. Panels: {panels}.',
+  '今のアプリの標準のパネル（{base}）をもとに作られたファイルです。':
+    'The file was made from the standard panels of this app ({base}).',
+  '前の版の標準のパネル（{base}）をもとに作られたファイルです。取り込んだあと、「パネル」タブの「標準に増えたパネル」で、標準に新しく増えたパネルを選んで足せます。':
+    'The file was made from the standard panels of an earlier version ({base}). After importing, you can choose panels newly added to the standard and add them in "Panels added to the standard" on the "Panels" tab.',
+  '今の{language}のパネルと、画面もパネルも同じです。':
+    'The screens and panels are the same as the current {language} panels.',
+  '増える画面（{count} 個）: {names}': 'Screens added ({count}): {names}',
+  'なくなる画面（{count} 個）: {names}': 'Screens removed ({count}): {names}',
+  '中身が変わる画面（{count} 個）: {names}': 'Screens whose contents change ({count}): {names}',
+  'パネルのファイルを家族やほかの利用者に渡すときは、名前や病院のことなど、知られたくない言葉が入っていないか確かめてください。':
+    'Before giving a panel file to family or other users, check that it has no words you do not want others to know, such as names or the hospital.',
+  渡されたパネルのファイルを取り込むとき: 'When importing a panel file you were given',
+  '家族やほかの利用者から渡されたパネルのファイルも、「パネルのファイルを選ぶ」で取り込めます。':
+    'A panel file given by family or other users can also be imported with "Choose panels file".',
+  '取り込む前に、ファイルの名前と作った人、画面とパネルの数、今のパネルから変わる画面が出ます。確かめてから「はい、取り込む」を押します。':
+    'Before importing, the file name, who made it, the number of screens and panels, and the screens that change from the current panels are shown. Check them, then press "Yes, import".',
+  '取り込んでも、設定（スキャンの速さ・声など）は変わりません。':
+    'Importing does not change the settings (scanning speed, voice and so on).',
+  'パネルのファイルの形（masumel/1）の説明は、公開ページ {url} にあります。':
+    'The format of panel files (masumel/1) is explained on the public page {url}.',
 }
