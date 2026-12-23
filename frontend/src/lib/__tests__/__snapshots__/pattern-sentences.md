@@ -183,54 +183,54 @@
 | 枕 | 上げて | — | — | 枕を上げてください。 | Please raise my pillow. |
 | ベッド | 上げて | 少し | 手もと | 手もとのベッドを少し上げてください。 | Please raise the bed within reach a little. |
 | ベッド | 上げて | 少し | そば | そばのベッドを少し上げてください。 | Please raise the bed next to me a little. |
-| ベッド | 上げて | 少し | 足もと | 足もとのベッドを少し上げてください。 | Please raise the bed at my feet a little. |
+| ベッド | 上げて | 少し | 足もと | ベッドの足側を少し上げてください。 | Please raise the foot of the bed a little. |
 | ベッド | 上げて | 少し | テーブル | テーブルのベッドを少し上げてください。 | Please raise the bed on the table a little. |
 | ベッド | 上げて | 少し | — | ベッドを少し上げてください。 | Please raise the bed a little. |
 | ベッド | 上げて | もう少し | 手もと | 手もとのベッドをもう少し上げてください。 | Please raise the bed within reach a little more. |
 | ベッド | 上げて | もう少し | そば | そばのベッドをもう少し上げてください。 | Please raise the bed next to me a little more. |
-| ベッド | 上げて | もう少し | 足もと | 足もとのベッドをもう少し上げてください。 | Please raise the bed at my feet a little more. |
+| ベッド | 上げて | もう少し | 足もと | ベッドの足側をもう少し上げてください。 | Please raise the foot of the bed a little more. |
 | ベッド | 上げて | もう少し | テーブル | テーブルのベッドをもう少し上げてください。 | Please raise the bed on the table a little more. |
 | ベッド | 上げて | もう少し | — | ベッドをもう少し上げてください。 | Please raise the bed a little more. |
 | ベッド | 上げて | たくさん | 手もと | 手もとのベッドを大きく上げてください。 | Please raise the bed within reach a lot. |
 | ベッド | 上げて | たくさん | そば | そばのベッドを大きく上げてください。 | Please raise the bed next to me a lot. |
-| ベッド | 上げて | たくさん | 足もと | 足もとのベッドを大きく上げてください。 | Please raise the bed at my feet a lot. |
+| ベッド | 上げて | たくさん | 足もと | ベッドの足側を大きく上げてください。 | Please raise the foot of the bed a lot. |
 | ベッド | 上げて | たくさん | テーブル | テーブルのベッドを大きく上げてください。 | Please raise the bed on the table a lot. |
 | ベッド | 上げて | たくさん | — | ベッドを大きく上げてください。 | Please raise the bed a lot. |
 | ベッド | 上げて | 全部 | 手もと | 手もとのベッドをいっぱいまで上げてください。 | Please raise the bed within reach all the way. |
 | ベッド | 上げて | 全部 | そば | そばのベッドをいっぱいまで上げてください。 | Please raise the bed next to me all the way. |
-| ベッド | 上げて | 全部 | 足もと | 足もとのベッドをいっぱいまで上げてください。 | Please raise the bed at my feet all the way. |
+| ベッド | 上げて | 全部 | 足もと | ベッドの足側をいっぱいまで上げてください。 | Please raise the foot of the bed all the way. |
 | ベッド | 上げて | 全部 | テーブル | テーブルのベッドをいっぱいまで上げてください。 | Please raise the bed on the table all the way. |
 | ベッド | 上げて | 全部 | — | ベッドをいっぱいまで上げてください。 | Please raise the bed all the way. |
 | ベッド | 上げて | — | 手もと | 手もとのベッドを上げてください。 | Please raise the bed within reach. |
 | ベッド | 上げて | — | そば | そばのベッドを上げてください。 | Please raise the bed next to me. |
-| ベッド | 上げて | — | 足もと | 足もとのベッドを上げてください。 | Please raise the bed at my feet. |
+| ベッド | 上げて | — | 足もと | ベッドの足側を上げてください。 | Please raise the foot of the bed. |
 | ベッド | 上げて | — | テーブル | テーブルのベッドを上げてください。 | Please raise the bed on the table. |
 | ベッド | 上げて | — | — | ベッドを上げてください。 | Please raise the bed. |
-| テレビ | 上げて | 少し | 手もと | 手もとのテレビを少し上げてください。 | Please raise the TV within reach a little. |
-| テレビ | 上げて | 少し | そば | そばのテレビを少し上げてください。 | Please raise the TV next to me a little. |
-| テレビ | 上げて | 少し | 足もと | 足もとのテレビを少し上げてください。 | Please raise the TV at my feet a little. |
-| テレビ | 上げて | 少し | テーブル | テーブルのテレビを少し上げてください。 | Please raise the TV on the table a little. |
-| テレビ | 上げて | 少し | — | テレビを少し上げてください。 | Please raise the TV a little. |
-| テレビ | 上げて | もう少し | 手もと | 手もとのテレビをもう少し上げてください。 | Please raise the TV within reach a little more. |
-| テレビ | 上げて | もう少し | そば | そばのテレビをもう少し上げてください。 | Please raise the TV next to me a little more. |
-| テレビ | 上げて | もう少し | 足もと | 足もとのテレビをもう少し上げてください。 | Please raise the TV at my feet a little more. |
-| テレビ | 上げて | もう少し | テーブル | テーブルのテレビをもう少し上げてください。 | Please raise the TV on the table a little more. |
-| テレビ | 上げて | もう少し | — | テレビをもう少し上げてください。 | Please raise the TV a little more. |
-| テレビ | 上げて | たくさん | 手もと | 手もとのテレビを大きく上げてください。 | Please raise the TV within reach a lot. |
-| テレビ | 上げて | たくさん | そば | そばのテレビを大きく上げてください。 | Please raise the TV next to me a lot. |
-| テレビ | 上げて | たくさん | 足もと | 足もとのテレビを大きく上げてください。 | Please raise the TV at my feet a lot. |
-| テレビ | 上げて | たくさん | テーブル | テーブルのテレビを大きく上げてください。 | Please raise the TV on the table a lot. |
-| テレビ | 上げて | たくさん | — | テレビを大きく上げてください。 | Please raise the TV a lot. |
-| テレビ | 上げて | 全部 | 手もと | 手もとのテレビをいっぱいまで上げてください。 | Please raise the TV within reach all the way. |
-| テレビ | 上げて | 全部 | そば | そばのテレビをいっぱいまで上げてください。 | Please raise the TV next to me all the way. |
-| テレビ | 上げて | 全部 | 足もと | 足もとのテレビをいっぱいまで上げてください。 | Please raise the TV at my feet all the way. |
-| テレビ | 上げて | 全部 | テーブル | テーブルのテレビをいっぱいまで上げてください。 | Please raise the TV on the table all the way. |
-| テレビ | 上げて | 全部 | — | テレビをいっぱいまで上げてください。 | Please raise the TV all the way. |
-| テレビ | 上げて | — | 手もと | 手もとのテレビを上げてください。 | Please raise the TV within reach. |
-| テレビ | 上げて | — | そば | そばのテレビを上げてください。 | Please raise the TV next to me. |
-| テレビ | 上げて | — | 足もと | 足もとのテレビを上げてください。 | Please raise the TV at my feet. |
-| テレビ | 上げて | — | テーブル | テーブルのテレビを上げてください。 | Please raise the TV on the table. |
-| テレビ | 上げて | — | — | テレビを上げてください。 | Please raise the TV. |
+| テレビ | 上げて | 少し | 手もと | 手もとのテレビの音を少し上げてください。 | Please turn up the TV within reach a little. |
+| テレビ | 上げて | 少し | そば | そばのテレビの音を少し上げてください。 | Please turn up the TV next to me a little. |
+| テレビ | 上げて | 少し | 足もと | 足もとのテレビの音を少し上げてください。 | Please turn up the TV at my feet a little. |
+| テレビ | 上げて | 少し | テーブル | テーブルのテレビの音を少し上げてください。 | Please turn up the TV on the table a little. |
+| テレビ | 上げて | 少し | — | テレビの音を少し上げてください。 | Please turn up the TV a little. |
+| テレビ | 上げて | もう少し | 手もと | 手もとのテレビの音をもう少し上げてください。 | Please turn up the TV within reach a little more. |
+| テレビ | 上げて | もう少し | そば | そばのテレビの音をもう少し上げてください。 | Please turn up the TV next to me a little more. |
+| テレビ | 上げて | もう少し | 足もと | 足もとのテレビの音をもう少し上げてください。 | Please turn up the TV at my feet a little more. |
+| テレビ | 上げて | もう少し | テーブル | テーブルのテレビの音をもう少し上げてください。 | Please turn up the TV on the table a little more. |
+| テレビ | 上げて | もう少し | — | テレビの音をもう少し上げてください。 | Please turn up the TV a little more. |
+| テレビ | 上げて | たくさん | 手もと | 手もとのテレビの音を大きく上げてください。 | Please turn up the TV within reach a lot. |
+| テレビ | 上げて | たくさん | そば | そばのテレビの音を大きく上げてください。 | Please turn up the TV next to me a lot. |
+| テレビ | 上げて | たくさん | 足もと | 足もとのテレビの音を大きく上げてください。 | Please turn up the TV at my feet a lot. |
+| テレビ | 上げて | たくさん | テーブル | テーブルのテレビの音を大きく上げてください。 | Please turn up the TV on the table a lot. |
+| テレビ | 上げて | たくさん | — | テレビの音を大きく上げてください。 | Please turn up the TV a lot. |
+| テレビ | 上げて | 全部 | 手もと | 手もとのテレビの音をいっぱいまで上げてください。 | Please turn up the TV within reach all the way. |
+| テレビ | 上げて | 全部 | そば | そばのテレビの音をいっぱいまで上げてください。 | Please turn up the TV next to me all the way. |
+| テレビ | 上げて | 全部 | 足もと | 足もとのテレビの音をいっぱいまで上げてください。 | Please turn up the TV at my feet all the way. |
+| テレビ | 上げて | 全部 | テーブル | テーブルのテレビの音をいっぱいまで上げてください。 | Please turn up the TV on the table all the way. |
+| テレビ | 上げて | 全部 | — | テレビの音をいっぱいまで上げてください。 | Please turn up the TV all the way. |
+| テレビ | 上げて | — | 手もと | 手もとのテレビの音を上げてください。 | Please turn up the TV within reach. |
+| テレビ | 上げて | — | そば | そばのテレビの音を上げてください。 | Please turn up the TV next to me. |
+| テレビ | 上げて | — | 足もと | 足もとのテレビの音を上げてください。 | Please turn up the TV at my feet. |
+| テレビ | 上げて | — | テーブル | テーブルのテレビの音を上げてください。 | Please turn up the TV on the table. |
+| テレビ | 上げて | — | — | テレビの音を上げてください。 | Please turn up the TV. |
 | — | 上げて | 少し | 手もと | 手もとの物を少し上げてください。 | Please raise the one within reach a little. |
 | — | 上げて | 少し | そば | そばの物を少し上げてください。 | Please raise the one next to me a little. |
 | — | 上げて | 少し | 足もと | 足もとの物を少し上げてください。 | Please raise the one at my feet a little. |
@@ -308,54 +308,54 @@
 | 枕 | 下げて | — | — | 枕を下げてください。 | Please lower my pillow. |
 | ベッド | 下げて | 少し | 手もと | 手もとのベッドを少し下げてください。 | Please lower the bed within reach a little. |
 | ベッド | 下げて | 少し | そば | そばのベッドを少し下げてください。 | Please lower the bed next to me a little. |
-| ベッド | 下げて | 少し | 足もと | 足もとのベッドを少し下げてください。 | Please lower the bed at my feet a little. |
+| ベッド | 下げて | 少し | 足もと | ベッドの足側を少し下げてください。 | Please lower the foot of the bed a little. |
 | ベッド | 下げて | 少し | テーブル | テーブルのベッドを少し下げてください。 | Please lower the bed on the table a little. |
 | ベッド | 下げて | 少し | — | ベッドを少し下げてください。 | Please lower the bed a little. |
 | ベッド | 下げて | もう少し | 手もと | 手もとのベッドをもう少し下げてください。 | Please lower the bed within reach a little more. |
 | ベッド | 下げて | もう少し | そば | そばのベッドをもう少し下げてください。 | Please lower the bed next to me a little more. |
-| ベッド | 下げて | もう少し | 足もと | 足もとのベッドをもう少し下げてください。 | Please lower the bed at my feet a little more. |
+| ベッド | 下げて | もう少し | 足もと | ベッドの足側をもう少し下げてください。 | Please lower the foot of the bed a little more. |
 | ベッド | 下げて | もう少し | テーブル | テーブルのベッドをもう少し下げてください。 | Please lower the bed on the table a little more. |
 | ベッド | 下げて | もう少し | — | ベッドをもう少し下げてください。 | Please lower the bed a little more. |
 | ベッド | 下げて | たくさん | 手もと | 手もとのベッドを大きく下げてください。 | Please lower the bed within reach a lot. |
 | ベッド | 下げて | たくさん | そば | そばのベッドを大きく下げてください。 | Please lower the bed next to me a lot. |
-| ベッド | 下げて | たくさん | 足もと | 足もとのベッドを大きく下げてください。 | Please lower the bed at my feet a lot. |
+| ベッド | 下げて | たくさん | 足もと | ベッドの足側を大きく下げてください。 | Please lower the foot of the bed a lot. |
 | ベッド | 下げて | たくさん | テーブル | テーブルのベッドを大きく下げてください。 | Please lower the bed on the table a lot. |
 | ベッド | 下げて | たくさん | — | ベッドを大きく下げてください。 | Please lower the bed a lot. |
 | ベッド | 下げて | 全部 | 手もと | 手もとのベッドをいちばん下まで下げてください。 | Please lower the bed within reach all the way. |
 | ベッド | 下げて | 全部 | そば | そばのベッドをいちばん下まで下げてください。 | Please lower the bed next to me all the way. |
-| ベッド | 下げて | 全部 | 足もと | 足もとのベッドをいちばん下まで下げてください。 | Please lower the bed at my feet all the way. |
+| ベッド | 下げて | 全部 | 足もと | ベッドの足側をいちばん下まで下げてください。 | Please lower the foot of the bed all the way. |
 | ベッド | 下げて | 全部 | テーブル | テーブルのベッドをいちばん下まで下げてください。 | Please lower the bed on the table all the way. |
 | ベッド | 下げて | 全部 | — | ベッドをいちばん下まで下げてください。 | Please lower the bed all the way. |
 | ベッド | 下げて | — | 手もと | 手もとのベッドを下げてください。 | Please lower the bed within reach. |
 | ベッド | 下げて | — | そば | そばのベッドを下げてください。 | Please lower the bed next to me. |
-| ベッド | 下げて | — | 足もと | 足もとのベッドを下げてください。 | Please lower the bed at my feet. |
+| ベッド | 下げて | — | 足もと | ベッドの足側を下げてください。 | Please lower the foot of the bed. |
 | ベッド | 下げて | — | テーブル | テーブルのベッドを下げてください。 | Please lower the bed on the table. |
 | ベッド | 下げて | — | — | ベッドを下げてください。 | Please lower the bed. |
-| テレビ | 下げて | 少し | 手もと | 手もとのテレビを少し下げてください。 | Please lower the TV within reach a little. |
-| テレビ | 下げて | 少し | そば | そばのテレビを少し下げてください。 | Please lower the TV next to me a little. |
-| テレビ | 下げて | 少し | 足もと | 足もとのテレビを少し下げてください。 | Please lower the TV at my feet a little. |
-| テレビ | 下げて | 少し | テーブル | テーブルのテレビを少し下げてください。 | Please lower the TV on the table a little. |
-| テレビ | 下げて | 少し | — | テレビを少し下げてください。 | Please lower the TV a little. |
-| テレビ | 下げて | もう少し | 手もと | 手もとのテレビをもう少し下げてください。 | Please lower the TV within reach a little more. |
-| テレビ | 下げて | もう少し | そば | そばのテレビをもう少し下げてください。 | Please lower the TV next to me a little more. |
-| テレビ | 下げて | もう少し | 足もと | 足もとのテレビをもう少し下げてください。 | Please lower the TV at my feet a little more. |
-| テレビ | 下げて | もう少し | テーブル | テーブルのテレビをもう少し下げてください。 | Please lower the TV on the table a little more. |
-| テレビ | 下げて | もう少し | — | テレビをもう少し下げてください。 | Please lower the TV a little more. |
-| テレビ | 下げて | たくさん | 手もと | 手もとのテレビを大きく下げてください。 | Please lower the TV within reach a lot. |
-| テレビ | 下げて | たくさん | そば | そばのテレビを大きく下げてください。 | Please lower the TV next to me a lot. |
-| テレビ | 下げて | たくさん | 足もと | 足もとのテレビを大きく下げてください。 | Please lower the TV at my feet a lot. |
-| テレビ | 下げて | たくさん | テーブル | テーブルのテレビを大きく下げてください。 | Please lower the TV on the table a lot. |
-| テレビ | 下げて | たくさん | — | テレビを大きく下げてください。 | Please lower the TV a lot. |
-| テレビ | 下げて | 全部 | 手もと | 手もとのテレビをいちばん下まで下げてください。 | Please lower the TV within reach all the way. |
-| テレビ | 下げて | 全部 | そば | そばのテレビをいちばん下まで下げてください。 | Please lower the TV next to me all the way. |
-| テレビ | 下げて | 全部 | 足もと | 足もとのテレビをいちばん下まで下げてください。 | Please lower the TV at my feet all the way. |
-| テレビ | 下げて | 全部 | テーブル | テーブルのテレビをいちばん下まで下げてください。 | Please lower the TV on the table all the way. |
-| テレビ | 下げて | 全部 | — | テレビをいちばん下まで下げてください。 | Please lower the TV all the way. |
-| テレビ | 下げて | — | 手もと | 手もとのテレビを下げてください。 | Please lower the TV within reach. |
-| テレビ | 下げて | — | そば | そばのテレビを下げてください。 | Please lower the TV next to me. |
-| テレビ | 下げて | — | 足もと | 足もとのテレビを下げてください。 | Please lower the TV at my feet. |
-| テレビ | 下げて | — | テーブル | テーブルのテレビを下げてください。 | Please lower the TV on the table. |
-| テレビ | 下げて | — | — | テレビを下げてください。 | Please lower the TV. |
+| テレビ | 下げて | 少し | 手もと | 手もとのテレビの音を少し下げてください。 | Please turn down the TV within reach a little. |
+| テレビ | 下げて | 少し | そば | そばのテレビの音を少し下げてください。 | Please turn down the TV next to me a little. |
+| テレビ | 下げて | 少し | 足もと | 足もとのテレビの音を少し下げてください。 | Please turn down the TV at my feet a little. |
+| テレビ | 下げて | 少し | テーブル | テーブルのテレビの音を少し下げてください。 | Please turn down the TV on the table a little. |
+| テレビ | 下げて | 少し | — | テレビの音を少し下げてください。 | Please turn down the TV a little. |
+| テレビ | 下げて | もう少し | 手もと | 手もとのテレビの音をもう少し下げてください。 | Please turn down the TV within reach a little more. |
+| テレビ | 下げて | もう少し | そば | そばのテレビの音をもう少し下げてください。 | Please turn down the TV next to me a little more. |
+| テレビ | 下げて | もう少し | 足もと | 足もとのテレビの音をもう少し下げてください。 | Please turn down the TV at my feet a little more. |
+| テレビ | 下げて | もう少し | テーブル | テーブルのテレビの音をもう少し下げてください。 | Please turn down the TV on the table a little more. |
+| テレビ | 下げて | もう少し | — | テレビの音をもう少し下げてください。 | Please turn down the TV a little more. |
+| テレビ | 下げて | たくさん | 手もと | 手もとのテレビの音を大きく下げてください。 | Please turn down the TV within reach a lot. |
+| テレビ | 下げて | たくさん | そば | そばのテレビの音を大きく下げてください。 | Please turn down the TV next to me a lot. |
+| テレビ | 下げて | たくさん | 足もと | 足もとのテレビの音を大きく下げてください。 | Please turn down the TV at my feet a lot. |
+| テレビ | 下げて | たくさん | テーブル | テーブルのテレビの音を大きく下げてください。 | Please turn down the TV on the table a lot. |
+| テレビ | 下げて | たくさん | — | テレビの音を大きく下げてください。 | Please turn down the TV a lot. |
+| テレビ | 下げて | 全部 | 手もと | 手もとのテレビの音をいちばん下まで下げてください。 | Please turn down the TV within reach all the way. |
+| テレビ | 下げて | 全部 | そば | そばのテレビの音をいちばん下まで下げてください。 | Please turn down the TV next to me all the way. |
+| テレビ | 下げて | 全部 | 足もと | 足もとのテレビの音をいちばん下まで下げてください。 | Please turn down the TV at my feet all the way. |
+| テレビ | 下げて | 全部 | テーブル | テーブルのテレビの音をいちばん下まで下げてください。 | Please turn down the TV on the table all the way. |
+| テレビ | 下げて | 全部 | — | テレビの音をいちばん下まで下げてください。 | Please turn down the TV all the way. |
+| テレビ | 下げて | — | 手もと | 手もとのテレビの音を下げてください。 | Please turn down the TV within reach. |
+| テレビ | 下げて | — | そば | そばのテレビの音を下げてください。 | Please turn down the TV next to me. |
+| テレビ | 下げて | — | 足もと | 足もとのテレビの音を下げてください。 | Please turn down the TV at my feet. |
+| テレビ | 下げて | — | テーブル | テーブルのテレビの音を下げてください。 | Please turn down the TV on the table. |
+| テレビ | 下げて | — | — | テレビの音を下げてください。 | Please turn down the TV. |
 | — | 下げて | 少し | 手もと | 手もとの物を少し下げてください。 | Please lower the one within reach a little. |
 | — | 下げて | 少し | そば | そばの物を少し下げてください。 | Please lower the one next to me a little. |
 | — | 下げて | 少し | 足もと | 足もとの物を少し下げてください。 | Please lower the one at my feet a little. |
@@ -433,27 +433,27 @@
 | 枕 | 止めて・消して | — | — | 枕を止めてください。 | Please stop my pillow. |
 | ベッド | 止めて・消して | 少し | 手もと | 手もとのベッドを少しの間止めてください。 | Please stop the bed within reach for a little while. |
 | ベッド | 止めて・消して | 少し | そば | そばのベッドを少しの間止めてください。 | Please stop the bed next to me for a little while. |
-| ベッド | 止めて・消して | 少し | 足もと | 足もとのベッドを少しの間止めてください。 | Please stop the bed at my feet for a little while. |
+| ベッド | 止めて・消して | 少し | 足もと | ベッドの足側を少しの間止めてください。 | Please stop the foot of the bed for a little while. |
 | ベッド | 止めて・消して | 少し | テーブル | テーブルのベッドを少しの間止めてください。 | Please stop the bed on the table for a little while. |
 | ベッド | 止めて・消して | 少し | — | ベッドを少しの間止めてください。 | Please stop the bed for a little while. |
 | ベッド | 止めて・消して | もう少し | 手もと | 手もとのベッドをもう少しの間止めてください。 | Please stop the bed within reach for a little longer. |
 | ベッド | 止めて・消して | もう少し | そば | そばのベッドをもう少しの間止めてください。 | Please stop the bed next to me for a little longer. |
-| ベッド | 止めて・消して | もう少し | 足もと | 足もとのベッドをもう少しの間止めてください。 | Please stop the bed at my feet for a little longer. |
+| ベッド | 止めて・消して | もう少し | 足もと | ベッドの足側をもう少しの間止めてください。 | Please stop the foot of the bed for a little longer. |
 | ベッド | 止めて・消して | もう少し | テーブル | テーブルのベッドをもう少しの間止めてください。 | Please stop the bed on the table for a little longer. |
 | ベッド | 止めて・消して | もう少し | — | ベッドをもう少しの間止めてください。 | Please stop the bed for a little longer. |
 | ベッド | 止めて・消して | たくさん | 手もと | 手もとのベッドをしばらく止めてください。 | Please stop the bed within reach for a long while. |
 | ベッド | 止めて・消して | たくさん | そば | そばのベッドをしばらく止めてください。 | Please stop the bed next to me for a long while. |
-| ベッド | 止めて・消して | たくさん | 足もと | 足もとのベッドをしばらく止めてください。 | Please stop the bed at my feet for a long while. |
+| ベッド | 止めて・消して | たくさん | 足もと | ベッドの足側をしばらく止めてください。 | Please stop the foot of the bed for a long while. |
 | ベッド | 止めて・消して | たくさん | テーブル | テーブルのベッドをしばらく止めてください。 | Please stop the bed on the table for a long while. |
 | ベッド | 止めて・消して | たくさん | — | ベッドをしばらく止めてください。 | Please stop the bed for a long while. |
 | ベッド | 止めて・消して | 全部 | 手もと | 手もとのベッドを完全に止めてください。 | Please stop the bed within reach completely. |
 | ベッド | 止めて・消して | 全部 | そば | そばのベッドを完全に止めてください。 | Please stop the bed next to me completely. |
-| ベッド | 止めて・消して | 全部 | 足もと | 足もとのベッドを完全に止めてください。 | Please stop the bed at my feet completely. |
+| ベッド | 止めて・消して | 全部 | 足もと | ベッドの足側を完全に止めてください。 | Please stop the foot of the bed completely. |
 | ベッド | 止めて・消して | 全部 | テーブル | テーブルのベッドを完全に止めてください。 | Please stop the bed on the table completely. |
 | ベッド | 止めて・消して | 全部 | — | ベッドを完全に止めてください。 | Please stop the bed completely. |
 | ベッド | 止めて・消して | — | 手もと | 手もとのベッドを止めてください。 | Please stop the bed within reach. |
 | ベッド | 止めて・消して | — | そば | そばのベッドを止めてください。 | Please stop the bed next to me. |
-| ベッド | 止めて・消して | — | 足もと | 足もとのベッドを止めてください。 | Please stop the bed at my feet. |
+| ベッド | 止めて・消して | — | 足もと | ベッドの足側を止めてください。 | Please stop the foot of the bed. |
 | ベッド | 止めて・消して | — | テーブル | テーブルのベッドを止めてください。 | Please stop the bed on the table. |
 | ベッド | 止めて・消して | — | — | ベッドを止めてください。 | Please stop the bed. |
 | テレビ | 止めて・消して | 少し | 手もと | 手もとのテレビを少しの間消してください。 | Please turn off the TV within reach for a little while. |
@@ -663,26 +663,26 @@
 | 水 | ください | 少し | — | — | 水を少しください。 | Please give me a little water. |
 | ベッド | 上げて | 少し | 今すぐ | 手もと | 今すぐ、手もとのベッドを少し上げてください。 | Please raise the bed within reach a little, right now. |
 | ベッド | 上げて | 少し | 今すぐ | そば | 今すぐ、そばのベッドを少し上げてください。 | Please raise the bed next to me a little, right now. |
-| ベッド | 上げて | 少し | 今すぐ | 足もと | 今すぐ、足もとのベッドを少し上げてください。 | Please raise the bed at my feet a little, right now. |
+| ベッド | 上げて | 少し | 今すぐ | 足もと | 今すぐ、ベッドの足側を少し上げてください。 | Please raise the foot of the bed a little, right now. |
 | ベッド | 上げて | 少し | 今すぐ | テーブル | 今すぐ、テーブルのベッドを少し上げてください。 | Please raise the bed on the table a little, right now. |
 | ベッド | 上げて | 少し | 今すぐ | — | 今すぐベッドを少し上げてください。 | Please raise the bed a little, right now. |
 | ベッド | 上げて | 少し | あとで | 手もと | あとで、手もとのベッドを少し上げてください。 | Please raise the bed within reach a little, later. |
 | ベッド | 上げて | 少し | あとで | そば | あとで、そばのベッドを少し上げてください。 | Please raise the bed next to me a little, later. |
-| ベッド | 上げて | 少し | あとで | 足もと | あとで、足もとのベッドを少し上げてください。 | Please raise the bed at my feet a little, later. |
+| ベッド | 上げて | 少し | あとで | 足もと | あとで、ベッドの足側を少し上げてください。 | Please raise the foot of the bed a little, later. |
 | ベッド | 上げて | 少し | あとで | テーブル | あとで、テーブルのベッドを少し上げてください。 | Please raise the bed on the table a little, later. |
 | ベッド | 上げて | 少し | あとで | — | あとでベッドを少し上げてください。 | Please raise the bed a little, later. |
 | ベッド | 上げて | 少し | 朝 | 手もと | 朝に、手もとのベッドを少し上げてください。 | Please raise the bed within reach a little, in the morning. |
 | ベッド | 上げて | 少し | 朝 | そば | 朝に、そばのベッドを少し上げてください。 | Please raise the bed next to me a little, in the morning. |
-| ベッド | 上げて | 少し | 朝 | 足もと | 朝に、足もとのベッドを少し上げてください。 | Please raise the bed at my feet a little, in the morning. |
+| ベッド | 上げて | 少し | 朝 | 足もと | 朝に、ベッドの足側を少し上げてください。 | Please raise the foot of the bed a little, in the morning. |
 | ベッド | 上げて | 少し | 朝 | テーブル | 朝に、テーブルのベッドを少し上げてください。 | Please raise the bed on the table a little, in the morning. |
 | ベッド | 上げて | 少し | 朝 | — | 朝にベッドを少し上げてください。 | Please raise the bed a little, in the morning. |
 | ベッド | 上げて | 少し | 夜 | 手もと | 夜に、手もとのベッドを少し上げてください。 | Please raise the bed within reach a little, at night. |
 | ベッド | 上げて | 少し | 夜 | そば | 夜に、そばのベッドを少し上げてください。 | Please raise the bed next to me a little, at night. |
-| ベッド | 上げて | 少し | 夜 | 足もと | 夜に、足もとのベッドを少し上げてください。 | Please raise the bed at my feet a little, at night. |
+| ベッド | 上げて | 少し | 夜 | 足もと | 夜に、ベッドの足側を少し上げてください。 | Please raise the foot of the bed a little, at night. |
 | ベッド | 上げて | 少し | 夜 | テーブル | 夜に、テーブルのベッドを少し上げてください。 | Please raise the bed on the table a little, at night. |
 | ベッド | 上げて | 少し | 夜 | — | 夜にベッドを少し上げてください。 | Please raise the bed a little, at night. |
 | ベッド | 上げて | 少し | — | 手もと | 手もとのベッドを少し上げてください。 | Please raise the bed within reach a little. |
 | ベッド | 上げて | 少し | — | そば | そばのベッドを少し上げてください。 | Please raise the bed next to me a little. |
-| ベッド | 上げて | 少し | — | 足もと | 足もとのベッドを少し上げてください。 | Please raise the bed at my feet a little. |
+| ベッド | 上げて | 少し | — | 足もと | ベッドの足側を少し上げてください。 | Please raise the foot of the bed a little. |
 | ベッド | 上げて | 少し | — | テーブル | テーブルのベッドを少し上げてください。 | Please raise the bed on the table a little. |
 | ベッド | 上げて | 少し | — | — | ベッドを少し上げてください。 | Please raise the bed a little. |

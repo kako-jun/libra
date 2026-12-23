@@ -54,21 +54,27 @@ export interface PatternOption {
   label: string
 }
 
-/** 日本語の 何を。switchable は「止めて」を「消して」と言う物(テレビなど) */
+/**
+ * 日本語の 何を。switchable はスイッチで操る物(テレビなど。「止めて」を「消して」、「上げて」を「音を上げて」と言う)。
+ * places は、物を動かす言葉(verb)のときに「どこ の 何を」を言い換える形(ベッド × 足もと → ベッドの足側)
+ */
 interface JaWhat extends PatternOption {
   word: string
   switchable?: boolean
+  places?: Partial<Record<string, string>>
 }
 
 /**
  * 日本語の どうしたい。give は「ください」(どこ があると placeWord「置いてください」)、verb は物を動かす言葉。
- * switchWord は 何を が switchable のときの言い方。amounts は、この言葉と合わせるときの どれだけ の言い換え
+ * switchWord は 何を が switchable のときの言い方。switchPart は 何を が switchable のときに 何を の後に足す
+ * 部分(上げて の「音」で「テレビの音を上げてください」)。amounts は、この言葉と合わせるときの どれだけ の言い換え
  */
 interface JaAction extends PatternOption {
   kind: 'give' | 'verb'
   word: string
   placeWord?: string
   switchWord?: string
+  switchPart?: string
   amounts?: Partial<Record<PatternAmountId, string>>
 }
 
@@ -82,13 +88,15 @@ type JaWhere = PatternOption
 
 /**
  * 英語の 何を。np は give の後に置く形(water / the bed)、def は all of の後と、verb の後に置く形(the water)。
- * count は数える物(a little ではなく a little of {def})、switchable は stop を turn off と言う物
+ * count は数える物(a little ではなく a little of {def})、switchable はスイッチで操る物(stop を turn off、
+ * raise を turn up と言う)。places は、verb のときに「何を どこ」を言い換える形(bed × feet → the foot of the bed)
  */
 interface EnWhat extends PatternOption {
   np: string
   def: string
   count?: boolean
   switchable?: boolean
+  places?: Partial<Record<string, string>>
 }
 
 /**
@@ -145,7 +153,7 @@ export const PATTERN_OPTIONS: Readonly<{ ja: JaOptions; en: EnOptions }> = {
     what: [
       { id: 'water', label: '水', word: '水' },
       { id: 'pillow', label: '枕', word: '枕' },
-      { id: 'bed', label: 'ベッド', word: 'ベッド' },
+      { id: 'bed', label: 'ベッド', word: 'ベッド', places: { feet: 'ベッドの足側' } },
       { id: 'tv', label: 'テレビ', word: 'テレビ', switchable: true },
     ],
     action: [
@@ -161,6 +169,7 @@ export const PATTERN_OPTIONS: Readonly<{ ja: JaOptions; en: EnOptions }> = {
         label: '上げて',
         kind: 'verb',
         word: '上げてください',
+        switchPart: '音',
         amounts: { lot: '大きく', all: 'いっぱいまで' },
       },
       {
@@ -168,6 +177,7 @@ export const PATTERN_OPTIONS: Readonly<{ ja: JaOptions; en: EnOptions }> = {
         label: '下げて',
         kind: 'verb',
         word: '下げてください',
+        switchPart: '音',
         amounts: { lot: '大きく', all: 'いちばん下まで' },
       },
       {
@@ -202,13 +212,20 @@ export const PATTERN_OPTIONS: Readonly<{ ja: JaOptions; en: EnOptions }> = {
     what: [
       { id: 'water', label: 'Water', np: 'water', def: 'the water' },
       { id: 'pillow', label: 'Pillow', np: 'my pillow', def: 'my pillow', count: true },
-      { id: 'bed', label: 'Bed', np: 'the bed', def: 'the bed', count: true },
+      {
+        id: 'bed',
+        label: 'Bed',
+        np: 'the bed',
+        def: 'the bed',
+        count: true,
+        places: { feet: 'the foot of the bed' },
+      },
       { id: 'tv', label: 'TV', np: 'the TV', def: 'the TV', count: true, switchable: true },
     ],
     action: [
       { id: 'give', label: 'Give me', kind: 'give' },
-      { id: 'raise', label: 'Raise', kind: 'verb', verb: 'raise' },
-      { id: 'lower', label: 'Lower', kind: 'verb', verb: 'lower' },
+      { id: 'raise', label: 'Raise', kind: 'verb', verb: 'raise', switchVerb: 'turn up' },
+      { id: 'lower', label: 'Lower', kind: 'verb', verb: 'lower', switchVerb: 'turn down' },
       {
         id: 'stop',
         label: 'Stop / Turn off',
@@ -311,15 +328,27 @@ const capitalize = (text: string) => `${text.charAt(0).toUpperCase()}${text.slic
 /** 前に空白を付けた言葉(無ければ空文字) */
 const spaced = (text: string | undefined) => (text ? ` ${text}` : '')
 
+/** 文字盤で打った どこ の終わりに付いていたら外す助詞 */
+const JA_WHERE_PARTICLES: readonly string[] = ['に', 'へ', 'の']
+
+/** 文字盤で打った どこ の終わりの助詞(に・へ・の)を外す。型の側で助詞を付けるため(「窓に」→「窓」) */
+function stripJaParticle(text: string): string {
+  let word = text
+  while (JA_WHERE_PARTICLES.some((particle) => word.endsWith(particle))) word = word.slice(0, -1)
+  return word.trimEnd()
+}
+
 /**
  * 日本語の型。いつ・どこ・何を・どれだけ・どうしたい の順で、最後に「。」。
  * - ください: どこ があれば「どこに 何を どれだけ 置いてください」(例「あとで、手もとに水を少し置いてください。」)
  * - 上げて・下げて・止めて: 「何を どれだけ 上げてください」。どこ は 何を に掛ける(「そばのテレビを消してください」。
  *   何を が無ければ「足もとの物を少し上げてください」)。どれだけ は言葉ごとに言い換える(上げて × たくさん → 大きく など)。
- *   テレビ × 止めて は「消してください」
- * - いつ の後に どこ が続くときは「、」を入れる
+ *   テレビ × 止めて は「消してください」、テレビ × 上げて・下げて は「テレビの音を上げてください」。
+ *   ベッド × 足もと は「ベッドの足側を上げてください」(物の places)
+ * - いつ の後に どこ が続くとき、文字盤で打った いつ の後には「、」を入れる(「3時、水をください。」)
  * - どうしたい が無いときは、助詞を付けずに「、」でつなぐ(例「水、少し。」)
- * 文字盤で書いた言葉は、その段の選択肢と同じ位置にそのまま入れる(どこ には助詞を付ける。どうしたい は語尾まで打った言葉)
+ * 文字盤で書いた言葉は、その段の選択肢と同じ位置にそのまま入れる(どこ は終わりの に・へ・の を外して型の助詞を付ける。
+ * どうしたい は語尾まで打った言葉)
  */
 function composeJa(slots: PatternSlots): string {
   const o = PATTERN_OPTIONS.ja
@@ -329,7 +358,8 @@ function composeJa(slots: PatternSlots): string {
   const when = pick(slots, 'when', o.when)
   const where = pick(slots, 'where', o.where)
   const whatWord = what?.option?.word ?? what?.typed
-  const whereWord = where?.option?.label ?? where?.typed
+  const whereWord =
+    where?.option?.label ?? (where?.typed ? stripJaParticle(where.typed) || undefined : undefined)
   if (!action) {
     const parts = [
       when?.option?.label ?? when?.typed,
@@ -347,35 +377,60 @@ function composeJa(slots: PatternSlots): string {
   const actionWord = !verb
     ? (action.typed as string)
     : verb.kind === 'give'
-      ? where && verb.placeWord
+      ? whereWord && verb.placeWord
         ? verb.placeWord
         : verb.word
       : what?.option?.switchable && verb.switchWord
         ? verb.switchWord
         : verb.word
   const whenWord = when?.option?.word ?? when?.typed ?? ''
-  const comma = whenWord && whereWord ? '、' : ''
+  const comma = whenWord && (whereWord || when?.typed) ? '、' : ''
   // 物を動かす言葉(verb)では、どこ を 何を に掛ける。ください と、文字盤で打った どうしたい では行き先(に)
+  const place = where?.option && what?.option?.places?.[where.option.id]
+  const thing =
+    whatWord && what?.option?.switchable && verb?.switchPart
+      ? `${whatWord}の${verb.switchPart}`
+      : whatWord
   const target =
     verb?.kind === 'verb'
-      ? whereWord
-        ? `${whereWord}の${whatWord ?? '物'}を`
-        : whatWord
-          ? `${whatWord}を`
-          : ''
+      ? place
+        ? `${place}を`
+        : whereWord
+          ? `${whereWord}の${thing ?? '物'}を`
+          : thing
+            ? `${thing}を`
+            : ''
       : `${whereWord ? `${whereWord}に` : ''}${whatWord ? `${whatWord}を` : ''}`
   return `${whenWord}${comma}${target}${amountWord ?? ''}${actionWord}。`
 }
 
-/** 英語の 何を。選択肢ならその形、文字盤で打った言葉は数えない物として扱う(the を付けて def にする) */
+/** 限定詞(the・my など)か数で始まる言葉。文字盤で打った 何を・どこ の形を決める */
+const EN_DETERMINER =
+  /^(the|my|a|an|this|that|these|those|your|his|her|its|our|their|\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s/i
+
+/** 前置詞で始まる言葉。文字盤で打った どこ がこれで始まらなければ "by the" を前に付ける */
+const EN_PREPOSITION =
+  /^(in|on|at|by|near|next|under|within|beside|behind|above|below|to|into|onto|over|around|close|from|inside|outside|between)\b/i
+
+/**
+ * 英語の 何を。選択肢ならその形。文字盤で打った言葉は、限定詞か数で始まれば数える物(def もそのまま。
+ * a little of my glasses)、ほかは数えない物として扱う(the を付けて def にする。a little tea / all of the tea)
+ */
 function enWhat(
   what: { option?: EnWhat; typed?: string } | undefined,
-): Pick<EnWhat, 'np' | 'def' | 'count' | 'switchable'> | undefined {
+): Pick<EnWhat, 'np' | 'def' | 'count' | 'switchable' | 'places'> | undefined {
   if (!what) return undefined
   if (what.option) return what.option
   const typed = what.typed as string
-  const determined = /^(the|my|a|an|your|this|that|some)\s/i.test(typed)
-  return { np: typed, def: determined ? typed : `the ${typed}` }
+  if (EN_DETERMINER.test(typed)) return { np: typed, def: typed, count: true }
+  const some = /^some\s/i.test(typed)
+  return { np: typed, def: some ? typed : `the ${typed}` }
+}
+
+/** 英語の 文字盤で打った どこ。前置詞で始まらなければ by を付ける(window → by the window、my bed → by my bed) */
+function enTypedWhere(typed: string): string {
+  if (EN_PREPOSITION.test(typed)) return typed
+  return EN_DETERMINER.test(typed) ? `by ${typed}` : `by the ${typed}`
 }
 
 /**
@@ -386,10 +441,12 @@ function enWhat(
  *   何を が無ければ it(例 "Please give it to me.")
  * - Raise・Lower・Stop: Please {verb} {何を(def)} {どこ}{どれだけ}{いつ}.(例 "Please raise the bed a little.")。
  *   どこ は 何を に掛ける("Please turn off the TV on the table.")。何を が無ければ it(どこ があれば the one)。
- *   どれだけ は言葉ごとに言い換える(stop × a little → for a little while)。TV × stop は turn off。
+ *   どれだけ は言葉ごとに言い換える(stop × a little → for a little while)。TV × stop は turn off、
+ *   TV × raise・lower は turn up・turn down。bed × at my feet は the foot of the bed(物の places)。
  *   どれだけ の後の いつ は ", " で区切る("Please raise the bed a little, later.")
  * - どうしたい が無いときは ", " でつなぎ、先頭を大文字にする(例 "Water, a little.")
- * 文字盤で書いた言葉は、その段の選択肢と同じ位置にそのまま入れる(どうしたい は verb、どれだけ は物の前か verb の後ろ)
+ * 文字盤で書いた言葉は、その段の選択肢と同じ位置にそのまま入れる(どうしたい は verb、どれだけ は物の前か verb の後ろ。
+ * 何を は限定詞か数で始まれば数える物(enWhat)、どこ は前置詞で始まらなければ by the を付ける(enTypedWhere))
  */
 function composeEn(slots: PatternSlots): string {
   const o = PATTERN_OPTIONS.en
@@ -399,7 +456,7 @@ function composeEn(slots: PatternSlots): string {
   const when = pick(slots, 'when', o.when)
   const where = pick(slots, 'where', o.where)
   const whenWord = when?.option?.word ?? when?.typed
-  const whereWord = where?.option?.word ?? where?.typed
+  const whereWord = where?.option?.word ?? (where?.typed ? enTypedWhere(where.typed) : undefined)
   if (!action) {
     const parts = [what?.np, amount?.option?.bare ?? amount?.typed, whereWord, whenWord].filter(
       (p): p is string => !!p,
@@ -417,7 +474,12 @@ function composeEn(slots: PatternSlots): string {
             .replace('{np}', what.np)
             .replace('{def}', what.def)
     } else if (amount?.typed) {
-      object = what ? `${amount.typed} ${what.np}` : amount.typed
+      // 数える物・限定詞の付いた物には of を挟む(two of my pillow)
+      object = !what
+        ? amount.typed
+        : what.count
+          ? `${amount.typed} of ${what.def}`
+          : `${amount.typed} ${what.np}`
     }
     if (whereWord) return `Please put ${object ?? 'it'} ${whereWord}${spaced(whenWord)}.`
     if (!object) return `Please give it to me${spaced(whenWord)}.`
@@ -428,11 +490,14 @@ function composeEn(slots: PatternSlots): string {
     : what?.switchable && verb.switchVerb
       ? verb.switchVerb
       : (verb.verb as string)
-  const target = what
-    ? `${what.def}${spaced(whereWord)}`
-    : whereWord
-      ? `the one ${whereWord}`
-      : 'it'
+  const place = where?.option && what?.places?.[where.option.id]
+  const target = place
+    ? place
+    : what
+      ? `${what.def}${spaced(whereWord)}`
+      : whereWord
+        ? `the one ${whereWord}`
+        : 'it'
   const adverb = amount?.option
     ? (verb?.adverbs?.[amount.option.id] ?? amount.option.adverb)
     : amount?.typed

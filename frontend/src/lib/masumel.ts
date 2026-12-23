@@ -1,7 +1,7 @@
 // パネル定義(形式 masumel/1)の型・検査・YAML への書き出し(Issue #239 段 2)。
-// 仕様の正本は kako-jun/masumel の docs/spec.ja.md(コミット 4ffe395 の時点)。
-// パネルの種類 pattern(パターン作文の入口。#239 段 4)は、仕様 §13 が「後の版で中身を決めて足す」としている種類で、
-// libra が先に足した。書けるキーは keyboard と同じ(type・label・icon)。仕様の側にも同じ内容を足す。
+// 仕様の正本は kako-jun/masumel の docs/spec.ja.md(コミット cb0916a の時点)。
+// パネルの種類 pattern(パターン作文の入口。#239 段 4)は、仕様 §6.2 の種類(kako-jun/masumel#5 で足した)。
+// 書けるキーは keyboard と同じ(type・label・icon)。
 //
 // このモジュールは libra の画面や文言に依らない(i18n も import しない)。検査の結果は、
 // 文ではなく「どこで・何が」の形(MasumelIssue)で返し、読める文にするのは呼び出し側

@@ -105,6 +105,24 @@ describe('文の組み立て(composePatternSentence)', () => {
       'テーブルのテレビを消してください。',
     ],
     [{ action: opt('raise'), where: opt('feet') }, '足もとの物を上げてください。'],
+    // テレビ × 上げて・下げて は音のこと。ベッド × 足もと は ベッドの足側
+    [
+      { what: opt('tv'), action: opt('raise'), amount: opt('little') },
+      'テレビの音を少し上げてください。',
+    ],
+    [
+      { what: opt('tv'), action: opt('lower'), where: opt('side') },
+      'そばのテレビの音を下げてください。',
+    ],
+    [{ what: opt('tv'), action: opt('give') }, 'テレビをください。'],
+    [
+      { what: opt('bed'), action: opt('raise'), amount: opt('little'), where: opt('feet') },
+      'ベッドの足側を少し上げてください。',
+    ],
+    [
+      { what: opt('bed'), action: opt('give'), where: opt('feet') },
+      '足もとにベッドを置いてください。',
+    ],
     // どうしたい が無いときは、助詞を付けずに「、」でつなぐ
     [{ what: opt('water'), amount: opt('little') }, '水、少し。'],
     [{ what: opt('water') }, '水。'],
@@ -117,6 +135,19 @@ describe('文の組み立て(composePatternSentence)', () => {
       { what: opt('water'), action: opt('give'), where: typed('まど') },
       'まどに水を置いてください。',
     ],
+    // 文字盤で打った どこ の終わりの に・へ・の は外して、型の助詞を付ける
+    [
+      { what: opt('water'), action: opt('give'), where: typed('まどに') },
+      'まどに水を置いてください。',
+    ],
+    [
+      { what: opt('tv'), action: opt('stop'), where: typed('へやの') },
+      'へやのテレビを消してください。',
+    ],
+    [{ what: opt('water'), action: opt('give'), where: typed('に') }, '水をください。'],
+    // 文字盤で打った いつ の後には「、」(打った言葉に助詞があっても無くても読める)
+    [{ what: opt('water'), action: opt('give'), when: typed('3じ') }, '3じ、水をください。'],
+    [{ action: opt('stop'), when: typed('よる') }, 'よる、止めてください。'],
     [{ what: typed('  ') }, ''],
     // 知らない id(版の違いなど)は無いことにする
     [{ what: opt('unknown'), action: opt('give') }, 'ください。'],
@@ -195,6 +226,65 @@ describe('文の組み立て(composePatternSentence)', () => {
       'Please give me some tea.',
     ],
     [{ what: opt('water'), action: typed('wipe') }, 'Please wipe the water.'],
+    // 打った 何を が限定詞か数で始まれば、数える物として of を挟む
+    [
+      { what: typed('my glasses'), action: opt('give'), amount: opt('little') },
+      'Please give me a little of my glasses.',
+    ],
+    [{ what: typed('my glasses'), action: opt('give') }, 'Please give me my glasses.'],
+    [
+      { what: typed('the remote'), action: opt('give'), amount: opt('all') },
+      'Please give me all of the remote.',
+    ],
+    [
+      { what: typed('2 towels'), action: opt('give'), amount: opt('more') },
+      'Please give me a little more of 2 towels.',
+    ],
+    [{ what: typed('my glasses'), action: opt('raise') }, 'Please raise my glasses.'],
+    // 打った どれだけ は、数える物・限定詞の付いた物の前では of を挟む
+    [
+      { what: opt('pillow'), action: opt('give'), amount: typed('two') },
+      'Please give me two of my pillow.',
+    ],
+    [
+      { what: typed('my glasses'), action: opt('give'), amount: typed('both') },
+      'Please give me both of my glasses.',
+    ],
+    // 打った どこ が前置詞で始まらなければ by the(限定詞があれば by)を付ける
+    [
+      { what: opt('water'), action: opt('give'), where: typed('window') },
+      'Please put water by the window.',
+    ],
+    [
+      { what: opt('water'), action: opt('give'), where: typed('my bed') },
+      'Please put water by my bed.',
+    ],
+    [
+      { what: opt('water'), action: opt('give'), where: typed('under the bed') },
+      'Please put water under the bed.',
+    ],
+    [
+      { what: opt('tv'), action: opt('stop'), where: typed('door') },
+      'Please turn off the TV by the door.',
+    ],
+    [{ action: opt('raise'), where: typed('window') }, 'Please raise the one by the window.'],
+    // TV × raise・lower は turn up・turn down。bed × at my feet は the foot of the bed
+    [
+      { what: opt('tv'), action: opt('raise'), amount: opt('little') },
+      'Please turn up the TV a little.',
+    ],
+    [
+      { what: opt('tv'), action: opt('lower'), amount: opt('all') },
+      'Please turn down the TV all the way.',
+    ],
+    [
+      { what: opt('bed'), action: opt('raise'), amount: opt('little'), where: opt('feet') },
+      'Please raise the foot of the bed a little.',
+    ],
+    [
+      { what: opt('bed'), action: opt('give'), where: opt('feet') },
+      'Please put the bed at my feet.',
+    ],
   ])('英語: %j → %s', (slots, expected) => {
     expect(composePatternSentence(slots, 'en')).toBe(expected)
   })
