@@ -1734,7 +1734,12 @@ async function checkBbsRead(chromium, port) {
       // 掲示板の画面でも、緊急はいつもどおり効く
       await tapTile('緊急')
       await page.waitForSelector('.emergency-status', { timeout: 5000 })
-      if (requests.length !== 3 || !requests.every((url) => url.includes('id=github-9731ab06'))) {
+      // 読む要求(action=get)だけを送り、作る・書く・消すは送らない
+      const readOnly = requests.every((url) => {
+        const params = new URL(url).searchParams
+        return params.get('action') === 'get' && params.get('id') === 'github-9731ab06'
+      })
+      if (requests.length !== 3 || !readOnly) {
         fail(size, `掲示板への要求が違う: ${JSON.stringify(requests)}`)
       }
       await context.close()
