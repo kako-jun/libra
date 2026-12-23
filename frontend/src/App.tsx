@@ -6,10 +6,12 @@ import {
   createSignal,
   onCleanup,
   onMount,
+  untrack,
   type JSX,
 } from 'solid-js'
 import {
   BBS_SCREEN,
+  BBS_WRITE_SCREEN,
   buildMenu,
   buildScreenBreadcrumb,
   isScanStop,
@@ -76,7 +78,15 @@ import {
   registerTargets,
 } from './lib/sentenceRegister'
 import { PATTERN_SCREENS, composePatternSentence, patternSlotOf } from './lib/pattern'
-import { loadBbs, type BbsView } from './lib/bbs'
+import {
+  bbsCautionHeard,
+  bbsCautionText,
+  bbsPostNote,
+  loadBbs,
+  markBbsCautionHeard,
+  sendBbsPost,
+  type BbsView,
+} from './lib/bbs'
 import type { BbsBoard, MasumelDoc } from 'masumel'
 import { EMERGENCY_REPEAT_MS, canVibrate, playFeedback, type FeedbackEvent } from './lib/feedback'
 import { MORSE_MAX_HOLD_MS, createMorseInput } from './lib/morseInput'
@@ -104,6 +114,7 @@ import {
   olderEntries as olderEntriesOf,
   pastEntry as pastEntryOf,
   raiseEmergency as raiseEmergencyTransition,
+  bbsPostDone,
   runMenuAction,
   stepHistory as stepHistoryTransition,
   type BbsState,
@@ -192,6 +203,8 @@ const LETTER_SCREENS: ScreenId[] = [
   SENTENCE_SCREEN,
   SENTENCE_REGISTER_SCREEN,
   ...Object.values(PATTERN_SCREENS),
+  // 書く前に確かめる画面(#239 段 8)も、書く文を同じ欄に大きく出す
+  BBS_WRITE_SCREEN,
 ]
 
 // PR#16 Opus レビュー nit: <meta name="theme-color"> をテーマに追従させる。
@@ -369,9 +382,11 @@ export default function App() {
   // 掲示板(#239 段 7): 押した入口と読んでいる板(遷移の状態)と、読んでいる板の投稿の状態(通信の結果)
   const [bbs, setBbs] = createSignal<BbsState | null>(null)
   const [bbsView, setBbsView] = createSignal<BbsView>({ status: 'loading' })
+  // 掲示板に書いている途中か(#239 段 8)。書いている間は「書き込む」をもう一度押しても送らない
+  const [bbsSending, setBbsSending] = createSignal(false)
   // 痛みの強さの画面で使う、直前に選んだ痛い場所(Issue #12)
   const [painChoice, setPainChoice] = createSignal<PainChoice | undefined>(undefined)
-  // 文字盤の文字段階で表示している行(LETTER_ROWS の添字)
+  // 文字盤の文字段階で表示している行(letterRows() の添字)
   const [letterRow, setLetterRow] = createSignal(0)
   // 言語で行数が変わる(日本語 10 行・英語 5 行)ので、切り替えで行の範囲外になったら
   // 最後の行へ寄せる(パンくずの行名が undefined になり、行メニューだけ先頭へ倒れる
@@ -478,7 +493,13 @@ export default function App() {
     pain: painChoice(),
     patternTyping: pattern()?.typing ?? undefined,
     sentenceFromPattern: sentenceSource() === 'pattern',
-    bbs: { boards: bbs()?.boards, view: bbsView() },
+    bbs: {
+      boards: bbs()?.boards,
+      view: bbsView(),
+      pickAt: bbs()?.pickAt,
+      draft: bbs()?.draft,
+      sending: bbsSending(),
+    },
   })
   const currentMenu = createMemo(() => buildMenu(screen(), menuOptions()))
 
@@ -549,6 +570,7 @@ export default function App() {
         patternEntry: pattern()?.entry,
         bbsEntry: bbs()?.entry,
         bbsChooseBoard: (bbs()?.boards.length ?? 0) > 1,
+        bbsWriteFrom: bbs()?.writeFrom,
       },
       activeTree(),
       localeSignal(),
@@ -584,6 +606,8 @@ export default function App() {
    */
   const stripText = createMemo(() => {
     const current = screen()
+    // 書く前に確かめる画面(#239 段 8)は、書く文(送る文そのもの)を出す
+    if (current === BBS_WRITE_SCREEN) return bbs()?.draft ?? ''
     const p = pattern()
     if (p?.typing && (current === 'letters' || current === 'lettersRow')) {
       return p.typed || t('文字を選んでください。')
@@ -844,6 +868,9 @@ export default function App() {
         case 'bbsLoad':
           loadBoard(effect.board)
           break
+        case 'bbsPost':
+          postToBoard(effect.board, effect.text)
+          break
         case 'announceFirstItem': {
           // S4: 聴覚スキャンON時、遷移直後の先頭項目(通常下位画面では戻る)も読む。
           // 伝達の発話中なら、その読み上げは保留され伝達の終了後に読まれる(Issue #101)
@@ -880,6 +907,43 @@ export default function App() {
     if (screen() !== BBS_SCREEN) stopBoardLoad()
   })
   onCleanup(stopBoardLoad)
+
+  // 掲示板に書く(#239 段 8。設計 §4.5)。本人が「書き込む」を選んだときだけ送る(確かめの 1 回)。
+  // 書いている間は、もう一度押しても送らない(同じ投稿を 2 つにしないため)。画面を離れても、送った 1 回は
+  // 最後まで待つ(止めると、届いたかどうか分からなくなるため。待つのは 8 秒まで)。
+  // 結果は、書く前に確かめる画面にいるときだけ、画面の文の欄に出して読み上げる(ほかの画面へ移っていたら、
+  // 伝達や緊急の読み上げに割り込まない)。失敗しても例外は出ず、伝達・緊急・スキャンには触らない。書く文は残る
+  const [bbsNote, setBbsNote] = createSignal<string | null>(null)
+  const postToBoard = (board: BbsBoard, text: string) => {
+    if (bbsSending()) return
+    setBbsSending(true)
+    setBbsNote(null)
+    void sendBbsPost(board, text).then((posted) => {
+      setBbsSending(false)
+      // 書いている間に書く文を変えていたら(別の文を書こうとしている)、結果は出さない。今の書く文は残る
+      const same = txState().bbs?.draft === text
+      const here = screen() === BBS_WRITE_SCREEN && same
+      const note = bbsPostNote(posted)
+      applyTransition(bbsPostDone(txState(), posted.status === 'ok', text))
+      if (!here || note === null) return
+      // 書けたときは投稿を読む画面へ移るので、結果の文は読み上げだけにする
+      if (posted.status !== 'ok') setBbsNote(note)
+      announce(note)
+    })
+  }
+  // 書く前に確かめる画面に入ったとき: 前の結果の文を消し、端末で初めてなら注意を 1 回読み上げる(設計 §5 の 5)。
+  // 注意は画面の文の欄にはいつも出す(読み上げるのは 1 回だけ)
+  createEffect(() => {
+    if (screen() !== BBS_WRITE_SCREEN) {
+      setBbsNote(null)
+      return
+    }
+    untrack(() => {
+      if (bbsCautionHeard()) return
+      markBbsCautionHeard()
+      readAloud(bbsCautionText())
+    })
+  })
 
   /** 遷移結果を適用する。画面遷移を含む遷移は、無入力の数え直し時刻も従来の goTo と同じく更新する */
   const applyTransition = (transition: TransitionResult) => {
@@ -1591,7 +1655,13 @@ export default function App() {
       <Show when={LETTER_SCREENS.includes(screen())}>
         <section class="letter-strip">
           <output ref={letterOutputEl}>{stripText()}</output>
-          <Show when={sentenceNote() ?? registerScreenNote()}>
+          <Show
+            when={
+              screen() === BBS_WRITE_SCREEN
+                ? (bbsNote() ?? bbsCautionText())
+                : (sentenceNote() ?? registerScreenNote())
+            }
+          >
             {(note) => (
               <p class="sentence-note" aria-live="polite">
                 {note()}

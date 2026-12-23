@@ -798,7 +798,6 @@ export const EN: Record<keyof typeof JA, string> = {
   // 掲示板(#239 段 7)
   板を選ぶ: 'Choose a board',
   掲示板: 'Message board',
-  '読む板を選んでください。': 'Choose the board to read.',
   '読みたい投稿を選んでください。': 'Choose a post to read.',
   読み直す: 'Read again',
   読み込んでいます: 'Loading',
@@ -815,4 +814,31 @@ export const EN: Record<keyof typeof JA, string> = {
     "{place}The id {value} is not in the form of a board's public id. Write it like github-9731ab06: lowercase letters and digits, then - and 8 hex digits.",
   '{place}id {id} が、同じパネルのほかの板と重なっています。':
     '{place}The id {id} is the same as another board of this panel.',
+  // 掲示板に書く(#239 段 8)
+  'BBS に書く': 'Write on the board',
+  定型文から書く: 'Write a phrase',
+  定型文を選ぶ: 'Choose a phrase',
+  書く前に確かめる: 'Check before writing',
+  '掲示板に書く定型文を選んでください。': 'Choose a phrase to write on the board.',
+  '書く文を確かめて、「書き込む」を選んでください。': 'Check the text, then choose "Write".',
+  '板を選んでください。': 'Choose a board.',
+  書き込む: 'Write',
+  書き込んでいます: 'Writing',
+  '書き込みました。': 'Written on the board.',
+  '書く文がありません。': 'There is no text to write.',
+  '文が長すぎます。420 字までにしてください。': 'The text is too long. Keep it to 420 characters.',
+  'この板はまだありません。書き込めませんでした。':
+    'This board does not exist yet. It was not written.',
+  '続けては書き込めません。{seconds} 秒待ってから、もう一度「書き込む」を選んでください。':
+    'You cannot write again so soon. Wait {seconds} seconds, then choose "Write" again.',
+  '続けては書き込めません。少し待ってから、もう一度「書き込む」を選んでください。':
+    'You cannot write again so soon. Wait a little, then choose "Write" again.',
+  '書き込めたか分かりません。掲示板を読んで確かめてから、もう一度書いてください。':
+    'It is not known whether it was written. Read the board to check before writing again.',
+  'いまは書き込めません。通信できるときに、もう一度「書き込む」を選んでください。':
+    'Cannot write now. When there is a connection, choose "Write" again.',
+  'いまは書き込めません。少し待ってから、もう一度「書き込む」を選んでください。':
+    'Cannot write now. Wait a little, then choose "Write" again.',
+  '病院名・病室・本名は書かないでください。':
+    'Do not write the name of the hospital, the room or your real name.',
 }

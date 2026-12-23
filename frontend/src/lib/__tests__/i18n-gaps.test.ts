@@ -2,6 +2,7 @@
 // 観点 A〜I は #208 のテスト設計の分類に対応する。描画が要る観点(C9・C10・D13)は
 // src/__tests__/AppI18n.test.tsx に置く。
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { KANA_LETTER_ROWS, LATIN_LETTER_ROWS } from 'masumel'
 import {
   currentLocale,
   detectLocale,
@@ -15,7 +16,6 @@ import {
 import { JA } from '../i18n/ja'
 import { EN } from '../i18n/en'
 import {
-  LETTER_ROWS,
   PATIENT_SCREEN_IDS,
   buildLettersMenu,
   buildLettersRowMenu,
@@ -568,6 +568,13 @@ describe('H30-H32: 文字盤', () => {
     ).toBe('ABCDEFGHIJKLMNOPQRSTUVWXYZ')
   })
 
+  it('H30b: 文字盤の行は masumel の並び(esuna と同じ。日本語は KANA_LETTER_ROWS、英語は LATIN_LETTER_ROWS)', () => {
+    setLocale('ja')
+    expect(letterRows()).toBe(KANA_LETTER_ROWS)
+    setLocale('en')
+    expect(letterRows()).toBe(LATIN_LETTER_ROWS)
+  })
+
   it('H31: 英語の文字段階は先頭行が A〜E、末尾行が U〜Z。固定項目は辞書訳', () => {
     setLocale('en')
     const charsOf = (row: number) =>
@@ -599,7 +606,7 @@ describe('H30-H32: 文字盤', () => {
       { name: 'ら行', chars: ['ら', 'り', 'る', 'れ', 'ろ'] },
       { name: 'わ行', chars: ['わ', 'を', 'ん', 'ー'] },
     ]
-    expect(LETTER_ROWS).toEqual(expected)
+    expect(KANA_LETTER_ROWS).toEqual(expected)
     expect(letterRows()).toEqual(expected)
   })
 })

@@ -71,11 +71,11 @@ describe('掲示板を読む', () => {
       '',
       '',
       '',
-      '',
+      '定型文から書く',
       '読み直す',
     ])
     await settle()
-    expect(calls).toEqual([`${BBS_API}?action=get&id=github-9731ab06&limit=5`])
+    expect(calls).toEqual([`${BBS_API}?action=get&id=github-9731ab06&limit=4`])
     expect(tileLabels(container)).toEqual([
       '戻る',
       '緊急',
@@ -83,7 +83,7 @@ describe('掲示板を読む', () => {
       'こんにちは',
       '',
       '',
-      '',
+      '定型文から書く',
       '読み直す',
     ])
     expect(container.querySelectorAll('.tile-post')).toHaveLength(2)
@@ -155,7 +155,7 @@ describe('掲示板を読む', () => {
       '',
       '',
       '',
-      '',
+      'Write a phrase',
       'Read again',
     ])
   })
