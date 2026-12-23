@@ -56,16 +56,21 @@ describe('標準ツリーの入口と板', () => {
 describe('投稿を読む画面(buildBbsMenu)', () => {
   const build = (view: BbsView) => buildBbsMenu({ bbs: { view }, locale: 'ja' })
 
-  it('読み込み中: 戻る・緊急・読み込んでいます・空き 4・読み直す の 8 マス', () => {
+  it('読み込み中: 戻る・緊急・読み込んでいます・空き 3・定型文から書く・読み直す の 8 マス', () => {
     const items = build({ status: 'loading' })
-    expect(labels(items)).toEqual(['戻る', '緊急', '読み込んでいます', '', '', '', '', '読み直す'])
-    expect(items.slice(3, 7).map((i) => i.action.type)).toEqual([
-      'empty',
-      'empty',
-      'empty',
-      'empty',
+    expect(labels(items)).toEqual([
+      '戻る',
+      '緊急',
+      '読み込んでいます',
+      '',
+      '',
+      '',
+      '定型文から書く',
+      '読み直す',
     ])
+    expect(items.slice(3, 6).map((i) => i.action.type)).toEqual(['empty', 'empty', 'empty'])
     expect(items[2].action).toEqual({ type: 'bbsRead', text: '読み込んでいます。' })
+    expect(items[6].action).toEqual({ type: 'bbsPickStart' })
     expect(items[7].action).toEqual({ type: 'bbsReload' })
   })
 
@@ -80,7 +85,7 @@ describe('投稿を読む画面(buildBbsMenu)', () => {
     })
   })
 
-  it('投稿は新しい順に 5 つまで。押すと本文を読み上げやすい文で読む。足りないマスは空きで、読み直す は動かない', () => {
+  it('投稿は新しい順に 4 つまで。押すと本文を読み上げやすい文で読む。足りないマスは空きで、定型文から書く・読み直す は動かない', () => {
     const items = build({
       status: 'ok',
       posts: [post('b', '>>1 そうですね\nまた明日'), post('a', 'こんにちは')],
@@ -92,7 +97,7 @@ describe('投稿を読む画面(buildBbsMenu)', () => {
       'こんにちは',
       '',
       '',
-      '',
+      '定型文から書く',
       '読み直す',
     ])
     expect(items[2].action).toEqual({ type: 'bbsRead', text: '1 へ。そうですね。また明日' })
@@ -101,7 +106,13 @@ describe('投稿を読む画面(buildBbsMenu)', () => {
       status: 'ok',
       posts: Array.from({ length: 7 }, (_, i) => post(String(i), `投稿${i}`)),
     })
-    expect(labels(seven).slice(2, 7)).toEqual(['投稿0', '投稿1', '投稿2', '投稿3', '投稿4'])
+    expect(labels(seven).slice(2, 7)).toEqual([
+      '投稿0',
+      '投稿1',
+      '投稿2',
+      '投稿3',
+      '定型文から書く',
+    ])
     expect(seven).toHaveLength(8)
   })
 
@@ -126,7 +137,7 @@ const fetchReturning =
     Promise.resolve(new Response(JSON.stringify(body), { status }))
 
 describe('読み込み(loadBbs)', () => {
-  it('読めたら新しい投稿を 5 つまで。板が無ければ missing', async () => {
+  it('読めたら新しい投稿を 4 つまで。板が無ければ missing', async () => {
     const messages = Array.from({ length: 6 }, (_, i) => ({ id: String(i), message: `m${i}` }))
     const view = await loadBbs(
       zatsudan,
@@ -134,7 +145,7 @@ describe('読み込み(loadBbs)', () => {
       fetchReturning(200, { success: true, data: { messages } }),
     )
     expect(view?.status).toBe('ok')
-    if (view?.status === 'ok') expect(view.posts.map((p) => p.message)).toHaveLength(5)
+    if (view?.status === 'ok') expect(view.posts.map((p) => p.message)).toHaveLength(4)
     expect(
       await loadBbs(zatsudan, undefined, fetchReturning(404, { error: 'BBS not found' })),
     ).toEqual({ status: 'missing' })

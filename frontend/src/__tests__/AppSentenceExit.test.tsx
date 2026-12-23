@@ -55,11 +55,18 @@ const MIZU: [string, string][] = [
 ]
 
 describe('できた文の画面(設計 §4.2)', () => {
-  it('確定ではまだ伝えず、できた文の画面へ進む。並びは 戻る・緊急・伝える・定型文に登録・読み上げる', () => {
+  it('確定ではまだ伝えず、できた文の画面へ進む。並びは 戻る・緊急・伝える・定型文に登録・BBS に書く・読み上げる', () => {
     const { container } = render(() => <App />)
     typeAndCommit(container, MIZU)
     expect(breadcrumb(container)).toEqual(['ホーム', 'その他', '文字盤', 'できた文'])
-    expect(tileLabels(container)).toEqual(['戻る', '緊急', '伝える', '定型文に登録', '読み上げる'])
+    expect(tileLabels(container)).toEqual([
+      '戻る',
+      '緊急',
+      '伝える',
+      '定型文に登録',
+      'BBS に書く',
+      '読み上げる',
+    ])
     expect(letterOutput(container)).toBe('みす')
     expect(shownMessage(container)).toBeNull()
   })
@@ -281,6 +288,7 @@ describe('定型文に登録(設計 §4.2.1)', () => {
       'Emergency',
       'Tell',
       'Save as a phrase',
+      'Write on the board',
       'Read aloud',
     ])
     tap(container, 'Save as a phrase')

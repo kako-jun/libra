@@ -19,7 +19,9 @@ import {
   type ScreenId,
   transmissionTone,
   BBS_BOARDS_SCREEN,
+  BBS_PHRASES_SCREEN,
   BBS_SCREEN,
+  BBS_WRITE_SCREEN,
 } from '../menus'
 
 const ALL_SCREENS: ScreenId[] = [...PATIENT_SCREEN_IDS]
@@ -70,6 +72,8 @@ describe('buildMenu の共通規則', () => {
       // 掲示板(#239 段 7)。入口は 私の言葉 の最後。標準の板は 1 つなので、板を選ぶ画面は通らない
       [BBS_BOARDS_SCREEN]: ['ホーム', 'その他', '私の言葉', '板を選ぶ'],
       [BBS_SCREEN]: ['ホーム', 'その他', '私の言葉', '掲示板'],
+      [BBS_PHRASES_SCREEN]: ['ホーム', 'その他', '私の言葉', '掲示板', '定型文を選ぶ'],
+      [BBS_WRITE_SCREEN]: ['ホーム', 'その他', '私の言葉', '掲示板', '書く前に確かめる'],
       // 文字盤は段階 6 でホームから「その他」の中へ移り、モールスは #239 段 3 で文字盤の中へ移った
       letters: ['ホーム', 'その他', '文字盤'],
       lettersRow: ['ホーム', 'その他', '文字盤', '文字盤・文字'],
@@ -223,6 +227,8 @@ describe('本人画面の階層構造', () => {
     PATTERN_SCREENS.where,
     BBS_BOARDS_SCREEN,
     BBS_SCREEN,
+    BBS_PHRASES_SCREEN,
+    BBS_WRITE_SCREEN,
     'letters',
     'lettersRow',
     SENTENCE_SCREEN,
@@ -266,6 +272,8 @@ describe('本人画面の階層構造', () => {
     [PATTERN_SCREENS.where]: SENTENCE_SCREEN,
     [BBS_BOARDS_SCREEN]: 'myPhrases',
     [BBS_SCREEN]: 'myPhrases',
+    [BBS_PHRASES_SCREEN]: BBS_SCREEN,
+    [BBS_WRITE_SCREEN]: BBS_SCREEN,
     letters: 'homeOther',
     lettersRow: 'letters',
     [SENTENCE_SCREEN]: 'letters',

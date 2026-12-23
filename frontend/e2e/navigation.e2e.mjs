@@ -19,6 +19,10 @@
 // - bbs-read: 掲示板を読む(#239 段 7)。その他 › 私の言葉 › 掲示板 で新しい投稿が出て、押すと読み上げる。板がまだ無い・
 //   つながらないときは落ち着いた文を出し、緊急はいつもどおり効く。狭い画面でも投稿のパネルが画面内に収まり、文字がパネルから
 //   はみ出さない。掲示板の API は page.route で差し替え、本物のサーバーには一度もつながない
+// - bbs-write: 掲示板に書く(#239 段 8)。できた文の「BBS に書く」と、投稿を読む画面の「定型文から書く」から、
+//   書く前に確かめる画面で文と注意(病院名・病室・本名を書かない)を出し、注意は 1 回だけ読む。「書き込む」で
+//   action=post を 1 回だけ送り(名前は付けない)、続けて書きすぎた(429)ときは文を残して待つ秒数を出す。
+//   狭い画面でも文・注意・パネルが画面内に収まる。掲示板の API は page.route で差し替え、本物のサーバーには一度もつながない
 
 import { launchBrowser, panelsWith, runChecks, startServer } from './lib.mjs'
 
@@ -1252,7 +1256,7 @@ async function checkSentenceExit(chromium, port) {
       for (const label of ['その他', '文字盤', 'か行', 'か', 'さ行', 'さ', '確定'])
         await tapTile(label)
       const exit = await labels()
-      if (!same(exit, ['戻る', '緊急', '伝える', '定型文に登録', '読み上げる'])) {
+      if (!same(exit, ['戻る', '緊急', '伝える', '定型文に登録', 'BBS に書く', '読み上げる'])) {
         fail(size, `できた文の画面の並びが違う: ${exit.join(',')}`)
       }
       const typed = ((await page.locator('.letter-strip output').textContent()) ?? '').trim()
@@ -1432,6 +1436,7 @@ async function checkPatternCompose(chromium, port) {
           '緊急',
           '伝える',
           '定型文に登録',
+          'BBS に書く',
           '読み上げる',
           'いつを足す',
           'どこを足す',
@@ -1753,6 +1758,184 @@ async function checkBbsRead(chromium, port) {
   return failures
 }
 
+async function checkBbsWrite(chromium, port) {
+  const server = await startServer('plain', port)
+  const browser = await launchBrowser(chromium)
+  const failures = []
+  const fail = (step, detail) => failures.push(`[bbs-write] ${step}: ${detail}`)
+  const caution = '病院名・病室・本名は書かないでください。'
+  try {
+    for (const [width, height] of [
+      [1024, 768],
+      [320, 568],
+    ]) {
+      const size = `${width}x${height}`
+      const context = await browser.newContext({ viewport: { width, height } })
+      let postAnswer = {
+        status: 429,
+        body: { error: 'Please wait 7 seconds before posting again' },
+      }
+      const posts = []
+      const gets = []
+      await context.route(BBS_API_PATTERN, (route) => {
+        const url = new URL(route.request().url())
+        const reply = (status, body) =>
+          route.fulfill({
+            status,
+            contentType: 'application/json',
+            headers: { 'Access-Control-Allow-Origin': '*' },
+            body: JSON.stringify(body),
+          })
+        if (url.searchParams.get('action') === 'post') {
+          posts.push({ method: route.request().method(), url })
+          return reply(postAnswer.status, postAnswer.body)
+        }
+        gets.push(url)
+        return reply(200, { success: true, data: { id: 'github-9731ab06', messages: [] } })
+      })
+      const page = await context.newPage()
+      await page.addInitScript(() => {
+        localStorage.setItem('libra', JSON.stringify({ intervalMs: 600000, voiceMode: 'full' }))
+        window.__spoken = []
+        if (window.speechSynthesis) {
+          window.speechSynthesis.speak = (utterance) => window.__spoken.push(utterance.text)
+        }
+      })
+      await page.goto(`http://localhost:${port}/`)
+      await page.evaluate(() => document.fonts.ready)
+      const labels = () => page.locator('.grid-board .tile-label').allTextContents()
+      const crumbs = async () =>
+        (await page.locator('.screen-breadcrumb li').allTextContents()).map((t) => t.trim())
+      const text = async (selector) =>
+        ((await page.locator(selector).first().textContent()) ?? '').trim()
+      const spoken = () => page.evaluate(() => window.__spoken)
+      const tapTile = async (label) => {
+        await page.waitForTimeout(600)
+        try {
+          await page
+            .locator('.grid-board .tile')
+            .filter({ has: page.locator('.tile-label', { hasText: new RegExp(`^${label}$`) }) })
+            .first()
+            .click({ timeout: 5000 })
+        } catch (error) {
+          throw new Error(
+            `${size}: 「${label}」を押せない(画面のパネル: ${(await labels()).join(',')}): ${error.message.split('\n')[0]}`,
+          )
+        }
+      }
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+      // できた文から書く
+      for (const label of ['その他', '文字盤', 'か行', 'か', 'さ行', 'さ', '確定', 'BBS に書く'])
+        await tapTile(label)
+      if ((await crumbs()).at(-1) !== '書く前に確かめる') {
+        fail(size, `書く前に確かめる画面へ進まない: ${(await crumbs()).join(' › ')}`)
+      }
+      if (!same(await labels(), ['戻る', '緊急', '読み上げる', '書き込む'])) {
+        fail(size, `書く前に確かめる画面の並びが違う: ${(await labels()).join(',')}`)
+      }
+      if ((await text('.letter-strip output')) !== 'かさ') {
+        fail(size, `書く文が出ない: ${await text('.letter-strip output')}`)
+      }
+      if ((await text('.sentence-note')) !== caution) {
+        fail(size, `注意が出ない: ${await text('.sentence-note')}`)
+      }
+      if (!(await spoken()).includes(caution)) fail(size, '注意を読み上げない')
+      // 文・注意・パネルが画面の中に見えている
+      const layout = await page.evaluate(() => {
+        const inView = (el) => {
+          if (!el) return false
+          const r = el.getBoundingClientRect()
+          return (
+            r.width > 0 &&
+            r.height > 0 &&
+            r.top >= 0 &&
+            r.left >= 0 &&
+            r.bottom <= innerHeight + 0.5 &&
+            r.right <= innerWidth + 0.5
+          )
+        }
+        return {
+          output: inView(document.querySelector('.letter-strip output')),
+          note: inView(document.querySelector('.sentence-note')),
+          tiles: [...document.querySelectorAll('.grid-board .tile')].every(inView),
+          scroll: document.documentElement.scrollHeight - innerHeight,
+        }
+      })
+      if (!layout.output || !layout.note || !layout.tiles || layout.scroll > 0) {
+        fail(size, `書く前に確かめる画面がはみ出す: ${JSON.stringify(layout)}`)
+      }
+      // 続けて書きすぎた(429): 文を残して、待つ秒数を出す
+      await tapTile('書き込む')
+      await page.waitForFunction(
+        () => document.querySelector('.sentence-note')?.textContent?.includes('7 秒'),
+        null,
+        { timeout: 8000 },
+      )
+      if ((await text('.letter-strip output')) !== 'かさ') fail(size, '書けなかったのに文が消えた')
+      // 書ける: 投稿を読む画面へ移って読み直す
+      postAnswer = { status: 200, body: { success: true, data: { messages: [] } } }
+      await tapTile('書き込む')
+      await page.waitForFunction(
+        () =>
+          document.querySelector('.screen-breadcrumb li:last-child')?.textContent?.trim() ===
+          '掲示板',
+        null,
+        { timeout: 8000 },
+      )
+      if (!(await spoken()).includes('書き込みました。')) fail(size, '書けたことを読み上げない')
+
+      // 定型文から書く(注意はもう読まない)
+      await page.evaluate(() => {
+        window.__spoken = []
+      })
+      for (const label of ['定型文から書く', 'その他', 'あいさつ', 'ありがとう'])
+        await tapTile(label)
+      if ((await text('.letter-strip output')) !== 'ありがとう。') {
+        fail(size, `定型文が書く文にならない: ${await text('.letter-strip output')}`)
+      }
+      if ((await spoken()).includes(caution)) fail(size, '注意を 2 回目も読み上げた')
+      await tapTile('書き込む')
+      await page.waitForFunction(
+        () =>
+          document.querySelector('.screen-breadcrumb li:last-child')?.textContent?.trim() ===
+          '掲示板',
+        null,
+        { timeout: 8000 },
+      )
+      // 書く前に確かめる画面でも、緊急はいつもどおり効く
+      for (const label of ['定型文から書く', 'その他', 'あいさつ', 'ありがとう', '緊急'])
+        await tapTile(label)
+      await page.waitForSelector('.emergency-status', { timeout: 5000 })
+
+      // 送ったのは「書き込む」を選んだ 3 回だけ。GET で、action=post・id・message だけ(名前は付けない)
+      const sent = posts.map(({ method, url }) => ({
+        method,
+        keys: [...url.searchParams.keys()],
+        id: url.searchParams.get('id'),
+        message: url.searchParams.get('message'),
+      }))
+      const want = ['かさ', 'かさ', 'ありがとう。'].map((message) => ({
+        method: 'GET',
+        keys: ['action', 'id', 'message'],
+        id: 'github-9731ab06',
+        message,
+      }))
+      if (!same(sent, want)) fail(size, `書く要求が違う: ${JSON.stringify(sent)}`)
+      if (!gets.every((url) => url.searchParams.get('action') === 'get')) {
+        fail(size, `読む要求が違う: ${gets.map(String).join(' ')}`)
+      }
+      await context.close()
+    }
+  } catch (error) {
+    failures.push(`[bbs-write] ${error.message.split('\n')[0]}`)
+  } finally {
+    await browser.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
+  return failures
+}
+
 await runChecks(
   [
     {
@@ -1769,6 +1952,7 @@ await runChecks(
     { name: 'pattern-compose', fast: true, run: checkPatternCompose },
     { name: 'panel-editor', fast: true, run: checkPanelEditor },
     { name: 'bbs-read', fast: true, run: checkBbsRead },
+    { name: 'bbs-write', fast: true, run: checkBbsWrite },
   ],
   { basePort: 4720 },
 )
