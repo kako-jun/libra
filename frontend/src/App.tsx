@@ -386,7 +386,7 @@ export default function App() {
   const [bbsSending, setBbsSending] = createSignal(false)
   // 痛みの強さの画面で使う、直前に選んだ痛い場所(Issue #12)
   const [painChoice, setPainChoice] = createSignal<PainChoice | undefined>(undefined)
-  // 文字盤の文字段階で表示している行(LETTER_ROWS の添字)
+  // 文字盤の文字段階で表示している行(letterRows() の添字)
   const [letterRow, setLetterRow] = createSignal(0)
   // 言語で行数が変わる(日本語 10 行・英語 5 行)ので、切り替えで行の範囲外になったら
   // 最後の行へ寄せる(パンくずの行名が undefined になり、行メニューだけ先頭へ倒れる
@@ -920,9 +920,11 @@ export default function App() {
     setBbsNote(null)
     void sendBbsPost(board, text).then((posted) => {
       setBbsSending(false)
-      const here = screen() === BBS_WRITE_SCREEN
+      // 書いている間に書く文を変えていたら(別の文を書こうとしている)、結果は出さない。今の書く文は残る
+      const same = txState().bbs?.draft === text
+      const here = screen() === BBS_WRITE_SCREEN && same
       const note = bbsPostNote(posted)
-      applyTransition(bbsPostDone(txState(), posted.status === 'ok'))
+      applyTransition(bbsPostDone(txState(), posted.status === 'ok', text))
       if (!here || note === null) return
       // 書けたときは投稿を読む画面へ移るので、結果の文は読み上げだけにする
       if (posted.status !== 'ok') setBbsNote(note)

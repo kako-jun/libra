@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { KANA_LETTER_ROWS } from 'masumel'
 import { PAIN_INTENSITY_WORDS } from '../phrases'
 import { treeWith } from './panelKit'
 import { PATTERN_SCREENS } from '../pattern'
 import {
-  LETTER_ROWS,
   SENTENCE_REGISTER_SCREEN,
   SENTENCE_SCREEN,
   PATIENT_SCREEN_IDS,
@@ -530,7 +530,7 @@ describe('Issue #3 追加指示: navigate タイルの予告(preview)', () => {
 
 describe('文字盤(§4.6)', () => {
   it('清音46字 + 長音「ー」を過不足なく持ち、濁点・半濁点・小書きを含まない', () => {
-    const all = LETTER_ROWS.flatMap((row) => row.chars)
+    const all = KANA_LETTER_ROWS.flatMap((row) => row.chars)
     expect(all).toHaveLength(47)
     expect(new Set(all).size).toBe(47)
     expect(all).toContain('ー')
@@ -540,7 +540,7 @@ describe('文字盤(§4.6)', () => {
   })
 
   it('わ行は わ・を・ん・ー', () => {
-    expect(LETTER_ROWS[9].chars).toEqual(['わ', 'を', 'ん', 'ー'])
+    expect(KANA_LETTER_ROWS[9].chars).toEqual(['わ', 'を', 'ん', 'ー'])
   })
 
   it('行段階: 戻る→緊急→1字消す→あ〜わ行→確定(Issue #121)', () => {
@@ -549,13 +549,13 @@ describe('文字盤(§4.6)', () => {
       '戻る',
       '緊急',
       '1字消す',
-      ...LETTER_ROWS.map((row) => row.name),
+      ...KANA_LETTER_ROWS.map((row) => row.name),
       '確定',
     ])
   })
 
   it('文字段階: 戻る→緊急→その行の文字(8項目以内)', () => {
-    LETTER_ROWS.forEach((row, index) => {
+    KANA_LETTER_ROWS.forEach((row, index) => {
       const items = buildLettersRowMenu(index)
       expect(items.map((item) => item.label)).toEqual(['戻る', '緊急', ...row.chars])
       expect(items.length).toBeLessThanOrEqual(8)
@@ -563,7 +563,7 @@ describe('文字盤(§4.6)', () => {
   })
 
   it('全行を選び直したときも、その行だけの文字候補と採用アクションを作る', () => {
-    LETTER_ROWS.forEach((row, index) => {
+    KANA_LETTER_ROWS.forEach((row, index) => {
       const items = buildLettersRowMenu(index)
       expect(
         items.slice(2).map((item) => item.label),
@@ -578,7 +578,7 @@ describe('文字盤(§4.6)', () => {
       buildLettersRowMenu(undefined)
         .slice(2)
         .map((item) => item.label),
-    ).toEqual(LETTER_ROWS[0].chars)
+    ).toEqual(KANA_LETTER_ROWS[0].chars)
   })
 
   it('行段階は14項目で、はい・いいえへの入口と lettersYesNo 画面を持たない(Issue #95)', () => {

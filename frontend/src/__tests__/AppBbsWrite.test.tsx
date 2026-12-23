@@ -216,7 +216,17 @@ describe('定型文から書く', () => {
       '掲示板',
       '定型文を選ぶ',
     ])
-    expect(tileLabels(container)).toEqual(['戻る', '緊急', '返事', '不快', '要望', 'その他'])
+    // いつものホームと同じ位置にするため、もう一度・はい・いいえ の位置(添字 2・3)は空きマス
+    expect(tileLabels(container)).toEqual([
+      '戻る',
+      '緊急',
+      '',
+      '',
+      '返事',
+      '不快',
+      '要望',
+      'その他',
+    ])
     tap(container, 'その他')
     // 文字盤・私の言葉の中の入口は、書く定型文ではないので空きマス(位置は動かさない)
     expect(tileLabels(container)).toEqual([
@@ -246,6 +256,37 @@ describe('定型文から書く', () => {
     await settle()
     expect(posts.map((u) => u.searchParams.get('message'))).toEqual(['ありがとう。'])
     expect(breadcrumb(container).at(-1)).toBe('掲示板')
+  })
+
+  it('書いている間に別の定型文に替えたら、前の書き込みが済んでも、新しい文は残し、画面も移らず、何も言わない', async () => {
+    setSettings({ voiceMode: 'full' })
+    let finish: (r: Response) => void = () => {}
+    const { posts } = mockBbs(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const { container } = render(() => <App />)
+    await openPicker(container)
+    tap(container, 'その他')
+    tap(container, 'あいさつ')
+    tap(container, 'ありがとう')
+    tap(container, '書き込む')
+    // 書いている間に戻って、別の定型文を選ぶ
+    tap(container, '戻る')
+    tap(container, 'おはよう')
+    expect(strip(container)).toBe('おはよう。')
+    clearDeviceCalls()
+    finish(new Response(JSON.stringify({ success: true, data: { messages: [] } }), { status: 200 }))
+    await settle()
+    expect(posts.map((u) => u.searchParams.get('message'))).toEqual(['ありがとう。'])
+    expect(breadcrumb(container).at(-1)).toBe('書く前に確かめる')
+    expect(strip(container)).toBe('おはよう。')
+    expect(spoken()).not.toContain('書き込みました。')
+    expect(note(container)).toBe(CAUTION)
+    // 新しい文は、もう一度「書き込む」を選べば書ける
+    expect(tileLabels(container)[3]).toBe('書き込む')
   })
 
   it('いちばん上で戻ると、投稿を読む画面へ戻る', async () => {

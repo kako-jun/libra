@@ -144,7 +144,7 @@ export interface TransmissionState {
   repeatPulse: number
   /** 文字盤の入力中文字列 */
   letterText: string
-  /** 文字盤の文字段階で表示している行(LETTER_ROWS の添字) */
+  /** 文字盤の文字段階で表示している行(letterRows() の添字) */
   letterRow: number
   /** 直前に選んだ痛い場所(Issue #12) */
   painChoice?: PainChoice
@@ -534,15 +534,21 @@ function withoutDraft(bbs: BbsState): BbsState {
 }
 
 /**
- * 書き込んだ結果を状態に戻す(#239 段 8)。App が postBbs の結果を受けて呼ぶ。
+ * 書き込んだ結果を状態に戻す(#239 段 8)。App が postBbs の結果を受けて呼ぶ。sentText は送った文。
  * 書けたら書く文を捨て、できた文から書いたなら、伝えたときと同じくその文も消す(ただし、そのあと本人が
  * 文を直していたら消さない)。書く前に確かめる画面にいれば、その板の投稿を読む画面へ移って読み直す
  * (書いた投稿が見える)。ほかの画面へ移っていたら(戻った・緊急など)、画面は動かさない。
- * 書けなかったら何も変えない(書く文は残り、もう一度「書き込む」を選べる)
+ * 書けなかったら何も変えない(書く文は残り、もう一度「書き込む」を選べる)。
+ * 書いている間に本人が書く文を変えていたら(今の書く文が送った文と違う)、書けても何も変えない
+ * (送っていない新しい文を捨てたり、画面を移したりしないため)
  */
-export function bbsPostDone(state: TransmissionState, ok: boolean): TransitionResult {
+export function bbsPostDone(
+  state: TransmissionState,
+  ok: boolean,
+  sentText: string,
+): TransitionResult {
   const bbs = state.bbs
-  if (!ok || !bbs || bbs.draft === undefined) return result(state)
+  if (!ok || !bbs || bbs.draft === undefined || bbs.draft !== sentText) return result(state)
   let next: TransmissionState = { ...state, bbs: withoutDraft(bbs) }
   if (bbs.writeFrom === 'sentence' && sentenceText(state) === bbs.draft) {
     next =

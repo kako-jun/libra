@@ -12,7 +12,9 @@ import {
   buildBbsPhrasesMenu,
   buildBbsWriteMenu,
   buildSentenceMenu,
+  buildMenu,
   buildScreenBreadcrumb,
+  isScanStop,
   parentScreen,
   type MenuItem,
 } from '../menus'
@@ -129,13 +131,40 @@ const onBoard = (): TransmissionState =>
   }).state
 
 describe('定型文から書く', () => {
-  it('ホームの画面から選び始める。並びはいつもの画面のまま(固定マスの もう一度・はい・いいえ は出さない)', () => {
+  it('ホームの画面から選び始める。固定マスの もう一度・はい・いいえ は出さず、そこは空きマス', () => {
     const start = run(onBoard(), { type: 'bbsPickStart' })
     expect(start.state.screen).toBe(BBS_PHRASES_SCREEN)
     expect(start.state.bbs?.pickAt).toBe('home')
     const items = buildBbsPhrasesMenu({ bbs: { pickAt: 'home' }, locale: 'ja' })
-    expect(labels(items)).toEqual(['戻る', '緊急', '返事', '不快', '要望', 'その他'])
-    expect(items[2].action).toEqual({ type: 'bbsPickScreen', screen: 'reply' })
+    expect(labels(items)).toEqual(['戻る', '緊急', '', '', '返事', '不快', '要望', 'その他'])
+    expect(items[2].action).toEqual({ type: 'empty' })
+    expect(items[3].action).toEqual({ type: 'empty' })
+    expect(items[4].action).toEqual({ type: 'bbsPickScreen', screen: 'reply' })
+  })
+
+  it('標準ツリーのどの画面でも、パネルはいつもの画面と同じ添字。空きマスは枠が止まらないので時間は延びない', () => {
+    for (const locale of ['ja', 'en'] as const) {
+      const tree = standardTree(locale)
+      for (const screen of tree.screens) {
+        const normal = buildMenu(screen.id, { tree, locale })
+        const picker = buildBbsPhrasesMenu({ tree, bbs: { pickAt: screen.id }, locale })
+        expect(picker.length, `${locale} ${screen.id}`).toBe(normal.length)
+        picker.forEach((item, index) => {
+          if (index < 2 && screen.id === 'home') return
+          if (item.action.type === 'empty') return
+          // 選べるパネルは、いつもの画面の同じ添字の同じパネル(ラベルが同じ)
+          expect(item.label, `${locale} ${screen.id} ${index}`).toBe(normal[index].label)
+        })
+      }
+    }
+    // ホーム: その他 は添字 7 だが、枠が止まるのは 戻る・緊急・返事・不快・要望 の次(止まる 6 つ目)で、
+    // 選ぶまで 2.0 + 4 × 1.5 = 8.0 秒(空きマスを置く前と同じ)
+    const home = buildBbsPhrasesMenu({ bbs: { pickAt: 'home' }, locale: 'ja' })
+    const other = home.findIndex((i) => i.label === 'その他')
+    expect(other).toBe(7)
+    const stops = home.slice(0, other).filter(isScanStop).length
+    expect(stops).toBe(5)
+    expect(2.0 + (stops - 1) * 1.5).toBe(8.0)
   })
 
   it('定型文は書く文になり、赤い定型文はいつもどおり緊急、文字盤・パターン作文・掲示板の入口は空きマス', () => {
@@ -166,6 +195,27 @@ describe('定型文から書く', () => {
     expect(out.state.screen).toBe(BBS_SCREEN)
     expect(out.state.bbs).toEqual({ boards: [zatsudan], board: zatsudan, entry: MY_PHRASES_SCREEN })
     expect(out.effects.at(-1)).toEqual({ type: 'bbsLoad', board: zatsudan })
+  })
+
+  it('赤い痛い場所(胸)は強さの画面へ進み、強さを選ぶと緊急。戻ると定型文を選ぶ画面の同じ画面へ', () => {
+    let state = run(onBoard(), { type: 'bbsPickStart' }).state
+    state = run(state, { type: 'bbsPickScreen', screen: 'painLocation' }).state
+    const items = buildBbsPhrasesMenu({ bbs: { pickAt: 'painLocation' }, locale: 'ja' })
+    const chest = items.find((i) => i.label === '胸')!
+    expect(chest.action).toMatchObject({ type: 'painLocation', tone: 'urgent' })
+    const asked = runMenuAction(state, chest, parentOf)
+    expect(asked.state.screen).toBe('painIntensity')
+    expect(asked.state.message).toBeNull()
+    // 戻ると、たどっていた画面(痛い場所)の定型文を選ぶ画面へ
+    const up = run(asked.state, back.action)
+    expect(up.state.screen).toBe(BBS_PHRASES_SCREEN)
+    expect(up.state.bbs?.pickAt).toBe('painLocation')
+    // 強さを選ぶと、書く文にはせず、いつもどおり緊急になる
+    const intensity = buildMenu('painIntensity', { pain: asked.state.painChoice ?? undefined })
+    const little = intensity.find((i) => i.id === 'pain-little')!
+    const raised = runMenuAction(asked.state, little, parentOf)
+    expect(raised.state.emergencyActive).toBe(true)
+    expect(raised.state.bbs?.draft).toBeUndefined()
   })
 
   it('定型文を選ぶと書く前に確かめる画面へ。戻ると、選んでいた画面の定型文を選ぶ画面へ', () => {
@@ -241,7 +291,7 @@ describe('書く前に確かめる画面', () => {
   })
 
   it('書けたら書く文と、できた文の文を消し、投稿を読む画面へ移って読み直す。戻るは掲示板の入口の画面', () => {
-    const done = bbsPostDone(onWrite(), true)
+    const done = bbsPostDone(onWrite(), true, 'みす')
     expect(done.state.screen).toBe(BBS_SCREEN)
     expect(done.state.letterText).toBe('')
     expect(done.state.bbs).toEqual({
@@ -255,18 +305,35 @@ describe('書く前に確かめる画面', () => {
 
   it('書けなかったら何も変えない(書く文は残る)', () => {
     const state = onWrite()
-    const done = bbsPostDone(state, false)
+    const done = bbsPostDone(state, false, 'みす')
     expect(done.state).toBe(state)
     expect(done.effects).toEqual([])
   })
 
   it('書けたとき、ほかの画面へ移っていたら(緊急など)画面は動かさない。直した文は消さない', () => {
     const raised = run(onWrite(), { type: 'emergency' }).state
-    const done = bbsPostDone(raised, true)
+    const done = bbsPostDone(raised, true, 'みす')
     expect(done.state.screen).toBe(raised.screen)
     expect(done.state.bbs?.draft).toBeUndefined()
     const edited = { ...goToScreen(onWrite(), 'letters').state, letterText: 'みすを' }
-    expect(bbsPostDone(edited, true).state.letterText).toBe('みすを')
+    expect(bbsPostDone(edited, true, 'みす').state.letterText).toBe('みすを')
+  })
+
+  it('書いている間に書く文を変えていたら、書けても何も変えない(新しい文は残り、画面も移らない)', () => {
+    const state = onWrite()
+    // 「みす」を送っている間に、本人が戻って別の文「みずを」を書く文にした
+    const changed = {
+      ...state,
+      bbs: { ...state.bbs!, draft: 'みずを' },
+      letterText: 'みずを',
+    }
+    const done = bbsPostDone(changed, true, 'みす')
+    expect(done.state).toBe(changed)
+    expect(done.effects).toEqual([])
+    expect(done.screenChanged).toBe(false)
+    expect(bbsPostDone(changed, false, 'みす').state).toBe(changed)
+    // 同じ文なら、これまでどおり書けた扱い
+    expect(bbsPostDone(changed, true, 'みずを').state.screen).toBe(BBS_SCREEN)
   })
 
   it('書く前に確かめる画面でも、緊急は 2 番目で、押すと緊急になる', () => {

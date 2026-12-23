@@ -11,7 +11,14 @@
 
 import { currentLocale, t, tx, type Locale } from './i18n'
 import { PAIN_INTENSITY_WORDS, composePainText, type PainIntensity } from './phrases'
-import type { BbsBoard, MasumelDoc, PanelDef, ScreenDef } from 'masumel'
+import {
+  letterRowsFor,
+  type BbsBoard,
+  type LetterRow,
+  type MasumelDoc,
+  type PanelDef,
+  type ScreenDef,
+} from 'masumel'
 import { BBS_POST_SLOTS, bbsPostLabel, bbsPostSpeech, bbsStatusText, type BbsView } from './bbs'
 import {
   MY_PHRASES_SCREEN,
@@ -623,7 +630,7 @@ export interface MenuOptions {
   locale?: Locale
   /** 緊急詳細ですでに伝えた状態。候補と選択済み表示を重複させないため除外する。 */
   emergencyDetails?: readonly string[]
-  /** 文字盤の文字段階(lettersRow)で表示する行の添字(LETTER_ROWS)。省略時は先頭の行 */
+  /** 文字盤の文字段階(lettersRow)で表示する行の添字(letterRows())。省略時は先頭の行 */
   letterRow?: number
   /** パターン作文の段のために文字盤を開いているときの段(#239 段 4)。文字盤の中のモールスの入口を出さない */
   patternTyping?: PatternSlot
@@ -816,35 +823,15 @@ export function buildPainIntensityMenu(pain?: PainChoice): MenuItem[] {
   ])
 }
 
-/** 文字盤の行。清音 46 字 + 長音「ー」(requirements.md §4.6)。濁点・半濁点・小書きは置かない */
-/** 英語の文字盤(Issue #208): アルファベット順の行→文字の2段選びは日本語と同じ。
- *  行は A-E / F-J / K-O / P-T / U-Z の 5〜6 字。行段階は 戻る・緊急・1字消す・6 行・確定 = 10 項目で
- *  専用 15 セル格子に収まり、文字段階は最大 6 字 + 戻る・緊急 = 8 項目(1画面8項目以内)に収まる */
-export const LETTER_ROWS_EN: { name: string; chars: string[] }[] = [
-  { name: 'A-E', chars: ['A', 'B', 'C', 'D', 'E'] },
-  { name: 'F-J', chars: ['F', 'G', 'H', 'I', 'J'] },
-  { name: 'K-O', chars: ['K', 'L', 'M', 'N', 'O'] },
-  { name: 'P-T', chars: ['P', 'Q', 'R', 'S', 'T'] },
-  { name: 'U-Z', chars: ['U', 'V', 'W', 'X', 'Y', 'Z'] },
-]
-
-/** 現在の言語の文字盤の行。日本語は LETTER_ROWS(五十音)、英語は LETTER_ROWS_EN */
-export function letterRows(): { name: string; chars: string[] }[] {
-  return currentLocale() === 'en' ? LETTER_ROWS_EN : LETTER_ROWS
+/**
+ * 現在の言語の文字盤の行(requirements.md §4.6。#239 段 8 から masumel の letterRowsFor を使い、esuna と同じ並び)。
+ * 日本語は清音 46 字 + 長音「ー」の 10 行(濁点・半濁点・小書きは置かない)。英語(Issue #208)は A-E / F-J / K-O /
+ * P-T / U-Z の 5 行。行段階は 戻る・緊急・1字消す・行・確定 で専用 15 セル格子に収まり、文字段階は最大 6 字 +
+ * 戻る・緊急 = 8 項目(1画面8項目以内)に収まる
+ */
+export function letterRows(): readonly LetterRow[] {
+  return letterRowsFor(currentLocale())
 }
-
-export const LETTER_ROWS: { name: string; chars: string[] }[] = [
-  { name: 'あ行', chars: ['あ', 'い', 'う', 'え', 'お'] },
-  { name: 'か行', chars: ['か', 'き', 'く', 'け', 'こ'] },
-  { name: 'さ行', chars: ['さ', 'し', 'す', 'せ', 'そ'] },
-  { name: 'た行', chars: ['た', 'ち', 'つ', 'て', 'と'] },
-  { name: 'な行', chars: ['な', 'に', 'ぬ', 'ね', 'の'] },
-  { name: 'は行', chars: ['は', 'ひ', 'ふ', 'へ', 'ほ'] },
-  { name: 'ま行', chars: ['ま', 'み', 'む', 'め', 'も'] },
-  { name: 'や行', chars: ['や', 'ゆ', 'よ'] },
-  { name: 'ら行', chars: ['ら', 'り', 'る', 'れ', 'ろ'] },
-  { name: 'わ行', chars: ['わ', 'を', 'ん', 'ー'] },
-]
 
 /**
  * 文字盤の行段階: 戻る / 緊急 / 1字消す / あ〜わ行 / 確定(14 項目)。モールスを使う設定のときだけ、最後に
@@ -1024,15 +1011,26 @@ export function buildBbsMenu(options: MenuOptions = {}): MenuItem[] {
  * パネルの並びはいつもの画面と同じ(位置を覚え直さないため)。下の画面へ進むパネルは、この画面の中で下の画面をたどる。
  * 定型文を選ぶと、書く前に確かめる画面へ進む。赤い定型文は、いつもどおり押すと緊急になる(書く文にはしない)。
  * 文字盤・パターン作文・掲示板の入口は空きマスにする(ここでは書く定型文だけを選ぶ)。
- * ホームの固定マス(もう一度・はい・いいえ)は出さない(パネル定義のパネルだけ)
+ * ホームの固定マス(もう一度・はい・いいえ)は出さない(パネル定義のパネルだけ)。ホームの画面では、戻る・緊急 の
+ * 後ろに空きマスを 2 つ置き、どのパネルもいつものホームと同じ添字にする(いつものホームは 緊急・もう一度・はい・
+ * いいえ の後ろにパネルが並ぶ)。空きマスにはスキャンの枠が止まらないので、時間は延びない
  */
 export function buildBbsPhrasesMenu(options: MenuOptions = {}): MenuItem[] {
   const tree = resolveTree(options.tree, options.locale)
   const at = options.bbs?.pickAt ?? 'home'
   const def = findScreen(tree, at)
   if (!def) return subScreen([])
-  return subScreen(
-    visiblePanels(def).map((panel, index): MenuItem => {
+  const lead: MenuItem[] =
+    def.id === 'home'
+      ? [0, 1].map((n) => ({
+          id: `empty-pick-home-lead-${n}`,
+          label: '',
+          action: { type: 'empty' },
+        }))
+      : []
+  return subScreen([
+    ...lead,
+    ...visiblePanels(def).map((panel, index): MenuItem => {
       const icon = 'icon' in panel && isTileIconKey(panel.icon) ? panel.icon : undefined
       if (panel.type === 'phrase' && panel.urgent) return panelItem(def, panel, index, options)
       if (panel.type === 'phrase')
@@ -1051,7 +1049,7 @@ export function buildBbsPhrasesMenu(options: MenuOptions = {}): MenuItem[] {
         }
       return { id: `empty-pick-${def.id}-${index}`, label: '', action: { type: 'empty' } }
     }),
-  )
+  ])
 }
 
 /**
