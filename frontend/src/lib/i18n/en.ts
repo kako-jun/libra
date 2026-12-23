@@ -678,8 +678,8 @@ export const EN: Record<keyof typeof JA, string> = {
     '{place}There is no builtin name {value}. Use one of {names}.',
   '{place}パネルが {count} 個あります。この画面に置けるパネルは {max} 個までです。固定の {fixed} マスと合わせて 8 マスまでです。':
     '{place}There are {count} panels. This screen can have up to {max} panels: 8 cells including the {fixed} fixed cells.',
-  '{place}パネルが {count} 個あります。この画面にはモールスの入口のマスも入るので、置けるパネルは {max} 個までです。':
-    '{place}There are {count} panels. This screen also holds the cell for Morse, so it can have up to {max} panels.',
+  '{place}パネルが {count} 個あります。この画面にはアプリが差し込むマスも {inserted} 個入るので、置けるパネルは {max} 個までです。':
+    '{place}There are {count} panels. This screen also holds {inserted} cells that the app inserts, so it can have up to {max} panels.',
   'ホームの画面（id が home の画面）がありません。ホームは必ず書きます。':
     'There is no home screen (the screen with id home). The home screen is required.',
   '{place}行き先の画面 {to} が、このファイルにありません。':

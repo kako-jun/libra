@@ -621,11 +621,11 @@ export function describeIssue(issue: MasumelIssue): string {
         '{place}パネルが {count} 個あります。この画面に置けるパネルは {max} 個までです。固定の {fixed} マスと合わせて 8 マスまでです。',
         { place, count: Number(d.count), max: Number(d.max), fixed: Number(d.fixed) },
       )
-    // tooManyCells は今の libra では出ない(汎用の検査器 masumel.ts のために残す)
+    // tooManyCells は今の libra では出ない(libra は insertedCells を渡さない。汎用の検査器 masumel.ts のために残す)
     case 'tooManyCells':
       return t(
-        '{place}パネルが {count} 個あります。この画面にはモールスの入口のマスも入るので、置けるパネルは {max} 個までです。',
-        { place, count: Number(d.count), max: Number(d.max) },
+        '{place}パネルが {count} 個あります。この画面にはアプリが差し込むマスも {inserted} 個入るので、置けるパネルは {max} 個までです。',
+        { place, count: Number(d.count), inserted: Number(d.inserted), max: Number(d.max) },
       )
     case 'noRoot':
       return t('ホームの画面（id が home の画面）がありません。ホームは必ず書きます。')
