@@ -276,7 +276,13 @@ describe('DataSection: 取り込み', () => {
 
 // ---- パネル(言葉と画面。Issue #239 段 2) ----
 
-function setupPanels(options: { applyOk?: boolean; rejected?: ('ja' | 'en')[] } = {}) {
+function setupPanels(
+  options: {
+    applyOk?: boolean
+    rejected?: ('ja' | 'en')[]
+    treeFor?: (loc: 'ja' | 'en') => MasumelDoc
+  } = {},
+) {
   const reload = vi.fn()
   const applied: { loc: string; doc: MasumelDoc }[] = []
   const utils = render(() => (
@@ -285,6 +291,7 @@ function setupPanels(options: { applyOk?: boolean; rejected?: ('ja' | 'en')[] } 
       applySettings={() => true}
       panelTree={standardTree('ja')}
       panelLocale="ja"
+      panelTreeFor={options.treeFor}
       applyPanels={(loc, doc) => {
         if (options.applyOk === false) return false
         applied.push({ loc, doc })
@@ -302,6 +309,8 @@ function setupPanels(options: { applyOk?: boolean; rejected?: ('ja' | 'en')[] } 
   const status = () => utils.container.querySelector('#panels-status') as HTMLElement
   const issues = () =>
     [...utils.container.querySelectorAll('.panels-issues li')].map((li) => li.textContent ?? '')
+  const summary = () =>
+    [...utils.container.querySelectorAll('.panels-summary li')].map((li) => li.textContent ?? '')
   const choose = async (content: string, name = 'libra-panels-ja-2026-12-23.yaml') => {
     const blob = new Blob([content])
     const file = new File([blob], name, { type: 'application/yaml' })
@@ -319,7 +328,7 @@ function setupPanels(options: { applyOk?: boolean; rejected?: ('ja' | 'en')[] } 
     fireEvent.change(input)
     await waitFor(() => expect(status().textContent).not.toBe(''))
   }
-  return { ...utils, input, button, status, issues, choose, reload, applied }
+  return { ...utils, input, button, status, issues, summary, choose, reload, applied }
 }
 
 describe('DataSection: パネル', () => {
@@ -443,6 +452,89 @@ describe('DataSection: パネル', () => {
       'ファイルを読めませんでした。アプリを読み込み直してから、もう一度選んでください。',
     )
     expect(container.querySelector('.panels-confirm')).toBeNull()
+  })
+
+  it('渡されたファイルを取り込む手順と、公開ページの URL を書く', () => {
+    const { container } = setupPanels()
+    const shared = container.querySelector('.panels-shared')?.textContent ?? ''
+    expect(shared).toContain('家族やほかの利用者から渡されたパネルのファイル')
+    expect(shared).toContain('設定（スキャンの速さ・声など）は変わりません')
+    expect(shared).toContain('https://kako-jun.github.io/masumel/')
+  })
+
+  it('確認に、ファイルの名前・作った人・画面とパネルの数・元の標準のパネル・変わる画面を出す(仕様 11.2)', async () => {
+    const doc: MasumelDoc = {
+      ...withEditablePhrases(standardTree('ja'), 'requestsMore2', [
+        { type: 'phrase', id: 'water', label: '水', text: '水がほしいです。' },
+      ]),
+      meta: { title: '病室用', author: '家族' },
+    }
+    const { choose, summary, container } = setupPanels()
+    await choose(serializeMasumel(doc))
+    expect(container.querySelector('.panels-confirm')).not.toBeNull()
+    const lines = summary()
+    expect(lines[0]).toBe('ファイルの名前: 病室用')
+    expect(lines[1]).toBe('作った人: 家族')
+    expect(lines[2]).toMatch(/^画面が \d+ 個、パネルが \d+ 個あります。$/)
+    expect(lines).toContain(
+      '今のアプリの標準のパネル（libra-standard/4）をもとに作られたファイルです。',
+    )
+    expect(lines).toContain('中身が変わる画面（1 個）: 「その他」')
+  })
+
+  it('今と同じパネルのファイルは、同じだと言う', async () => {
+    const { choose, summary } = setupPanels()
+    await choose(serializeMasumel(standardTree('ja')))
+    expect(summary()).toContain('今の日本語のパネルと、画面もパネルも同じです。')
+  })
+
+  it('前の版の標準のパネルから作ったファイルは、取り込んだあと「標準に増えたパネル」で足せると言い、base は変えずに保存する', async () => {
+    const doc = { ...standardTree('ja'), base: 'libra-standard/2' }
+    const { choose, summary, issues, button, applied } = setupPanels()
+    await choose(serializeMasumel(doc))
+    expect(summary()).toContain(
+      '前の版の標準のパネル（libra-standard/2）をもとに作られたファイルです。取り込んだあと、「パネル」タブの「標準に増えたパネル」で、標準に新しく増えたパネルを選んで足せます。',
+    )
+    expect(issues()).toEqual([])
+    fireEvent.click(button('はい、取り込む') as HTMLButtonElement)
+    expect(applied.map((a) => a.doc.base)).toEqual(['libra-standard/2'])
+  })
+
+  it('新しい版のアプリで作ったファイルは、そのことを警告して、確認を出す', async () => {
+    const doc = { ...standardTree('ja'), base: 'libra-standard/9' }
+    const { choose, summary, issues, container } = setupPanels()
+    await choose(serializeMasumel(doc))
+    expect(issues()).toEqual([
+      'このファイルは、新しい版のアプリの標準のパネル libra-standard/9 をもとに作られています。このアプリが知っているのは libra-standard/4 までなので、標準に増えたパネルを示せません。アプリを新しくしてから取り込むと、正しく比べられます。',
+    ])
+    expect(summary().join('')).not.toContain('libra-standard/9')
+    expect(container.querySelector('.panels-confirm')).not.toBeNull()
+  })
+
+  it('別のアプリ(esuna)のファイルは、どちらのアプリのファイルかを言って断る', async () => {
+    const { choose, issues, applied, container } = setupPanels()
+    await choose(
+      serializeMasumel({ ...standardTree('ja'), app: 'esuna', base: 'esuna-standard/3' }),
+    )
+    expect(issues()).toEqual([
+      'このファイルは esuna のパネル定義です。libra のパネル定義を選んでください。',
+    ])
+    expect(container.querySelector('.panels-confirm')).toBeNull()
+    expect(container.querySelector('.panels-summary')).toBeNull()
+    expect(applied).toEqual([])
+  })
+
+  it('ほかの言語のファイルは、その言語の今のパネルと比べる', async () => {
+    const asked: string[] = []
+    const { choose, summary } = setupPanels({
+      treeFor: (loc) => {
+        asked.push(loc)
+        return standardTree(loc)
+      },
+    })
+    await choose(serializeMasumel(standardTree('en')))
+    expect(asked).toEqual(['en'])
+    expect(summary()).toContain('今の英語のパネルと、画面もパネルも同じです。')
   })
 
   it('保存できなければ、今のパネルは変わらず、読み直さない', async () => {

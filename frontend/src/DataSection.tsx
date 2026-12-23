@@ -3,16 +3,20 @@
 // - 設定: JSON。取り込みは esuna と違い、ファイルに無い項目を今の値のまま残す
 //   (正本: docs/requirements.md §6 介助者操作の「設定全体を JSON ファイルで書き出し・取り込み」)
 // - パネル: 形式 masumel/1 の YAML(Issue #239 段 2)。今の言語のパネル定義を 1 つのファイルにする。
-//   取り込みは検査(仕様 10 章)を通ったファイルだけで、エラーがあれば今のパネルを変えず、理由の文を出す
+//   取り込みは検査(仕様 10 章)を通ったファイルだけで、エラーがあれば今のパネルを変えず、理由の文を出す。
+//   家族やほかの利用者から渡されたファイルも同じ道で取り込む。置き換える前の確認に、ファイルのあらましと、
+//   今のパネルから変わる画面を出す(Issue #239 段 9。masumel の仕様 11.2)
 
 import { For, Show, createEffect, createSignal } from 'solid-js'
 import { t, type Locale } from './lib/i18n'
 import { serializeMasumel, type MasumelDoc, type MasumelIssue } from 'masumel'
 import {
   describeIssue,
+  importSummaryLines,
   localeName,
   panelsFileName,
   rejectedPanelsDataNotice,
+  standardTree,
 } from './lib/panelTree'
 import { PANELS_MAX_BYTES, parsePanelsYaml } from './lib/panelFile'
 import {
@@ -53,6 +57,11 @@ interface DataSectionProps {
   panelTree?: MasumelDoc
   /** panelTree の言語 */
   panelLocale?: Locale
+  /**
+   * 言語ごとの今のパネル定義(取り込む前の確認で、ファイルと比べる)。省略時は、panelLocale の言語なら panelTree、
+   * ほかの言語なら標準ツリーと比べる(単体テスト用)
+   */
+  panelTreeFor?: (loc: Locale) => MasumelDoc
   /** 取り込んだパネル定義を、その言語の分として保存して反映する。保存できなければ false */
   applyPanels?: (loc: Locale, doc: MasumelDoc) => boolean
   /** 保存した値が検査を通らず、標準ツリーで開いている言語(注意を出す) */
@@ -222,6 +231,11 @@ export function DataSection(props: DataSectionProps) {
               )}
             </span>
             <span>{t('他の人に見せないでください。安全な場所に置いてください。')}</span>
+            <span>
+              {t(
+                'パネルのファイルを家族やほかの利用者に渡すときは、名前や病院のことなど、知られたくない言葉が入っていないか確かめてください。',
+              )}
+            </span>
           </span>
         </p>
       </div>
@@ -313,6 +327,10 @@ export function DataSection(props: DataSectionProps) {
         <PanelData
           tree={props.panelTree as MasumelDoc}
           locale={props.panelLocale as Locale}
+          treeFor={(loc) =>
+            props.panelTreeFor?.(loc) ??
+            (loc === props.panelLocale ? (props.panelTree as MasumelDoc) : standardTree(loc))
+          }
           applyPanels={props.applyPanels as (loc: Locale, doc: MasumelDoc) => boolean}
           rejected={props.rejectedPanels ?? []}
           reload={props.reload}
@@ -321,6 +339,9 @@ export function DataSection(props: DataSectionProps) {
     </section>
   )
 }
+
+/** パネルのファイルの形(masumel/1)の仕様・JSON Schema・例を置いた公開ページ */
+export const MASUMEL_PUBLIC_URL = 'https://kako-jun.github.io/masumel/'
 
 /** 画面に出す検査の結果の数の上限。超えた分は数だけを出す */
 export const PANEL_ISSUES_SHOWN = 20
@@ -332,6 +353,7 @@ export const PANEL_ISSUES_SHOWN = 20
 function PanelData(props: {
   tree: MasumelDoc
   locale: Locale
+  treeFor: (loc: Locale) => MasumelDoc
   applyPanels: (loc: Locale, doc: MasumelDoc) => boolean
   rejected: readonly Locale[]
   reload?: () => void
@@ -339,7 +361,12 @@ function PanelData(props: {
   const [status, setStatus] = createSignal<Status | null>(null)
   /** 検査で見つけたこと(取り込めない理由のエラー、または確認の前に出す警告) */
   const [issues, setIssues] = createSignal<MasumelIssue[]>([])
-  const [pending, setPending] = createSignal<{ name: string; doc: MasumelDoc } | null>(null)
+  // summary は確認に並べるファイルのあらましと、今のパネルから変わること(importSummaryLines)
+  const [pending, setPending] = createSignal<{
+    name: string
+    doc: MasumelDoc
+    summary: string[]
+  } | null>(null)
   const [done, setDone] = createSignal(false)
   let fileInput: HTMLInputElement | undefined
   let importButton: HTMLButtonElement | undefined
@@ -447,7 +474,11 @@ function PanelData(props: {
     }
     const doc = result.check.doc
     setIssues(result.check.warnings)
-    setPending({ name: file.name, doc })
+    setPending({
+      name: file.name,
+      doc,
+      summary: importSummaryLines(doc, props.treeFor(doc.locale as Locale)),
+    })
     setStatus({
       text: t(
         '「{name}」（{language}のパネル）を取り込みます。今の{language}のパネルは、ファイルの内容に置き換わります。よろしいですか。',
@@ -498,6 +529,25 @@ function PanelData(props: {
             '取り込めるのは、このアプリのパネルの形（masumel/1）に合っているファイルだけです。合っていないときは、今のパネルを変えずに、どこが違うかを出します。',
           )}
         </p>
+        <p class="caregiver-lead data-label">{t('渡されたパネルのファイルを取り込むとき')}</p>
+        <ul class="data-list panels-shared">
+          <li>
+            {t(
+              '家族やほかの利用者から渡されたパネルのファイルも、「パネルのファイルを選ぶ」で取り込めます。',
+            )}
+          </li>
+          <li>
+            {t(
+              '取り込む前に、ファイルの名前と作った人、画面とパネルの数、今のパネルから変わる画面が出ます。確かめてから「はい、取り込む」を押します。',
+            )}
+          </li>
+          <li>{t('取り込んでも、設定（スキャンの速さ・声など）は変わりません。')}</li>
+          <li>
+            {t('パネルのファイルの形（masumel/1）の説明は、公開ページ {url} にあります。', {
+              url: MASUMEL_PUBLIC_URL,
+            })}
+          </li>
+        </ul>
         {/* 保存したパネル定義が検査を通らず、標準ツリーで開いているときは、直すまで出し続ける */}
         <Show when={props.rejected.length > 0}>
           <p class="caregiver-status warn panels-rejected">
@@ -558,6 +608,14 @@ function PanelData(props: {
           )}
         </Show>
       </p>
+
+      <Show when={pending()}>
+        {(p) => (
+          <ul class="data-list panels-summary">
+            <For each={p().summary}>{(line) => <li>{line}</li>}</For>
+          </ul>
+        )}
+      </Show>
 
       <Show when={issues().length > 0}>
         <Show when={pending()}>

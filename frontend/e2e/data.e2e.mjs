@@ -337,6 +337,12 @@ async function checkPanels(chromium, port) {
     if (await page.evaluate(() => localStorage.getItem('libra:panels'))) {
       failures.push('確認の前に保存された')
     }
+    // 確認に、ファイルのあらましと、今のパネルから変わる画面が出る(#239 段 9。masumel の仕様 11.2)
+    const summary = await page.locator('.panels-summary li').allTextContents()
+    if (!summary.some((line) => /^画面が \d+ 個、パネルが \d+ 個あります。$/.test(line)))
+      failures.push(`確認に画面とパネルの数が無い ${summary}`)
+    if (!summary.includes('中身が変わる画面（1 個）: 「要望」'))
+      failures.push(`確認に変わる画面が無い ${summary}`)
     await page.evaluate(() => {
       window.__beforeReload = true
     })
