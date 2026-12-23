@@ -1,7 +1,7 @@
-// Issue #239 段1: 画面とパネルの標準ツリー(docs/panel-grid/libra-standard.{ja,en}.yaml)が、
+// Issue #239 段1: 画面とパネルの標準ツリー(docs/masumel/libra-standard.{ja,en}.yaml)が、
 // 今のコード(buildMenu・既定のフレーズ・画面の題)から組み立てた出力と完全に一致することを縛る。
-// 環境変数 UPDATE_PANEL_GRID=1 のときは、出力をファイルへ書き出して通す(初回生成と更新用)。
-// frontend で `UPDATE_PANEL_GRID=1 npx vitest run src/lib/__tests__/panelGridStandard.test.ts` を実行する。
+// 環境変数 UPDATE_MASUMEL=1 のときは、出力をファイルへ書き出して通す(初回生成と更新用)。
+// frontend で `UPDATE_MASUMEL=1 npx vitest run src/lib/__tests__/masumelStandard.test.ts` を実行する。
 // 書き出し先はこのファイルの場所から決める(実行したディレクトリに依らず、リポジトリの外へは書かない)。
 import { beforeAll, describe, expect, it } from 'vitest'
 import { LOCALES, currentLocale, setLocale, translateIn, type Locale } from '../i18n'
@@ -13,10 +13,10 @@ import {
   STANDARD_TREE_SCREEN_IDS,
   buildStandardTree,
   exportStandardTree,
-  serializePanelGrid,
+  serializeMasumel,
   withLocale,
   yamlScalar,
-} from '../panelGridStandard'
+} from '../masumelStandard'
 
 type Fs = {
   existsSync: (path: string) => boolean
@@ -40,11 +40,11 @@ beforeAll(async () => {
   // @ts-expect-error node:path の型定義は無い(実行時には存在する)
   const path = (await import('node:path')) as PathMod
   const proc = (globalThis as unknown as { process: Proc }).process
-  // このファイル(frontend/src/lib/__tests__/)から、リポジトリ直下の docs/panel-grid を指す。
+  // このファイル(frontend/src/lib/__tests__/)から、リポジトリ直下の docs/masumel を指す。
   // new URL(相対, import.meta.url) は Vite が配信用の URL に書き換えるので使わない
   const here = path.dirname(url.fileURLToPath(import.meta.url))
-  docsDir = path.resolve(here, '../../../../docs/panel-grid')
-  update = proc.env.UPDATE_PANEL_GRID === '1'
+  docsDir = path.resolve(here, '../../../../docs/masumel')
+  update = proc.env.UPDATE_MASUMEL === '1'
 })
 
 const standardFile = (loc: Locale) => `${docsDir}/libra-standard.${loc}.yaml`
@@ -72,7 +72,7 @@ describe('標準ツリーのファイルがコードと一致する', () => {
       }
       expect(
         fs.existsSync(path),
-        `${path} が無い。frontend で UPDATE_PANEL_GRID=1 npx vitest run src/lib/__tests__/panelGridStandard.test.ts を実行して生成する`,
+        `${path} が無い。frontend で UPDATE_MASUMEL=1 npx vitest run src/lib/__tests__/masumelStandard.test.ts を実行して生成する`,
       ).toBe(true)
       expect(fs.readFileSync(path, 'utf8')).toBe(output)
     })
@@ -84,7 +84,7 @@ describe('標準ツリーの中身', () => {
     it(`${loc}: 先頭の行は形式・アプリ・基準・言語`, () => {
       const head = exportStandardTree(loc).split('\n').slice(0, 5)
       expect(head).toEqual([
-        'format: panel-grid/1',
+        'format: masumel/1',
         'app: libra',
         'base: libra-standard/1',
         `locale: ${loc}`,
@@ -229,8 +229,8 @@ describe('標準ツリーの中身', () => {
   })
 
   it('パネルのキーは決まった順で書く', () => {
-    const yaml = serializePanelGrid({
-      format: 'panel-grid/1',
+    const yaml = serializeMasumel({
+      format: 'masumel/1',
       app: 'libra',
       base: 'libra-standard/1',
       locale: 'ja',
@@ -259,7 +259,7 @@ describe('標準ツリーの中身', () => {
     })
     expect(yaml).toBe(
       [
-        'format: panel-grid/1',
+        'format: masumel/1',
         'app: libra',
         'base: libra-standard/1',
         'locale: ja',
@@ -298,7 +298,7 @@ describe('yamlScalar: 必要なときだけダブルクォートする', () => {
     expect(yamlScalar('来てほしいです。', 'flow')).toBe('来てほしいです。')
     expect(yamlScalar("Can't breathe")).toBe("Can't breathe")
     expect(yamlScalar('What time is it?')).toBe('What time is it?')
-    expect(yamlScalar('panel-grid/1')).toBe('panel-grid/1')
+    expect(yamlScalar('masumel/1')).toBe('masumel/1')
     expect(yamlScalar('part-chest', 'flow')).toBe('part-chest')
     expect(yamlScalar('痛い？', 'flow')).toBe('痛い？')
   })
@@ -323,8 +323,8 @@ describe('yamlScalar: 必要なときだけダブルクォートする', () => {
   })
 
   it('? で終わる値のあとに別のキーが続いても、フローの区切りが崩れない', () => {
-    const yaml = serializePanelGrid({
-      format: 'panel-grid/1',
+    const yaml = serializeMasumel({
+      format: 'masumel/1',
       app: 'libra',
       base: 'libra-standard/1',
       locale: 'en',

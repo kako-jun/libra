@@ -36,7 +36,7 @@ import guidanceSrc from '../guidance.ts?raw'
 import morseSrc from '../morse.ts?raw'
 import morseInputSrc from '../morseInput.ts?raw'
 import offlineReadySrc from '../offlineReady.ts?raw'
-import panelGridStandardSrc from '../panelGridStandard.ts?raw'
+import masumelStandardSrc from '../masumelStandard.ts?raw'
 import photoSrc from '../photo.ts?raw'
 import phrasesSrc from '../phrases.ts?raw'
 import scanSrc from '../scan.ts?raw'
@@ -529,7 +529,7 @@ const ALLOW: Record<string, string[]> = {
   ],
   'lib/morseInput.ts': [],
   'lib/offlineReady.ts': [],
-  'lib/panelGridStandard.ts': [],
+  'lib/masumelStandard.ts': [],
   'lib/photo.ts': [],
   'lib/phrases.ts': [
     // DEFAULT_PHRASES / PHRASE_GROUP_LABELS / 予約語・緊急語の正本データ。表示側は
@@ -842,7 +842,7 @@ const SOURCES: Record<string, string> = {
   'lib/morse.ts': morseSrc,
   'lib/morseInput.ts': morseInputSrc,
   'lib/offlineReady.ts': offlineReadySrc,
-  'lib/panelGridStandard.ts': panelGridStandardSrc,
+  'lib/masumelStandard.ts': masumelStandardSrc,
   'lib/photo.ts': photoSrc,
   'lib/phrases.ts': phrasesSrc,
   'lib/scan.ts': scanSrc,

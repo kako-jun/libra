@@ -1,4 +1,4 @@
-format: panel-grid/1
+format: masumel/1
 app: libra
 base: libra-standard/1
 locale: ja
