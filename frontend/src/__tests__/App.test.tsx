@@ -153,7 +153,8 @@ describe('App', () => {
     vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS * 6)
     expect(scanningLabel(container)).toBe('その他')
     fireEvent.keyDown(window, { key: ' ' }) // その他 画面へ遷移
-    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS * 5)
+    // 文字盤は index7(#239 段 3 で、その前に「私の言葉」が入った)
+    vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS * 6)
     expect(scanningLabel(container)).toBe('文字盤')
     fireEvent.keyDown(window, { key: ' ' }) // letters 画面へ遷移
     expect(container.querySelector('.letter-strip')).not.toBeNull()
@@ -194,7 +195,10 @@ describe('App', () => {
     }
     expect(container.querySelector('.letter-strip output')?.textContent).toBe('めかね')
 
+    // #239 段 3: 確定でできた文の画面へ進み、「伝える」で伝わる
     selectByScan(container, '確定')
+    expect(container.querySelector('.letter-strip output')?.textContent).toBe('めかね')
+    selectByScan(container, '伝える')
     expect(h1Text(container)).toBe('めかね')
     expect(container.querySelector('.letter-strip')).toBeNull()
     expect(scanningLabel(container)).toBe('緊急') // ホームの先頭から再開する
@@ -423,7 +427,9 @@ describe('App', () => {
     expect(container.querySelector('.letter-strip')?.textContent).toContain('あ')
 
     selectByLabel(container, '確定')
-    expect(confirmation()).toBeNull() // letterCommit; message panel owns the transmission
+    expect(confirmation()).toBeNull() // letterCommit (#239 段 3: できた文の画面へ)
+    selectByLabel(container, '伝える')
+    expect(confirmation()).toBeNull() // sentenceTell; message panel owns the transmission
     expect(container.querySelector('.message-panel h1')?.textContent).toBe('あ')
     selectByLabel(container, 'はい')
     expect(confirmation()).toBeNull() // ordinary message
@@ -1336,6 +1342,7 @@ describe('App', () => {
     window.localStorage.setItem('libra', JSON.stringify({ morseEnabled: true }))
     const view = render(() => <App />)
     selectByLabel(view.container, 'その他')
+    selectByLabel(view.container, '文字盤')
     selectByLabel(view.container, 'モールス')
     expect(view.container.querySelector('.morse-panel')).not.toBeNull()
     return view
@@ -1447,6 +1454,7 @@ describe('App', () => {
     expect(h1Text(container)).toBe('緊急です。来てください。')
     selectByLabel(container, '戻る')
     selectByLabel(container, 'その他')
+    selectByLabel(container, '文字盤')
     selectByLabel(container, 'モールス')
     expect(morseTextOf(container).trim()).toBe('い')
   })
@@ -1461,6 +1469,7 @@ describe('App', () => {
     expect(container.querySelector('.morse-panel')).toBeNull()
     expect(scanningLabel(container)).toBe('緊急') // スキャンが再開している
     selectByLabel(container, 'その他')
+    selectByLabel(container, '文字盤')
     selectByLabel(container, 'モールス')
     expect(morseTextOf(container)).toBe('い')
   })
@@ -1511,6 +1520,7 @@ describe('App', () => {
     window.localStorage.setItem('libra', JSON.stringify({ morseEnabled: true, ...settings }))
     const view = render(() => <App />)
     selectByLabel(view.container, 'その他')
+    selectByLabel(view.container, '文字盤')
     selectByLabel(view.container, 'モールス')
     expect(view.container.querySelector('.morse-panel')).not.toBeNull()
     return view
@@ -1577,8 +1587,14 @@ describe('App', () => {
     const { container } = render(() => <App />)
     // 先頭待機が間隔の整数倍でないので、100ms ずつ進めて目的の項目で押す
     vi.advanceTimersByTime(600)
-    // モールスは段階 6 で「その他」の中へ移ったので、まず「その他」を選ぶ(下限以上の長押しで)
+    // モールスは #239 段 3 で「その他」› 文字盤 の中へ移ったので、まず「その他」、次に「文字盤」を選ぶ(下限以上の長押しで)
     for (let i = 0; i < 400 && scanningLabel(container) !== 'その他'; i += 1)
+      vi.advanceTimersByTime(100)
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' })
+    vi.advanceTimersByTime(1100)
+    fireEvent.keyUp(window, { key: ' ', code: 'Space' })
+    vi.advanceTimersByTime(600)
+    for (let i = 0; i < 400 && scanningLabel(container) !== '文字盤'; i += 1)
       vi.advanceTimersByTime(100)
     fireEvent.keyDown(window, { key: ' ', code: 'Space' })
     vi.advanceTimersByTime(1100)
@@ -1600,8 +1616,14 @@ describe('App', () => {
     const { container } = render(() => <App />)
     // 先頭待機が間隔の整数倍でないので、100ms ずつ進めて目的の項目で押す
     vi.advanceTimersByTime(600)
-    // モールスは段階 6 で「その他」の中へ移ったので、まず「その他」を選ぶ(下限以上の長押しで)
+    // モールスは #239 段 3 で「その他」› 文字盤 の中へ移ったので、まず「その他」、次に「文字盤」を選ぶ(下限以上の長押しで)
     for (let i = 0; i < 400 && scanningLabel(container) !== 'その他'; i += 1)
+      vi.advanceTimersByTime(100)
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' })
+    vi.advanceTimersByTime(900)
+    fireEvent.keyUp(window, { key: ' ', code: 'Space' })
+    vi.advanceTimersByTime(600)
+    for (let i = 0; i < 400 && scanningLabel(container) !== '文字盤'; i += 1)
       vi.advanceTimersByTime(100)
     fireEvent.keyDown(window, { key: ' ', code: 'Space' })
     vi.advanceTimersByTime(900)

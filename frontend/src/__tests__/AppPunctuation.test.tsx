@@ -155,9 +155,15 @@ describe('Issue #46 句読点(App 結合)', () => {
     window.localStorage.setItem('libra', JSON.stringify({ morseEnabled: true, minHoldMs: 800 }))
     const { container } = render(() => <App />)
     // 先頭待機が間隔の整数倍でないので、100ms ずつ進めて目的の項目で押す。
-    // モールスは段階 6 で「その他」の中へ移ったので、まず「その他」を選ぶ
+    // モールスは #239 段 3 で「その他」› 文字盤 の中へ移ったので、まず「その他」、次に「文字盤」を選ぶ
     vi.advanceTimersByTime(600)
     for (let i = 0; i < 400 && scanningLabel(container) !== 'その他'; i += 1)
+      vi.advanceTimersByTime(100)
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' })
+    vi.advanceTimersByTime(900)
+    fireEvent.keyUp(window, { key: ' ', code: 'Space' })
+    vi.advanceTimersByTime(600)
+    for (let i = 0; i < 400 && scanningLabel(container) !== '文字盤'; i += 1)
       vi.advanceTimersByTime(100)
     fireEvent.keyDown(window, { key: ' ', code: 'Space' })
     vi.advanceTimersByTime(900)

@@ -46,7 +46,8 @@ const VIBRATION_FRAGMENT = '3秒ごとに振動'
 const AWAIT_TOUCH = '画面に触れるかキーを押すと、振動を再開します。'
 const AUDITORY_FRAGMENT =
   '伝えたことの読み上げは、途中で切れません。枠が移るたびの読み上げは、伝えたことの読み上げが終わってから始まります。ただし、読み上げがとても長く続くときは、安全のため、途中で終わることがあります。'
-const SCREEN_CHANGE = '押している間に画面やパネルの並びが変わると、その押し方は数えません。モールス入力には当てはまりません。'
+const SCREEN_CHANGE =
+  '押している間に画面やパネルの並びが変わると、その押し方は数えません。モールス入力には当てはまりません。'
 
 function tileLabels(container: HTMLElement): string[] {
   return Array.from(container.querySelectorAll('.tile-label')).map((el) => el.textContent ?? '')
@@ -422,6 +423,7 @@ describe('Issue #58: 常時案内(App 結合)', () => {
       withSettings({ morseEnabled: true })
       const { container } = render(() => <App />)
       selectByLabel(container, 'その他')
+      selectByLabel(container, '文字盤')
       selectByLabel(container, 'モールス')
       expect(container.querySelector('.morse-panel')).not.toBeNull()
       expect(container.querySelector('.screen-notes')).toBeNull()
@@ -438,6 +440,7 @@ describe('Issue #58: 常時案内(App 結合)', () => {
       )
       const { container } = render(() => <App />)
       selectByLabel(container, 'その他')
+      selectByLabel(container, '文字盤')
       selectByLabel(container, 'モールス')
       vi.advanceTimersByTime(1)
       expect(container.querySelector('.morse-panel')).not.toBeNull()
@@ -613,9 +616,7 @@ describe('Issue #58: 常時案内(App 結合)', () => {
       // 伝達が終わると、保留されていた最新の項目が読まれる
       transmission.onend?.()
       expect(synth.speak.mock.calls.length).toBe(2)
-      expect(
-        (synth.speak.mock.calls[1][0] as { text: string }).text,
-      ).toBe(scanningLabel(container))
+      expect((synth.speak.mock.calls[1][0] as { text: string }).text).toBe(scanningLabel(container))
     })
 
     it('振動できない端末(navigator.vibrate なし)では、振動の案内を出さず「振動できません」を出す', () => {

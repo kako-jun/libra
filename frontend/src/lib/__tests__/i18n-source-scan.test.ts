@@ -38,6 +38,7 @@ import morseInputSrc from '../morseInput.ts?raw'
 import offlineReadySrc from '../offlineReady.ts?raw'
 import masumelSrc from '../masumel.ts?raw'
 import panelTreeSrc from '../panelTree.ts?raw'
+import sentenceRegisterSrc from '../sentenceRegister.ts?raw'
 import panelFileSrc from '../panelFile.ts?raw'
 import photoSrc from '../photo.ts?raw'
 import phrasesSrc from '../phrases.ts?raw'
@@ -365,6 +366,8 @@ const ALLOW: Record<string, string[]> = {
     '痛みの強さ',
     '文字盤・文字',
     'モールス入力',
+    'できた文',
+    '登録する場所',
     '伝えたいことを選んでください。',
     '緊急です。いま伝えたい状態を選んでください。',
     '緊急を解除するときは「解除する」を選んでください。',
@@ -380,6 +383,8 @@ const ALLOW: Record<string, string[]> = {
     '文字の行を選んでください。',
     '入力する文字を選んでください。',
     '短押し・長押しで文字を入力します。',
+    'できた文をどうするか選んでください。',
+    '定型文を置く画面を選んでください。',
     // URGENT_DETAIL_ITEMS のラベル正本(保存・照合用)。表示は tx を通す
     '息ができない',
     '胸が痛い',
@@ -518,6 +523,7 @@ const ALLOW: Record<string, string[]> = {
   'lib/offlineReady.ts': [],
   'lib/masumel.ts': [],
   'lib/panelTree.ts': [],
+  'lib/sentenceRegister.ts': [],
   'lib/panelFile.ts': [],
   'lib/photo.ts': [],
   'lib/phrases.ts': [
@@ -575,6 +581,7 @@ const SOURCES: Record<string, string> = {
   'lib/offlineReady.ts': offlineReadySrc,
   'lib/masumel.ts': masumelSrc,
   'lib/panelTree.ts': panelTreeSrc,
+  'lib/sentenceRegister.ts': sentenceRegisterSrc,
   'lib/panelFile.ts': panelFileSrc,
   'lib/photo.ts': photoSrc,
   'lib/phrases.ts': phrasesSrc,

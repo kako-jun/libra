@@ -543,9 +543,9 @@ describe('withEditablePhrases(フレーズ編集の差し替え)', () => {
     expect(JSON.stringify(standardTree('ja'))).toBe(before)
   })
 
-  it('置けるパネルの数: ホーム 4、ホームの「その他」5(モールスの分)、ほか 6', () => {
+  it('置けるパネルの数: ホーム 4、ほか 6(ホームの「その他」も 6。モールスの入口は #239 段 3 で文字盤へ移った)', () => {
     expect(panelCapacity('home')).toBe(4)
-    expect(panelCapacity('homeOther')).toBe(5)
+    expect(panelCapacity('homeOther')).toBe(6)
     expect(panelCapacity('requests')).toBe(6)
   })
 })

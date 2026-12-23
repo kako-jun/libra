@@ -18,7 +18,7 @@ import {
   stepHistory,
   type TransmissionState,
 } from '../transmission'
-import { buildMenu, type MenuItem } from '../menus'
+import { SENTENCE_REGISTER_SCREEN, SENTENCE_SCREEN, buildMenu, type MenuItem } from '../menus'
 import { EMERGENCY_MESSAGE } from '../phrases'
 import { setLocale } from '../i18n'
 
@@ -460,7 +460,7 @@ describe('戻る・痛み・文字盤', () => {
     expect(runMenuAction(onIntensity, backItem).state.screen).toBe('painLocation')
   })
 
-  it('文字盤: 行→文字→行 の2段階で1字入り、確定で伝わる', () => {
+  it('文字盤: 行→文字→行 の2段階で1字入り、確定でできた文の画面へ進み、伝えるで伝わる(#239 段 3)', () => {
     let state = goToScreen(fresh(), 'letters').state
     state = runMenuAction(state, item('letters', 'letter-row-0')).state
     expect(state.screen).toBe('lettersRow')
@@ -477,12 +477,62 @@ describe('戻る・痛み・文字盤', () => {
     expect(deleted.state.letterText).toBe('')
     expect(deleted.effects).toEqual([])
     const committed = runMenuAction(appended.state, {
-      id: 'letter-commit',
-      label: '伝える',
+      id: 'commit',
+      label: '確定',
       action: { type: 'letterCommit' },
     })
-    expect(committed.state.letterText).toBe('')
-    expect(committed.state.message).toBe('あ')
+    // 確定ではまだ伝えない。文は残す(できた文の「戻る」で文字盤へ戻ったとき、そのまま直せる)
+    expect(committed.state.screen).toBe(SENTENCE_SCREEN)
+    expect(committed.state.letterText).toBe('あ')
+    expect(committed.state.message).toBeNull()
+    expect(effectTypes(committed.effects)).not.toContain('announce')
+    const told = runMenuAction(committed.state, item(SENTENCE_SCREEN, 'sentence-tell'))
+    expect(told.state.letterText).toBe('')
+    expect(told.state.message).toBe('あ')
+    expect(told.state.screen).toBe('home')
+    expect(told.effects[0]).toEqual({ type: 'announce', text: 'あ', shortText: 'あ' })
+  })
+
+  it('できた文の「戻る」は文字盤の行へ戻り、文は消えない(#239 段 3)', () => {
+    const onSentence = goToScreen({ ...fresh(), letterText: 'みず' }, SENTENCE_SCREEN).state
+    const back = runMenuAction(onSentence, item(SENTENCE_SCREEN, 'back'))
+    expect(back.state.screen).toBe('letters')
+    expect(back.state.letterText).toBe('みず')
+  })
+
+  it('できた文の「読み上げる」は全文を読むだけで、伝達欄・履歴・画面・文を変えない(#239 段 3)', () => {
+    const onSentence = goToScreen({ ...fresh(), letterText: 'みず ' }, SENTENCE_SCREEN).state
+    const read = runMenuAction(onSentence, item(SENTENCE_SCREEN, 'sentence-read-aloud'))
+    expect(read.effects).toEqual([{ type: 'readAloud', text: 'みず' }])
+    expect(read.screenChanged).toBe(false)
+    expect(read.state).toEqual(onSentence)
+  })
+
+  it('定型文に登録は、登録の Effect を出してできた文の画面へ戻り、文は残す(#239 段 3)', () => {
+    const onRegister = goToScreen(
+      { ...fresh(), letterText: 'みず' },
+      SENTENCE_REGISTER_SCREEN,
+    ).state
+    const registered = runMenuAction(onRegister, {
+      id: 'register-my-phrases',
+      label: '私の言葉',
+      action: { type: 'sentenceRegister', screen: 'myPhrases' },
+    })
+    expect(registered.state.screen).toBe(SENTENCE_SCREEN)
+    expect(registered.state.letterText).toBe('みず')
+    expect(registered.state.message).toBeNull()
+    // 登録の結果の読み上げを、遷移先の先頭項目の読み上げより先に出す
+    expect(effectTypes(registered.effects)).toEqual([
+      'registerSentence',
+      'morseStop',
+      'restartScan',
+      'announceFirstItem',
+    ])
+    expect(registered.effects[0]).toEqual({
+      type: 'registerSentence',
+      screen: 'myPhrases',
+      text: 'みず',
+    })
   })
 
   it('文字盤の確定は、入力が空なら文字盤へ戻るだけ', () => {

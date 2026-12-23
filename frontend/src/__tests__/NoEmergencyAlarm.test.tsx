@@ -105,6 +105,7 @@ const PATHS: Path[] = [
       )
       const view = render(() => <App />)
       selectByLabel(view.container, 'その他')
+      selectByLabel(view.container, '文字盤')
       selectByLabel(view.container, 'モールス')
       for (const symbol of '...---...') tap(symbol === '-' ? 600 : 100)
       return view

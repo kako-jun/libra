@@ -130,6 +130,7 @@ describe('#203 段階 2: 赤いパネルは緊急に合流する', () => {
       setSettings({ morseEnabled: true })
       const { container } = render(() => <App />)
       tap(container, 'その他')
+      tap(container, '文字盤')
       tap(container, 'モールス')
       for (const symbol of '...---...') {
         fireEvent.keyDown(window, { key: ' ' })

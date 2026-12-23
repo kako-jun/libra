@@ -93,14 +93,16 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       setSettings({ voiceMode: 'full' })
       const { container } = render(() => <App />)
       if (selector === '.tile-empty') {
-        // 空きマスは「その他」の画面(モールス OFF で 7 項目)にある(#203 段階 6)。
-        // 黄色の「気持ち」を空きマスの押下で 1 回だけ実行できることを見る
+        // 空きマスは「その他」› 私の言葉 の画面(戻る・緊急だけで、残り 6 マスが空き)にある(#239 段 3)。
+        // 黄色の「戻る」を空きマスの押下で 1 回だけ実行できることを見る
         tap(container, 'その他')
+        tap(container, '私の言葉')
         vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS)
-        expect(scanningLabel(container)).toBe('気持ち')
+        // 先頭待機のあと 1 つ進むと緊急、もう 1 つで先頭の戻るへ戻る(空きマスには止まらない)
+        expect(scanningLabel(container)).toBe('戻る')
         press($(container, selector))
-        // 気持ちの画面にいる(2 回実行されれば、先頭の「戻る」が続けて選ばれて戻ってしまう)
-        expect(tileLabels(container)).toContain('助けて')
+        // その他の画面にいる(2 回実行されれば、戻るが続けて選ばれてホームへ戻ってしまう)
+        expect(tileLabels(container)).toContain('気持ち')
         return
       }
       scanToYes(container)
@@ -408,6 +410,8 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       const view = render(() => <App />)
       press(tile(view.container, 'その他'))
       vi.advanceTimersByTime(1000)
+      press(tile(view.container, '文字盤'))
+      vi.advanceTimersByTime(1000)
       press(tile(view.container, 'モールス'))
       expect(view.container.querySelector('.morse-panel')).not.toBeNull()
       return view
@@ -600,6 +604,8 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       const { container } = render(() => <App />)
       press(tile(container, 'その他'))
       vi.advanceTimersByTime(1000)
+      press(tile(container, '文字盤'))
+      vi.advanceTimersByTime(1000)
       press(tile(container, 'モールス'))
       const panel = $(container, '.morse-panel')
       later()
@@ -684,6 +690,7 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       press($(container, '.breadcrumb-link'), 5)
       vi.advanceTimersByTime(600)
       tap(container, 'その他')
+      tap(container, '文字盤')
       tap(container, 'モールス')
       expect(hint()).toBe(MORSE_HINT)
       for (const text of [HINT, MORSE_HINT]) expect(text).not.toMatch(/[()（）]/)

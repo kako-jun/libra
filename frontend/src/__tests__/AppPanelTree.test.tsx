@@ -148,7 +148,7 @@ describe('利用者のパネル定義で描く', () => {
     expect(tileLabels(container).at(-1)).toBe('その他')
   })
 
-  it('モールスを使う設定では、ホームの「その他」のパネルの後ろにモールスの入口を差し込む', () => {
+  it('モールスを使う設定では、文字盤の行を選ぶ画面の最後にモールスの入口を差し込む(#239 段 3)', () => {
     setSettings({ morseEnabled: true })
     const { container } = render(() => <App />)
     tap(container, 'その他')
@@ -159,9 +159,12 @@ describe('利用者のパネル定義で描く', () => {
       'あいさつ',
       'まわり',
       '聞きたい',
+      '私の言葉',
       '文字盤',
-      'モールス',
     ])
+    tap(container, '文字盤')
+    expect(tileLabels(container).at(-1)).toBe('モールス')
+    expect(tileLabels(container).at(-2)).toBe('確定')
   })
 
   it('英語では英語のパネル定義を使う(日本語の保存は英語の画面に出ない)', () => {

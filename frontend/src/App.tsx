@@ -14,6 +14,8 @@ import {
   isScanStop,
   letterRows,
   parentScreen,
+  SENTENCE_REGISTER_SCREEN,
+  SENTENCE_SCREEN,
   type MenuItem,
   screenGuidance,
   screenTitle,
@@ -63,9 +65,11 @@ import {
   clearSavedPanels,
   loadSavedPanels,
   saveSavedPanel,
+  findScreen,
   treeFor,
   type SavedPanels,
 } from './lib/panelTree'
+import { describeRefusal, registerSentence, registerTargets } from './lib/sentenceRegister'
 import type { MasumelDoc } from './lib/masumel'
 import { EMERGENCY_REPEAT_MS, canVibrate, playFeedback, type FeedbackEvent } from './lib/feedback'
 import { MORSE_MAX_HOLD_MS, createMorseInput } from './lib/morseInput'
@@ -168,7 +172,13 @@ export function transmissionGuardFallbackMs(textLength: number): number {
   return Math.min(120_000, Math.max(15_000, 10_000 + textLength * 1_000))
 }
 
-const LETTER_SCREENS: ScreenId[] = ['letters', 'lettersRow']
+/** 入力途中の文字列(文字盤の文)を画面上部に出す画面。できた文と登録する場所でも、扱っている文を見せる(#239 段 3) */
+const LETTER_SCREENS: ScreenId[] = [
+  'letters',
+  'lettersRow',
+  SENTENCE_SCREEN,
+  SENTENCE_REGISTER_SCREEN,
+]
 
 // PR#16 Opus レビュー nit: <meta name="theme-color"> をテーマに追従させる。
 // 正本は globals.css の --message-bg(通常時)だけ(Issue #132: 色の複製をコードに持たない)。
@@ -615,8 +625,9 @@ export default function App() {
     flushDeferredScanItem()
   }
 
-  const announce = (text: string, shortText = text) => {
-    const utterance = speak(settings().voiceMode, text, shortText)
+  // 伝達の読み上げ。読んでいる間は、聴覚スキャンの読み上げを保留する(Issue #101)
+  const speakAsTransmission = (mode: Settings['voiceMode'], text: string, shortText: string) => {
+    const utterance = speak(mode, text, shortText)
     // speak は先頭で cancel するので、この時点で前の伝達と保留中のスキャン読み上げは無効。
     // 2 回目の伝達(緊急の追加・解除など)が保留中に入っても、古い保留は持ち越さない
     clearTransmissionGuardTimer()
@@ -631,6 +642,11 @@ export default function App() {
       transmissionGuardFallbackMs(utterance.text.length),
     )
   }
+  const announce = (text: string, shortText = text) =>
+    speakAsTransmission(settings().voiceMode, text, shortText)
+  // #239 段 3: できた文の「読み上げる」。本人が自分で選んだ操作なので、読み上げの設定に依らず全文を読む。
+  // 読んでいる間のスキャン読み上げの保留は、伝達の読み上げと同じ
+  const readAloud = (text: string) => speakAsTransmission('full', text, text)
 
   const announceScanItem = (label: string) => {
     if (!settings().auditoryScan) return
@@ -762,6 +778,12 @@ export default function App() {
         case 'restartScan':
           setScanState((previous) => startScan(Date.now(), scanConfig(), previous.lastPressAt))
           break
+        case 'readAloud':
+          readAloud(effect.text)
+          break
+        case 'registerSentence':
+          registerCurrentSentence(effect.screen, effect.text)
+          break
         case 'announceFirstItem': {
           // S4: 聴覚スキャンON時、遷移直後の先頭項目(通常下位画面では戻る)も読む。
           // 伝達の発話中なら、その読み上げは保留され伝達の終了後に読まれる(Issue #101)
@@ -860,6 +882,47 @@ export default function App() {
     setRejectedPanels((current) => current.filter((l) => l !== loc))
     return true
   }
+  // #239 段 3: できた文を、選んだ画面の定型文に登録する。結果(登録した・しなかった理由)は、文の下の一行に出して
+  // 読み上げる(音声モードに従う)。保存したパネル定義に誤りがあって標準ツリーで開いている言語では、介助者のデータを上書きしないよう
+  // 登録しない
+  const [sentenceNote, setSentenceNote] = createSignal<string | null>(null)
+  // 結果の一行は、できた文の画面にいる間だけ出す(登録する場所の画面へ進み直したときに、前の結果を残さない)
+  createEffect(() => {
+    if (screen() !== SENTENCE_SCREEN) setSentenceNote(null)
+  })
+  const registerCurrentSentence = (screenId: ScreenId, text: string) => {
+    const loc = localeSignal()
+    const tree = activeTree()
+    const screenName =
+      registerTargets(tree).find((target) => target.screen === screenId)?.label ??
+      findScreen(tree, screenId)?.title ??
+      ''
+    let note: string
+    if (rejectedPanels().includes(loc)) {
+      note = t('保存したパネルに誤りがあるので、登録できません。介助者に直してもらってください。')
+    } else {
+      const registered = registerSentence(tree, screenId, text)
+      if (!registered.ok) note = describeRefusal(registered.reason, screenName)
+      else if (!replacePanels(loc, registered.doc))
+        note = t('端末に保存できなかったので、登録できませんでした。')
+      else
+        note = t('「{label}」を{screen}に登録しました。', {
+          label: registered.panel.label,
+          screen: screenName,
+        })
+    }
+    setSentenceNote(note)
+    announce(note)
+  }
+  // 登録する場所を選ぶ画面に、置ける画面が 1 つも無いとき(すべての画面に空きが無い)の案内
+  const registerScreenNote = createMemo(() =>
+    screen() === SENTENCE_REGISTER_SCREEN && registerTargets(activeTree()).length === 0
+      ? t(
+          '空きマスのある画面がありません。介助者に「フレーズ」タブで空きを作ってもらってください。',
+        )
+      : null,
+  )
+
   // フレーズタブの「初期値に戻す」: すべての言語のパネル定義を標準ツリーに戻す(旧: 設定の phrases・phrasesEn を戻した)。
   // 保存キーを消せなければ false(今の定義は変わらない)
   const resetPanels = (): boolean => {
@@ -1411,6 +1474,13 @@ export default function App() {
       <Show when={LETTER_SCREENS.includes(screen())}>
         <section class="letter-strip">
           <output ref={letterOutputEl}>{letterText() || t('文字を選んでください。')}</output>
+          <Show when={sentenceNote() ?? registerScreenNote()}>
+            {(note) => (
+              <p class="sentence-note" aria-live="polite">
+                {note()}
+              </p>
+            )}
+          </Show>
         </section>
       </Show>
 

@@ -12,6 +12,8 @@
 // - no-periodic-audio: 意図しない周期音が無いことの回帰検査(#32「コンコン」)。AudioContext の oscillator・
 //   AudioBufferSourceNode・<audio> の再生・読み上げ・振動を実ブラウザで記録し、通常時の無操作ではどれも
 //   周期的に出ず、緊急中は音・読み上げが一切出ず振動だけが 3 秒周期で出て、解除後は振動も止まることを確かめる
+// - sentence-exit: 文字盤の「確定」でできた文の画面へ進み、定型文に登録して(#239 段 3)、読み込み直しても
+//   その他 › 私の言葉 から 1 回で伝えられる。狭い画面でも、文・結果の一行・パネルが画面内に収まる
 
 import { launchBrowser, panelsWith, runChecks, startServer } from './lib.mjs'
 
@@ -94,7 +96,7 @@ async function checkBackNavigationAndEmergencyRetention(chromium, port) {
       ['requests', ['要望']],
       ['requestsMore', ['要望', 'その他']],
       ['requestsMore2', ['要望', 'その他', 'その他']],
-      // ホームの「その他」と、その下の画面(#203 段階 6)。文字盤・モールスも その他 の下へ移った
+      // ホームの「その他」と、その下の画面(#203 段階 6)。文字盤も その他 の下へ移り、モールスは #239 段 3 で文字盤の中へ移った
       ['homeOther', ['その他']],
       ['feelingsMain', ['その他', '気持ち']],
       ['feelingsMore', ['その他', '気持ち', 'その他']],
@@ -104,9 +106,10 @@ async function checkBackNavigationAndEmergencyRetention(chromium, port) {
       ['surroundingsMore', ['その他', 'まわり', 'その他']],
       ['questionsMain', ['その他', '聞きたい']],
       ['questionsMore', ['その他', '聞きたい', 'その他']],
+      ['myPhrases', ['その他', '私の言葉']],
       ['letters', ['その他', '文字盤']],
       ['lettersRow', ['その他', '文字盤', 'あ行']],
-      ['morse', ['その他', 'モールス']],
+      ['morse', ['その他', '文字盤', 'モールス']],
     ]
     for (const [screen, path] of routes) {
       let parentLabels = []
@@ -313,9 +316,7 @@ async function checkBreadcrumbNotTruncated(chromium, port) {
         const crumbs = await page.evaluate(() =>
           [...document.querySelectorAll('.screen-breadcrumb li')].map((li) => li.textContent),
         )
-        if (
-          JSON.stringify(crumbs) !== JSON.stringify(['ホーム', '不快', '痛い場所', '脚・足'])
-        ) {
+        if (JSON.stringify(crumbs) !== JSON.stringify(['ホーム', '不快', '痛い場所', '脚・足'])) {
           failures.push(
             `[breadcrumb ${width}x${height} longLabel click] unexpected path ${JSON.stringify(crumbs)}`,
           )
@@ -514,7 +515,9 @@ async function checkPressAnywhere(chromium, port) {
           // こと自体を新モデルの不変条件として確かめる
           const count = await page.evaluate(() => window.__vibrations)
           if (count !== 0) {
-            failures.push(`[press-anywhere touch] 2 本の指(${name}): 振動 ${count} 回(期待 0。#219 で選択時の振動は廃止)`)
+            failures.push(
+              `[press-anywhere touch] 2 本の指(${name}): 振動 ${count} 回(期待 0。#219 で選択時の振動は廃止)`,
+            )
           }
         }
         // 全部離れた後の 1 本は効く
@@ -684,8 +687,7 @@ async function checkNoPeriodicAudio(chromium, port) {
   const fail = (message) => failures.push(`[no-periodic-audio] ${message}`)
   const instrument = () => {
     window.__audioProbe = []
-    const push = (kind, detail) =>
-      window.__audioProbe.push({ at: performance.now(), kind, detail })
+    const push = (kind, detail) => window.__audioProbe.push({ at: performance.now(), kind, detail })
     try {
       Object.defineProperty(navigator, 'vibrate', {
         configurable: true,
@@ -749,7 +751,8 @@ async function checkNoPeriodicAudio(chromium, port) {
       await page.evaluate(() => document.fonts.ready)
       await page.waitForTimeout(12000)
       const entries = await probe(page)
-      if (entries.length > 0) fail(`通常時(合図なし)の無操作で出力があった: ${JSON.stringify(entries)}`)
+      if (entries.length > 0)
+        fail(`通常時(合図なし)の無操作で出力があった: ${JSON.stringify(entries)}`)
       await context.close()
     }
     // 通常時(知らせ方「音の代わりに振動」): 周期的に出るのは枠の合図の振動([40])だけ。
@@ -766,7 +769,8 @@ async function checkNoPeriodicAudio(chromium, port) {
       await page.waitForTimeout(12000)
       const entries = await probe(page)
       const sounds = entries.filter((entry) => entry.kind !== 'vibrate')
-      if (sounds.length > 0) fail(`通常時(振動の合図)に音・読み上げが出た: ${JSON.stringify(sounds)}`)
+      if (sounds.length > 0)
+        fail(`通常時(振動の合図)に音・読み上げが出た: ${JSON.stringify(sounds)}`)
       const signals = entries.filter((entry) => entry.kind === 'vibrate')
       if (signals.length < 4) fail(`枠の合図の振動が少なすぎる: ${signals.length} 回`)
       for (const entry of signals) {
@@ -839,7 +843,7 @@ async function checkNoPeriodicAudio(chromium, port) {
         fail(`解除後も緊急の周期振動が続いた: ${JSON.stringify(vibrationsAfter)}`)
       }
       const othersAfter = after.filter(
-        (entry) => entry.kind !== 'vibrate' && entry.kind !== 'oscillator'
+        (entry) => entry.kind !== 'vibrate' && entry.kind !== 'oscillator',
       )
       if (othersAfter.length > 0) {
         fail(`解除後に音・読み上げが出た: ${JSON.stringify(othersAfter)}`)
@@ -893,7 +897,13 @@ async function checkThroughOperationFlow(chromium, port) {
         'libra',
         // debounceMs: 100 はタイル直接クリックの二重実行を見えるようにするための設定(手順 3b 参照)。
         // voiceMode: 'full' は伝達の読み上げ回数を二重実行の物差しにするために要る(既定は 'off')
-        JSON.stringify({ intervalMs: 500, headHoldMultiplier: 1, morseEnabled: true, debounceMs: 100, voiceMode: 'full' }),
+        JSON.stringify({
+          intervalMs: 500,
+          headHoldMultiplier: 1,
+          morseEnabled: true,
+          debounceMs: 100,
+          voiceMode: 'full',
+        }),
       )
     })
     await page.goto(`http://localhost:${port}/`)
@@ -959,7 +969,8 @@ async function checkThroughOperationFlow(chromium, port) {
     let before = await vibrations()
     let speaksBefore = await speakCount('はい。')
     await selectByKeyboard('はい')
-    if ((await message()) !== 'はい。') fail('keyboard-hai', `伝達が「はい。」でない: ${await message()}`)
+    if ((await message()) !== 'はい。')
+      fail('keyboard-hai', `伝達が「はい。」でない: ${await message()}`)
     if ((await speakCount('はい。')) - speaksBefore !== 1) {
       fail(
         'keyboard-hai',
@@ -967,7 +978,10 @@ async function checkThroughOperationFlow(chromium, port) {
       )
     }
     if ((await vibrations()) - before !== 0) {
-      fail('keyboard-hai', `Space 1 回で振動 ${(await vibrations()) - before} 回(#219 では選択で振動しない)`)
+      fail(
+        'keyboard-hai',
+        `Space 1 回で振動 ${(await vibrations()) - before} 回(#219 では選択で振動しない)`,
+      )
     }
     before = await vibrations()
     speaksBefore = await speakCount('いいえ。')
@@ -982,7 +996,10 @@ async function checkThroughOperationFlow(chromium, port) {
       )
     }
     if ((await vibrations()) - before !== 0) {
-      fail('keyboard-iie', `Space 1 回で振動 ${(await vibrations()) - before} 回(#219 では選択で振動しない)`)
+      fail(
+        'keyboard-iie',
+        `Space 1 回で振動 ${(await vibrations()) - before} 回(#219 では選択で振動しない)`,
+      )
     }
 
     // 3. 背景経路: 背景の 1 クリックで はい を 1 回だけ選ぶ。背景の実行は pointerdown のみで、
@@ -1003,7 +1020,10 @@ async function checkThroughOperationFlow(chromium, port) {
       )
     }
     if ((await vibrations()) - before !== 0) {
-      fail('pointer-hai', `背景 1 クリックで振動 ${(await vibrations()) - before} 回(#219 では選択で振動しない)`)
+      fail(
+        'pointer-hai',
+        `背景 1 クリックで振動 ${(await vibrations()) - before} 回(#219 では選択で振動しない)`,
+      )
     }
 
     // 3b. タイル直接経路: タイルを直接押すと pointerdown でそのタイルを実行し、続く click は
@@ -1028,7 +1048,10 @@ async function checkThroughOperationFlow(chromium, port) {
       )
     }
     if ((await vibrations()) - before !== 0) {
-      fail('tile-click', `タイル 1 クリックで振動 ${(await vibrations()) - before} 回(#219 では選択で振動しない)`)
+      fail(
+        'tile-click',
+        `タイル 1 クリックで振動 ${(await vibrations()) - before} 回(#219 では選択で振動しない)`,
+      )
     }
 
     // 4. 不快フロー: 入って言葉(痰を取ってほしい)を選び、伝達される(不変条件 3)。
@@ -1095,7 +1118,8 @@ async function checkThroughOperationFlow(chromium, port) {
     const savedInterval = await page.evaluate(
       () => JSON.parse(localStorage.getItem('libra') ?? '{}').intervalMs,
     )
-    if (savedInterval !== 800) fail('caregiver-setting', `保存された間隔が 800 でない: ${savedInterval}`)
+    if (savedInterval !== 800)
+      fail('caregiver-setting', `保存された間隔が 800 でない: ${savedInterval}`)
     // タブが切り替わること(表示タブに文字サイズが出る)
     await page.locator('#caregiver-tab-display').click()
     await page.waitForTimeout(300)
@@ -1126,7 +1150,8 @@ async function checkThroughOperationFlow(chromium, port) {
     }
     await page.locator('.caregiver-close').click()
     await page.waitForTimeout(300)
-    if (await page.locator('.caregiver-overlay').count()) fail('caregiver-close', 'メニューが閉じない')
+    if (await page.locator('.caregiver-overlay').count())
+      fail('caregiver-close', 'メニューが閉じない')
     if ((await message()) !== messageBeforeMenu) {
       fail('caregiver-close', `閉じる押下が本人へ漏れた: ${await message()}`)
     }
@@ -1165,9 +1190,130 @@ async function checkThroughOperationFlow(chromium, port) {
         `スキャン周期(中央値)が 0.8 秒前後でない: ${medianDwell}ms(実測 ${dwellSamples.join(', ')}ms)`,
       )
     }
-    if (seen.size < 3) fail('scan-continues', `戻った後にスキャンが巡らない: ${[...seen].join(',')}`)
+    if (seen.size < 3)
+      fail('scan-continues', `戻った後にスキャンが巡らない: ${[...seen].join(',')}`)
   } catch (error) {
     failures.push(`[through-flow] ${error.message.split('\n')[0]}`)
+  } finally {
+    await browser.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
+  return failures
+}
+
+async function checkSentenceExit(chromium, port) {
+  const server = await startServer('plain', port)
+  const browser = await launchBrowser(chromium)
+  const failures = []
+  const fail = (step, detail) => failures.push(`[sentence-exit] ${step}: ${detail}`)
+  try {
+    for (const [width, height] of [
+      [1024, 768],
+      [320, 568],
+    ]) {
+      const size = `${width}x${height}`
+      const context = await browser.newContext({ viewport: { width, height } })
+      const page = await context.newPage()
+      // 枠は動かさない(押す前に枠が動いて、押したいパネルの見た目が変わり続けないように)
+      await page.addInitScript(() => {
+        localStorage.setItem('libra', JSON.stringify({ intervalMs: 600000 }))
+      })
+      await page.goto(`http://localhost:${port}/`)
+      await page.evaluate(() => document.fonts.ready)
+      const labels = () => page.locator('.grid-board .tile-label').allTextContents()
+      const message = async () =>
+        ((await page.locator('.message-panel h1').textContent()) ?? '').trim()
+      // 連打を数えない時間(既定 0.5 秒)を過ぎてから、パネルを直接押す
+      const tapTile = async (label) => {
+        await page.waitForTimeout(600)
+        try {
+          await page
+            .locator('.grid-board .tile')
+            .filter({ has: page.locator('.tile-label', { hasText: new RegExp(`^${label}$`) }) })
+            .first()
+            .click({ timeout: 5000 })
+        } catch (error) {
+          throw new Error(
+            `${size}: 「${label}」を押せない(画面のパネル: ${(await labels()).join(',')}): ${error.message.split('\n')[0]}`,
+          )
+        }
+      }
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+      for (const label of ['その他', '文字盤', 'か行', 'か', 'さ行', 'さ', '確定'])
+        await tapTile(label)
+      const exit = await labels()
+      if (!same(exit, ['戻る', '緊急', '伝える', '定型文に登録', '読み上げる'])) {
+        fail(size, `できた文の画面の並びが違う: ${exit.join(',')}`)
+      }
+      const typed = ((await page.locator('.letter-strip output').textContent()) ?? '').trim()
+      if (typed !== 'かさ') fail(size, `できた文に打った文が出ない: ${typed}`)
+
+      await tapTile('定型文に登録')
+      const places = await labels()
+      if (!same(places, ['戻る', '緊急', '私の言葉'])) {
+        fail(size, `登録する場所の並びが違う: ${places.join(',')}`)
+      }
+      await tapTile('私の言葉')
+      const note = page.locator('.sentence-note')
+      const noteText = ((await note.textContent()) ?? '').trim()
+      if (noteText !== '「かさ」を私の言葉に登録しました。') {
+        fail(size, `登録の結果の一行が違う: ${noteText}`)
+      }
+      // 文・結果の一行・パネルが、画面の中に見えている(スクロールできない画面なので、はみ出すと読めない)
+      const layout = await page.evaluate(() => {
+        const inView = (el) => {
+          if (!el) return false
+          const r = el.getBoundingClientRect()
+          const style = getComputedStyle(el)
+          return (
+            style.display !== 'none' &&
+            style.visibility !== 'hidden' &&
+            r.width > 0 &&
+            r.height > 0 &&
+            r.top >= 0 &&
+            r.left >= 0 &&
+            r.bottom <= innerHeight + 0.5 &&
+            r.right <= innerWidth + 0.5
+          )
+        }
+        return {
+          output: inView(document.querySelector('.letter-strip output')),
+          note: inView(document.querySelector('.sentence-note')),
+          tiles: [...document.querySelectorAll('.grid-board .tile')].map(inView),
+          scroll: document.documentElement.scrollHeight - innerHeight,
+        }
+      })
+      if (!layout.output || !layout.note || layout.tiles.some((v) => !v) || layout.scroll > 0) {
+        fail(size, `できた文の画面が画面からはみ出す: ${JSON.stringify(layout)}`)
+      }
+      const saved = await page.evaluate(() => {
+        const ja = JSON.parse(localStorage.getItem('libra:panels') ?? '{}').ja
+        return ja?.screens?.find((screen) => screen.id === 'myPhrases')?.panels ?? null
+      })
+      if (!same(saved, [{ type: 'phrase', id: 'custom-1', label: 'かさ', text: 'かさ' }])) {
+        fail(size, `保存した定型文が違う: ${JSON.stringify(saved)}`)
+      }
+      await tapTile('伝える')
+      if ((await message()) !== 'かさ') fail(size, `伝えるで伝わらない: ${await message()}`)
+
+      // 読み込み直しても、その他 › 私の言葉 から 1 回で伝えられる
+      await page.reload()
+      await page.evaluate(() => document.fonts.ready)
+      await tapTile('その他')
+      await tapTile('私の言葉')
+      const mine = await labels()
+      if (!same(mine, ['戻る', '緊急', 'かさ'])) {
+        fail(size, `読み込み直した後の私の言葉が違う: ${mine.join(',')}`)
+      }
+      await tapTile('かさ')
+      if ((await message()) !== 'かさ') {
+        fail(size, `登録した定型文で伝わらない: ${await message()}`)
+      }
+      await context.close()
+    }
+  } catch (error) {
+    failures.push(`[sentence-exit] ${error.message.split('\n')[0]}`)
   } finally {
     await browser.close()
     await new Promise((resolve) => server.close(resolve))
@@ -1187,6 +1333,7 @@ await runChecks(
     { name: 'press-anywhere', run: checkPressAnywhere },
     { name: 'idle-ring', run: checkIdleRing },
     { name: 'no-periodic-audio', run: checkNoPeriodicAudio },
+    { name: 'sentence-exit', fast: true, run: checkSentenceExit },
   ],
   { basePort: 4720 },
 )

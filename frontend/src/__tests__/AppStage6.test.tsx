@@ -52,37 +52,42 @@ describe('S6-01: ホームはモールスの有無にかかわらず常に 8 マ
   })
 })
 
-describe('S6-02: 「その他」の画面のパネル順と、モールス OFF の空きマス', () => {
-  it('モールス ON: 戻る・緊急・気持ち・あいさつ・まわり・聞きたい・文字盤・モールスの順', () => {
+describe('S6-02: 「その他」の画面のパネル順(#239 段 3 で 私の言葉 が入り、モールスは文字盤の中へ移った)', () => {
+  for (const morseEnabled of [true, false]) {
+    it(`モールス ${morseEnabled ? 'ON' : 'OFF'}: 戻る・緊急・気持ち・あいさつ・まわり・聞きたい・私の言葉・文字盤の順で、空きマスは無い`, () => {
+      setSettings({ morseEnabled })
+      const { container } = render(() => <App />)
+      tap(container, 'その他')
+      expect(tileLabels(container)).toEqual([
+        '戻る',
+        '緊急',
+        '気持ち',
+        'あいさつ',
+        'まわり',
+        '聞きたい',
+        '私の言葉',
+        '文字盤',
+      ])
+      expect(container.querySelectorAll('.tile-empty')).toHaveLength(0)
+      expect(breadcrumb(container)).toEqual(['ホーム', 'その他'])
+    })
+  }
+
+  it('モールス ON: 文字盤の行を選ぶ画面の最後にモールスが出て、空きマスは無い', () => {
     setSettings({ morseEnabled: true })
     const { container } = render(() => <App />)
     tap(container, 'その他')
-    expect(tileLabels(container)).toEqual([
-      '戻る',
-      '緊急',
-      '気持ち',
-      'あいさつ',
-      'まわり',
-      '聞きたい',
-      '文字盤',
-      'モールス',
-    ])
+    tap(container, '文字盤')
+    expect(tileLabels(container).at(-1)).toBe('モールス')
     expect(container.querySelectorAll('.tile-empty')).toHaveLength(0)
-    expect(breadcrumb(container)).toEqual(['ホーム', 'その他'])
   })
 
-  it('モールス OFF: 最後のマスだけが空きになり、気持ち〜文字盤の位置は動かない', () => {
+  it('モールス OFF: 文字盤の行を選ぶ画面の最後のマスだけが空きになり、ほかの位置は動かない', () => {
     const { container } = render(() => <App />)
     tap(container, 'その他')
-    expect(tileLabels(container)).toEqual([
-      '戻る',
-      '緊急',
-      '気持ち',
-      'あいさつ',
-      'まわり',
-      '聞きたい',
-      '文字盤',
-    ])
+    tap(container, '文字盤')
+    expect(tileLabels(container).at(-1)).toBe('確定')
+    expect(tileLabels(container)).toHaveLength(14)
     expect(container.querySelectorAll('.tile-empty')).toHaveLength(1)
   })
 })

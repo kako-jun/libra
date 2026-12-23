@@ -224,6 +224,7 @@ describe('Issue #139: モールス入力の無操作での復帰', () => {
     setSettings({ morseEnabled: true })
     const rendered = render(() => <App />)
     tap(rendered.container, 'その他')
+    tap(rendered.container, '文字盤')
     tap(rendered.container, 'モールス')
     expect(rendered.container.querySelector('.morse-panel')).not.toBeNull()
     return rendered
@@ -259,6 +260,12 @@ describe('Issue #139: モールス入力の無操作での復帰', () => {
     fireEvent.click(
       Array.from(container.querySelectorAll('.tile')).find(
         (el) => el.getAttribute('aria-label') === 'その他',
+      ) as Element,
+    )
+    vi.advanceTimersByTime(1000)
+    fireEvent.click(
+      Array.from(container.querySelectorAll('.tile')).find(
+        (el) => el.getAttribute('aria-label') === '文字盤',
       ) as Element,
     )
     vi.advanceTimersByTime(1000)

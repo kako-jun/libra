@@ -63,7 +63,7 @@ export const EN: Record<keyof typeof JA, string> = {
   変えて: 'Change it',
   '変えてください。': 'Please change it.',
   '1字消す': 'Delete one letter',
-  確定: 'Send',
+  確定: 'Done',
   '返事 › その他': 'Reply › More',
   '返事 › その他 › その他': 'Reply › More › More',
   'その他 › 気持ち': 'More › Feelings',
@@ -678,8 +678,8 @@ export const EN: Record<keyof typeof JA, string> = {
     '{place}There is no builtin name {value}. Use one of {names}.',
   '{place}パネルが {count} 個あります。この画面に置けるパネルは {max} 個までです。固定の {fixed} マスと合わせて 8 マスまでです。':
     '{place}There are {count} panels. This screen can have up to {max} panels: 8 cells including the {fixed} fixed cells.',
-  '{place}パネルが {count} 個あります。この画面にはモールスの入口のマスも入るので、置けるパネルは {max} 個までです。':
-    '{place}There are {count} panels. This screen also holds the cell for Morse, so it can have up to {max} panels.',
+  '{place}パネルが {count} 個あります。この画面にはアプリが差し込むマスも {inserted} 個入るので、置けるパネルは {max} 個までです。':
+    '{place}There are {count} panels. This screen also holds {inserted} cells that the app inserts, so it can have up to {max} panels.',
   'ホームの画面（id が home の画面）がありません。ホームは必ず書きます。':
     'There is no home screen (the screen with id home). The home screen is required.',
   '{place}行き先の画面 {to} が、このファイルにありません。':
@@ -761,4 +761,33 @@ export const EN: Record<keyof typeof JA, string> = {
   'この画面はいっぱいです。固定のマスと合わせて {limit} マスまでなので、フレーズを足すには、どれかを削除してください。':
     'This screen is full. It can have up to {limit} cells including the fixed cells, so remove a phrase before you add one.',
   設定: 'Settings',
+  私の言葉: 'My words',
+  伝える: 'Tell',
+  定型文に登録: 'Save as a phrase',
+  読み上げる: 'Read aloud',
+  できた文: 'Your sentence',
+  登録する場所: 'Where to save',
+  'できた文をどうするか選んでください。': 'Choose what to do with your sentence.',
+  '定型文を置く画面を選んでください。': 'Choose the screen to put the phrase on.',
+  '「{label}」を{screen}に登録しました。': 'Saved "{label}" to {screen}.',
+  '文が空なので、登録できません。': 'The sentence is empty, so it cannot be saved.',
+  '文が長すぎるので、登録できません。登録できるのは {max} 字までです。':
+    'The sentence is too long to save. You can save up to {max} characters.',
+  '同じ文が{screen}にもうあるので、登録しません。':
+    'The same sentence is already in {screen}, so it is not saved again.',
+  '{screen}に空きマスが無いので、登録できません。':
+    '{screen} has no empty cell, so it cannot be saved there.',
+  '「はい」「いいえ」「戻る」と取り違えるので、この文は登録できません。':
+    'This sentence could be mistaken for Yes, No or Back, so it cannot be saved.',
+  '「緊急」を含む文は、緊急と取り違えるので登録できません。':
+    'A sentence with "Emergency" in it could be mistaken for an emergency, so it cannot be saved.',
+  '緊急の表示と同じ文は、登録できません。':
+    'A sentence that is the same as the emergency message cannot be saved.',
+  'パネルの検査を通らないので、登録できません。':
+    'It cannot be saved because the panels would not pass the check.',
+  '保存したパネルに誤りがあるので、登録できません。介助者に直してもらってください。':
+    'The saved panels have an error, so it cannot be saved. Ask your caregiver to fix them.',
+  '端末に保存できなかったので、登録できませんでした。': 'It could not be saved on this device.',
+  '空きマスのある画面がありません。介助者に「フレーズ」タブで空きを作ってもらってください。':
+    'No screen has an empty cell. Ask your caregiver to make room in the Phrases tab.',
 }
