@@ -6,7 +6,11 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { ICON_ASSETS } from '../../icons/registry'
 import { TILE_ICON_KEYS, isTileIconKey, type TileIconKey } from '../iconKeys'
 import { buildHomeMenu, buildMenu, buildPainIntensityMenu } from '../menus'
-import { DEFAULT_PHRASES, normalizePhraseSets, type Phrase, type PhraseGroup } from '../phrases'
+import { checkPanels } from '../panelTree'
+import { DEFAULT_PHRASES, treeWith, type LegacyPhrase } from './panelKit'
+
+type Phrase = LegacyPhrase
+type PhraseGroup = keyof typeof DEFAULT_PHRASES
 
 const CONVERTED_KEYS: TileIconKey[] = [
   'emergency',
@@ -189,7 +193,12 @@ describe('S7-03: ホーム・遷移項目の割り当てと phraseItems の受�
   })
 
   it('気持ち・あいさつ・まわり・聞きたいの「その他」の下には、もう「その他」は無い(1 段だけ)', () => {
-    for (const screen of ['feelingsMore', 'greetingsMore', 'surroundingsMore', 'questionsMore'] as const) {
+    for (const screen of [
+      'feelingsMore',
+      'greetingsMore',
+      'surroundingsMore',
+      'questionsMore',
+    ] as const) {
       const nav = buildMenu(screen, {}).find((i) => i.label === 'その他')
       expect(nav, screen).toBeUndefined()
     }
@@ -206,47 +215,45 @@ describe('S7-03: ホーム・遷移項目の割り当てと phraseItems の受�
 
   it('介助者が作った言葉は、id がシステム項目と同じ(back)でもアイコンを持たない(icon はフィールドで決める。#194)', () => {
     const items = buildMenu('discomfort', {
-      phrases: {
+      tree: treeWith({
         discomfort: [{ id: 'back', label: 'もどる風', text: 'もどる風です。' }],
-      },
+      }),
     })
     expect(items.find((i) => i.label === 'もどる風')?.icon).toBeUndefined()
   })
 
   it('介助者が作った言葉でも、icon フィールドがあればそのまま通る(id ではなくフィールド)', () => {
     const items = buildMenu('requests', {
-      phrases: {
-        moodRequest: [{ id: 'custom-1', label: 'トイレ風', text: 'トイレ風です。', icon: 'toilet' }],
-      },
+      tree: treeWith({
+        moodRequest: [
+          { id: 'custom-1', label: 'トイレ風', text: 'トイレ風です。', icon: 'toilet' },
+        ],
+      }),
     })
     expect(items.find((i) => i.id === 'custom-1')?.icon).toBe('toilet')
   })
 })
 
-describe('S7-04: 取り込み・保存値の検証(normalizePhraseSets)は icon をキーで判定する', () => {
-  it('正しいキーなら icon は残る', () => {
-    const out = normalizePhraseSets({
-      moodRequest: [{ id: 'a', label: 'あ', text: 'あです。', icon: 'toilet' }],
-    })
-    expect(out.moodRequest?.[0].icon).toBe('toilet')
-  })
-
-  it('不正な値なら icon だけが落ち、言葉は残る', () => {
-    const out = normalizePhraseSets({
-      moodRequest: [{ id: 'a', label: 'あ', text: 'あです。', icon: 'comfort' }],
-    })
-    expect(out.moodRequest).toHaveLength(1)
-    expect(out.moodRequest?.[0].icon).toBeUndefined()
-    expect(out.moodRequest?.[0].label).toBe('あ')
-  })
-
-  it('既定でアイコンの無いまとまり(気持ち)でも、正しいキーなら残る(normalizePhrase はキーだけで判定する)', () => {
-    const out = normalizePhraseSets({
+describe('S7-04: パネル定義の icon はアプリが知っている名前だけを描く(仕様 6.3)', () => {
+  it('知っている名前なら、項目に絵が付く', () => {
+    const tree = treeWith({
       feelings: [{ id: 'a', label: 'あ', text: 'あです。', icon: 'toilet' }],
     })
-    expect(out.feelings?.[0].icon).toBe('toilet')
+    expect(checkPanels(tree).warnings).toEqual([])
+    expect(buildMenu('feelingsMain', { tree }).find((i) => i.id === 'a')?.icon).toBe('toilet')
+  })
+
+  it('知らない名前は警告で、言葉は出し、絵だけ付けない', () => {
+    const tree = treeWith({
+      moodRequest: [{ id: 'a', label: 'あ', text: 'あです。', icon: 'comfort' }],
+    })
+    expect(checkPanels(tree).warnings.map((w) => w.code)).toEqual(['iconUnknown'])
+    const item = buildMenu('requests', { tree }).find((i) => i.id === 'a')
+    expect(item?.label).toBe('あ')
+    expect(item?.icon).toBeUndefined()
   })
 })
+
 describe('S7-05: 下の画面のラベル規則(globals.css の静的ピン)', () => {
   // フレーズタイルの絵はまだ 1 枚も採用されていないので、e2e のタイト画面検査
   // (checkTightScreenLabelsAndRing)では絵のあるフレーズタイルを実測できない。
@@ -279,4 +286,3 @@ describe('S7-05: 下の画面のラベル規則(globals.css の静的ピン)', (
     expect(body).toContain('height: min(1.9em, calc(100cqb - 3.55em))')
   })
 })
-

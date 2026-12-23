@@ -34,25 +34,17 @@ import dataSectionSrc from '../../DataSection.tsx?raw'
 import menusSrc from '../menus.ts?raw'
 import phrasesSrc from '../phrases.ts?raw'
 import guidanceSrc from '../guidance.ts?raw'
-import {
-  DEFAULT_PHRASES,
-  EMERGENCY_MESSAGE,
-  PAIN_PHRASE_GROUPS,
-  PHRASE_GROUPS,
-  PHRASE_GROUP_LABELS,
-  composePainText,
-  normalizePhraseSets,
-  phraseProblem,
-  type PainIntensity,
-  type PhraseGroup,
-} from '../phrases'
+import { EMERGENCY_MESSAGE, composePainText, phraseProblem, type PainIntensity } from '../phrases'
+import { PAIN_SCREENS, standardTree } from '../panelTree'
+import { phraseTargets } from '../../PhraseEditor'
+import { DEFAULT_PHRASES, LEGACY_GROUPS as PHRASE_GROUPS, standardPhrases } from './panelKit'
 import {
   PATIENT_SCREEN_IDS,
   SCREEN_GUIDANCE,
-  SCREEN_TITLES,
   URGENT_DETAIL_ITEMS,
   buildMenu,
   buildScreenBreadcrumb,
+  screenTitle,
   type ScreenId,
 } from '../menus'
 import {
@@ -78,9 +70,6 @@ const read = (file: string) => SOURCES[file]
 const endsWithKuten = (s: string) => s.endsWith('。')
 const LABEL_END = /[。、．，.,！!？?]$/
 
-/** 旧既定の昇格を明示して使う(normalizePhraseSets の既定は昇格しない) */
-const upgradeLegacy = (input: unknown) => normalizePhraseSets(input, true)
-
 function legacy(text: string): string {
   return text.replace(/。$/, '')
 }
@@ -99,121 +88,6 @@ describe('Issue #46 EMERGENCY_MESSAGE は単一の正本', () => {
       expect(read(file), file).not.toContain('緊急です。来てください')
     }
     expect(read('lib/phrases.ts').match(/緊急です。来てください/g)?.length).toBe(1)
-  })
-})
-
-describe('Issue #46 normalizePhraseSets: 旧既定の昇格', () => {
-  const allLegacy = Object.fromEntries(
-    PHRASE_GROUPS.map((g) => [g, DEFAULT_PHRASES[g].map((p) => ({ ...p, text: legacy(p.text) }))]),
-  )
-
-  it('全グループの旧既定(句点なし)が、新既定へ昇格する(label/tone/idは保たれる)', () => {
-    const result = upgradeLegacy(allLegacy)
-    for (const g of PHRASE_GROUPS) expect(result[g]).toEqual(DEFAULT_PHRASES[g])
-  })
-
-  it('昇格しても label と tone は保存値のまま(label だけ書き換えた既定は label を保つ)', () => {
-    const result = upgradeLegacy({
-      discomfort: [{ id: 'suffering', label: 'つらい', text: '苦しいです', tone: 'urgent' }],
-    })
-    expect(result.discomfort).toEqual([
-      { id: 'suffering', label: 'つらい', text: '苦しいです。', tone: 'urgent' },
-    ])
-  })
-
-  it('既に新既定のものはそのまま', () => {
-    const result = upgradeLegacy({ discomfort: DEFAULT_PHRASES.discomfort })
-    expect(result.discomfort).toEqual(DEFAULT_PHRASES.discomfort)
-  })
-
-  it('書き換え済み(句点を除いても既定と違う)は据え置き', () => {
-    const rewritten = [
-      { id: 'suffering', label: '苦しい', text: '苦しいです、助けて' },
-      { id: 'phlegm', label: '痰', text: '痰を取ってほしいです！' },
-      { id: 'reposition', label: '向き', text: '' + '体の向きを変えたいです。。' },
-      { id: 'toilet', label: 'トイレ', text: 'トイレ' },
-    ]
-    expect(upgradeLegacy({ discomfort: rewritten }).discomfort).toEqual(rewritten)
-  })
-
-  it('旧既定の文面でも、別グループの id なら不変(同グループ・同id の既定が無い)', () => {
-    // 'hot' は discomfortOther の id。discomfort には無い
-    const other = [{ id: 'hot', label: '暑い', text: '暑いです' }]
-    expect(upgradeLegacy({ discomfort: other }).discomfort).toEqual(other)
-    // 同じ id で別グループの既定文(discomfortOther の hot)を moodRequest に置いても不変
-    const crossText = [{ id: 'fine', label: '大丈夫', text: '寒いです' }]
-    expect(upgradeLegacy({ moodRequest: crossText }).moodRequest).toEqual(crossText)
-  })
-
-  it('未知 id(カスタム)は旧既定と同じ文面でも不変', () => {
-    const custom = [
-      { id: 'c1', label: '苦しい', text: '苦しいです' },
-      { id: 'xyz', label: 'ありがとう', text: 'ありがとう' },
-    ]
-    expect(upgradeLegacy({ discomfort: custom }).discomfort).toEqual(custom)
-  })
-
-  it('別グループ・同 id の既定の文が別の文なら、自グループの既定とも違うので不変', () => {
-    const edited = [{ id: 'head', label: '頭', text: '頭が痛いです' + '!' }]
-    expect(upgradeLegacy({ painLocation: edited }).painLocation).toEqual(edited)
-  })
-
-  it('取り込みJSON(parseSettingsJson)経由でも同じに昇格し、書き換え済みは据え置き', () => {
-    const json = JSON.stringify({
-      app: 'libra',
-      version: 1,
-      phrases: {
-        discomfort: [
-          { id: 'suffering', label: '苦しい', text: '苦しいです', tone: 'urgent' },
-          { id: 'toilet', label: 'トイレ', text: 'お手洗いに行きたい' },
-        ],
-      },
-    })
-    const parsed = parseSettingsJson(json, DEFAULT_SETTINGS)
-    expect(parsed).not.toBeNull()
-    expect(parsed!.phrases.discomfort).toEqual([
-      { id: 'suffering', label: '苦しい', text: '苦しいです。', tone: 'urgent' },
-      { id: 'toilet', label: 'トイレ', text: 'お手洗いに行きたい' },
-    ])
-  })
-
-  it('冪等: 2回かけても1回と同じ', () => {
-    const once = upgradeLegacy(allLegacy)
-    expect(upgradeLegacy(once)).toEqual(once)
-    const mixed = {
-      discomfort: [
-        { id: 'suffering', label: 'a', text: '苦しいです' },
-        { id: 'zzz', label: 'b', text: '苦しいです' },
-      ],
-    }
-    const m1 = upgradeLegacy(mixed)
-    expect(upgradeLegacy(m1)).toEqual(m1)
-  })
-
-  it('空文字・非文字列・null/undefined・custom id が混ざっても落ちず、壊れた項目だけ捨てる', () => {
-    const input = {
-      discomfort: [
-        null,
-        undefined,
-        42,
-        'str',
-        { id: 'suffering', label: 'x', text: '' },
-        { id: 'phlegm', label: 'x', text: 5 },
-        { id: 7, label: 'x', text: 'y' },
-        { id: 'toilet', label: null, text: 'y' },
-        { id: 'reposition', label: 'x', text: '体の向きを変えたいです' },
-      ],
-      moodRequest: undefined,
-      feelings: null,
-    }
-    let result: ReturnType<typeof normalizePhraseSets> = {}
-    expect(() => {
-      result = upgradeLegacy(input)
-    }).not.toThrow()
-    expect(result.discomfort?.map((p) => p.id)).toEqual(['suffering', 'reposition'])
-    expect(result.discomfort?.[0].text).toBe('') // 空文字は昇格しない
-    expect(result.discomfort?.[1].text).toBe('体の向きを変えたいです。')
-    expect(upgradeLegacy(undefined)).toEqual({})
   })
 })
 
@@ -245,8 +119,8 @@ describe('Issue #46 composePainText', () => {
 
   it('既定の痛み場所は全て「痛いです。」を含み、強さ込みの文が句点で終わる', () => {
     // 胸(painLocation)と細かい部位 30 か所(まとまりごとのグループ)の全部(#203 段階 5)
-    for (const group of PAIN_PHRASE_GROUPS) {
-      for (const p of DEFAULT_PHRASES[group]) {
+    for (const group of PAIN_SCREENS) {
+      for (const p of standardPhrases(group)) {
         const out = composePainText(p.text, 'very')
         expect(out, `${group}/${p.id}`).toContain('とても痛いです')
         expect(endsWithKuten(out), `${group}/${p.id}`).toBe(true)
@@ -269,18 +143,16 @@ describe('Issue #46 phraseProblem', () => {
     '緊急です.来てください.',
   ]
   it.each(emergencyLike)('緊急文と同一視して拒否: 「%s」', (text) => {
-    expect(phraseProblem({ id: 'a', label: 'テスト', text }, 'ja')).toBe(
-      '緊急の表示と同じ文は使えません。',
-    )
+    expect(phraseProblem({ label: 'テスト', text }, 'ja')).toBe('緊急の表示と同じ文は使えません。')
   })
 
   it('通常文は許可され、句点の有無で結果が変わらない', () => {
     for (const text of ['苦しいです', '苦しいです。', '苦しいです、助けて', 'ありがとう。']) {
-      expect(phraseProblem({ id: 'a', label: 'ラベル', text }, 'ja')).toBeNull()
+      expect(phraseProblem({ label: 'ラベル', text }, 'ja')).toBeNull()
     }
     for (const base of ['苦しいです', '来てください', '緊急です', '緊急です。来て']) {
-      const a = phraseProblem({ id: 'a', label: 'L', text: base }, 'ja')
-      const b = phraseProblem({ id: 'a', label: 'L', text: `${base}。` }, 'ja')
+      const a = phraseProblem({ label: 'L', text: base }, 'ja')
+      const b = phraseProblem({ label: 'L', text: `${base}。` }, 'ja')
       expect(b).toBe(a)
     }
   })
@@ -293,11 +165,11 @@ describe('Issue #46 phraseProblem', () => {
 
   it('理由の文は句点で終わる', () => {
     const reasons = [
-      phraseProblem({ id: 'a', label: '', text: 'x' }, 'ja'),
-      phraseProblem({ id: 'a', label: 'x', text: ' ' }, 'ja'),
-      phraseProblem({ id: 'a', label: 'はい', text: 'x' }, 'ja'),
-      phraseProblem({ id: 'a', label: '緊急ボタン', text: 'x' }, 'ja'),
-      phraseProblem({ id: 'a', label: 'x', text: EMERGENCY_MESSAGE }, 'ja'),
+      phraseProblem({ label: '', text: 'x' }, 'ja'),
+      phraseProblem({ label: 'x', text: ' ' }, 'ja'),
+      phraseProblem({ label: 'はい', text: 'x' }, 'ja'),
+      phraseProblem({ label: '緊急ボタン', text: 'x' }, 'ja'),
+      phraseProblem({ label: 'x', text: EMERGENCY_MESSAGE }, 'ja'),
     ]
     for (const r of reasons) {
       expect(r).not.toBeNull()
@@ -385,7 +257,7 @@ describe('Issue #46 文言の規則(静的検査)', () => {
 
   it('メニュー項目の label・detail 以外のラベル(画面名・グループ名・パンくず・緊急詳細)に句読点がない', () => {
     const labels: string[] = []
-    for (const screen of Object.keys(SCREEN_TITLES) as ScreenId[]) {
+    for (const screen of PATIENT_SCREEN_IDS as ScreenId[]) {
       for (const item of buildMenu(screen, {
         morseEnabled: true,
         pain: { label: '胸', text: '胸が痛いです。' },
@@ -393,9 +265,12 @@ describe('Issue #46 文言の規則(静的検査)', () => {
         labels.push(item.label)
         if (item.preview) expect(item.preview.endsWith('。')).toBe(false)
       }
-      labels.push(SCREEN_TITLES[screen], ...buildScreenBreadcrumb(screen).map((item) => item.title))
+      labels.push(screenTitle(screen), ...buildScreenBreadcrumb(screen).map((item) => item.title))
     }
-    labels.push(...Object.values(PHRASE_GROUP_LABELS), ...URGENT_DETAIL_ITEMS.map((i) => i.label))
+    labels.push(
+      ...phraseTargets(standardTree('ja')).map((n) => n.path),
+      ...URGENT_DETAIL_ITEMS.map((i) => i.label),
+    )
     // タブ名・アクションラベル(App.tsx の CAREGIVER_TABS)
     const app = read('App.tsx')
     const tabs = app.match(/CAREGIVER_TABS = \[([\s\S]*?)\] as const/)?.[1] ?? ''
@@ -406,7 +281,7 @@ describe('Issue #46 文言の規則(静的検査)', () => {
 
   it('伝達メッセージ(message アクションの text)は全て「。」で終わる(はい/いいえ/続けて等)', () => {
     const texts: string[] = []
-    for (const screen of Object.keys(SCREEN_TITLES) as ScreenId[]) {
+    for (const screen of PATIENT_SCREEN_IDS as ScreenId[]) {
       for (const item of buildMenu(screen)) {
         const a = item.action as { type: string; text?: string }
         if (a.type === 'message' && typeof a.text === 'string') texts.push(a.text)

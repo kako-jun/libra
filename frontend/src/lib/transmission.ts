@@ -5,7 +5,7 @@
 // 正本: docs/requirements.md §3, §4 / Issue #76, #108, #120, #123, #125, #203
 
 import {
-  PARENT_SCREEN,
+  parentScreen,
   transmissionTone,
   type ActionId,
   type MenuItem,
@@ -383,8 +383,14 @@ function repeatTransmission(state: TransmissionState): TransitionResult {
 /**
  * メニュー項目のアクションを実行する遷移。従来の App の runAction と同じ分岐・同じ順序。
  * item は表示中メニューの項目(並びの正本は lib/menus.ts の buildMenu)。
+ * parentOf は「戻る」の行き先を決める関数。App は、表示中のパネル定義の木から決める
+ * (Issue #239 段 2。省略時は表示言語の標準ツリー)
  */
-export function runMenuAction(state: TransmissionState, item: MenuItem): TransitionResult {
+export function runMenuAction(
+  state: TransmissionState,
+  item: MenuItem,
+  parentOf: (screen: ScreenId) => ScreenId = (screen) => parentScreen(screen),
+): TransitionResult {
   const action: ActionId = item.action
   switch (action.type) {
     case 'emergency': {
@@ -405,11 +411,15 @@ export function runMenuAction(state: TransmissionState, item: MenuItem): Transit
       // 痛みの強さは、場所を選んだ画面へ戻る(胸なら痛い場所、細かい部位ならまとまりの画面。
       // #203 段階 5)。選んだ画面が分からないときは静的な親へ戻る
       const painFrom = current === 'painIntensity' ? state.painChoice?.from : undefined
-      const parent = current === 'home' ? 'home' : (painFrom ?? PARENT_SCREEN[current])
+      const parent = current === 'home' ? 'home' : (painFrom ?? parentOf(current))
       return goToScreen(state, parent)
     }
     case 'navigate': {
       return goToScreen(state, action.screen)
+    }
+    case 'empty': {
+      // パネル定義の空きマス。押しても何も起きない(仕様 6.2)
+      return result(state, [], false)
     }
     case 'message': {
       // 赤い定型文(tone: 'urgent')は、押すと緊急に合流する(#203)。伝達欄は変えない

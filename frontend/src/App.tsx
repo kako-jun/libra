@@ -11,8 +11,10 @@ import {
 import {
   buildMenu,
   buildScreenBreadcrumb,
+  isScanStop,
   letterRows,
-  PARENT_SCREEN,
+  parentScreen,
+  type MenuItem,
   screenGuidance,
   screenTitle,
   type PainChoice,
@@ -20,12 +22,19 @@ import {
   transmissionTone,
   type Tone,
 } from './lib/menus'
-import { detectLocale, locale as localeSignal, setLocale, speechLang, t, tx } from './lib/i18n'
+import {
+  detectLocale,
+  locale as localeSignal,
+  setLocale,
+  speechLang,
+  t,
+  tx,
+  type Locale,
+} from './lib/i18n'
 import { computeBusy, registerAppBusy } from './lib/appBusy'
 import { press, resync, startScan, tick, type ScanConfig, type ScanState } from './lib/scan'
 import {
   loadSettings,
-  phraseSetsForLocale,
   resetSettingsSection,
   saveSettings,
   type Settings,
@@ -50,6 +59,14 @@ import { clearPhoto, fileToPhotoDataUrl, loadPhoto, savePhoto } from './lib/phot
 import { fetchUsageCount } from './lib/appInfo'
 import { createSwitchInput } from './lib/switchInput'
 import { emergencyMessage } from './lib/phrases'
+import {
+  clearSavedPanels,
+  loadSavedPanels,
+  saveSavedPanel,
+  treeFor,
+  type SavedPanels,
+} from './lib/panelTree'
+import type { MasumelDoc } from './lib/masumel'
 import { EMERGENCY_REPEAT_MS, canVibrate, playFeedback, type FeedbackEvent } from './lib/feedback'
 import { MORSE_MAX_HOLD_MS, createMorseInput } from './lib/morseInput'
 import {
@@ -85,6 +102,16 @@ import {
 } from './lib/transmission'
 
 export { emergencyReleasedMessage } from './lib/transmission'
+
+/** スキャンの枠が止まる項目の数(空きマスを除く)。無入力の周回の数え方に使う */
+const scanStopCount = (items: readonly MenuItem[]): number => items.filter(isScanStop).length
+
+/**
+ * スキャンの状態を表示中メニューに合わせる。メニューが縮んで(モールスを切ったなど)カーソルを末尾へ寄せた先が
+ * 空きマスなら、前へ戻っていちばん近い止まれる項目に置く(枠を空きマスに止めない)
+ */
+const resyncToMenu = (state: ScanState, items: readonly MenuItem[]): ScanState =>
+  resync(state, items.length, (i) => (items[i] ? isScanStop(items[i]) : false))
 
 /** 案内を短縮形にする画面(globals.css の低い/狭い画面のブレークポイントと同じ) */
 const COMPACT_NOTES_QUERY = '(max-height: 500px), (max-width: 480px)'
@@ -163,6 +190,14 @@ export default function App() {
   const showDevNumbers = new URLSearchParams(window.location.search).has('dev')
 
   const [settings, setSettings] = createSignal<Settings>(loadSettings())
+  // Issue #239 段 2: 利用者のパネル定義(言語ごと。保存キー `libra:panels`)。無い言語は標準ツリーを使う
+  // 保存した値が検査を通らず、標準ツリーで開いている言語(rejectedPanels)は、介助者メニューの「使用準備」と
+  // 「データ」タブに、直すまで出し続ける(その言語を保存し直すか、フレーズタブで初期値に戻すと消える)
+  const initialPanels = loadSavedPanels()
+  const [savedPanels, setSavedPanels] = createSignal<SavedPanels>(initialPanels.saved)
+  const [rejectedPanels, setRejectedPanels] = createSignal<readonly Locale[]>(
+    initialPanels.rejected,
+  )
 
   // Issue #208: 言語。保存済みの選択があればそれ、無ければ端末の言語から決める。
   // 以後は設定の locale が変わるたびに追従する(介助者メニューの言語切替が updateSettings で保存する)
@@ -394,11 +429,14 @@ export default function App() {
 
   // 表示中メニューはここでしか作らない。スキャン状態・レンダリングの双方が
   // 必ずこの同じ配列を参照することで、カーソルと項目のずれを防ぐ。
+  // 表示中のパネル定義(表示言語のもの)。画面の言葉・並び・「戻る」の行き先・題は、ここから決める
+  const activeTree = createMemo(() => treeFor(savedPanels(), localeSignal()))
+  const parentOf = (id: ScreenId) => parentScreen(id, activeTree(), localeSignal())
   const currentMenu = createMemo(() =>
     buildMenu(screen(), {
       emergencyDetails: emergencyDetails(),
       letterRow: letterRow(),
-      phrases: phraseSetsForLocale(settings(), localeSignal()),
+      tree: activeTree(),
       locale: localeSignal(),
       morseEnabled: settings().morseEnabled,
       pain: painChoice(),
@@ -458,14 +496,19 @@ export default function App() {
     if (screen() === 'painIntensity' && painChoice()) {
       return t('{label}の痛みの強さを選んでください。', { label: painChoice()?.label ?? '' })
     }
-    return screenGuidance(screen())
+    return screenGuidance(screen(), activeTree(), localeSignal())
   })
   const screenBreadcrumb = createMemo(() =>
-    buildScreenBreadcrumb(screen(), {
-      painLabel: painChoice()?.label,
-      painFrom: painChoice()?.from,
-      letterRowLabel: letterRows()[letterRow()]?.name,
-    }),
+    buildScreenBreadcrumb(
+      screen(),
+      {
+        painLabel: painChoice()?.label,
+        painFrom: painChoice()?.from,
+        letterRowLabel: letterRows()[letterRow()]?.name,
+      },
+      activeTree(),
+      localeSignal(),
+    ),
   )
 
   // Issue #47: 通常画面の格子はビューポートの縦横だけで決まる固定格子(gridLayout.ts)。
@@ -726,8 +769,8 @@ export default function App() {
             const first = buildMenu(effect.screen, {
               emergencyDetails: emergencyDetails(),
               letterRow: letterRow(),
-              phrases: phraseSetsForLocale(settings(), localeSignal()),
-      locale: localeSignal(),
+              tree: activeTree(),
+              locale: localeSignal(),
               morseEnabled: settings().morseEnabled,
               pain: painChoice(),
             })[0]
@@ -803,6 +846,27 @@ export default function App() {
     const next = resetSettingsSection(settings(), section)
     saveSettings(next)
     setSettings(next)
+  }
+
+  // Issue #239 段 2: 利用者のパネル定義を、言語ごとに保存して反映する。保存できなければ false(今の定義は変わらない)。
+  // doc が null なら、その言語の保存を消す(標準ツリーに戻す)。保存は、保存キーの生の値のその言語だけを
+  // 書き換える(検査を通らずに使っていない、ほかの言語の値を消さない)
+  const replacePanels = (loc: Locale, doc: MasumelDoc | null): boolean => {
+    if (!saveSavedPanel(loc, doc)) return false
+    const next: SavedPanels = { ...savedPanels() }
+    if (doc) next[loc] = doc
+    else delete next[loc]
+    setSavedPanels(next)
+    setRejectedPanels((current) => current.filter((l) => l !== loc))
+    return true
+  }
+  // フレーズタブの「初期値に戻す」: すべての言語のパネル定義を標準ツリーに戻す(旧: 設定の phrases・phrasesEn を戻した)。
+  // 保存キーを消せなければ false(今の定義は変わらない)
+  const resetPanels = (): boolean => {
+    if (!clearSavedPanels()) return false
+    setSavedPanels({})
+    setRejectedPanels([])
+    return true
   }
 
   const updateSettings = (patch: Partial<Settings>) => {
@@ -891,7 +955,7 @@ export default function App() {
   }
 
   const runAction = (item: ReturnType<typeof currentMenu>[number]) => {
-    applyTransition(runMenuAction(txState(), item))
+    applyTransition(runMenuAction(txState(), item, parentOf))
   }
 
   const activateIndex = (index: number) => {
@@ -917,7 +981,7 @@ export default function App() {
       return
     }
     const itemCount = currentMenu().length
-    const resynced = resync(scanState(), itemCount)
+    const resynced = resyncToMenu(scanState(), currentMenu())
     const result = press(resynced, itemCount, now, scanConfig(), target?.index)
     setScanState(result.state)
     if (result.activatedIndex === null) return
@@ -936,7 +1000,7 @@ export default function App() {
   }>({
     getConfig: () => ({ minHoldMs: settings().minHoldMs, activateOn: settings().activateOn }),
     snapshot: () => {
-      const index = resync(scanState(), currentMenu().length).index
+      const index = resyncToMenu(scanState(), currentMenu()).index
       return { index, screen: screen(), itemId: currentMenu()[index]?.id }
     },
     onActivate: (target) => handleSwitchOn(Date.now(), target),
@@ -1039,8 +1103,11 @@ export default function App() {
       if (!caregiverMenuOpen() && screen() !== 'morse') {
         const now = Date.now()
         const items = currentMenu()
-        const previous = resync(scanState(), items.length)
-        const next = tick(previous, items.length, now, scanConfig())
+        const previous = resyncToMenu(scanState(), items)
+        // 空きマス(パネル定義の empty)は飛ばす(isScanStop)。周回も、枠が止まる項目の数で数える
+        const next = tick(previous, items.length, now, scanConfig(), (i) =>
+          items[i] ? isScanStop(items[i]) : false,
+        )
         if (next !== scanState()) {
           setScanState(next)
         }
@@ -1051,7 +1118,7 @@ export default function App() {
           // 下位画面で入力がないまま規定の周回数を回ったらホームへ戻す(ホーム・モールスは数えない)
           if (screen() !== 'home') {
             // 押している間は数えない(離して決定・押下時間の下限で押したままの操作を、復帰で捨てない)
-            const lap = applyIdleLap(txState(), items.length, heldInputs.size > 0)
+            const lap = applyIdleLap(txState(), scanStopCount(items), heldInputs.size > 0)
             applyTransition(lap)
             if (lap.returnedHome) {
               // 遷移が先頭項目(ホームの緊急)の読み上げまで行う。古い画面の項目は読まない
@@ -1105,7 +1172,7 @@ export default function App() {
       ? 0
       : lapProgress({
           steps: idleSteps,
-          itemCount: currentMenu().length,
+          itemCount: scanStopCount(currentMenu()),
           resetAt: idleResetAt,
           nextAdvanceAt: scanState().nextAdvanceAt,
           intervalMs: scanConfig().intervalMs,
@@ -1571,7 +1638,9 @@ export default function App() {
           '--cols': String(gridLayout().cols),
           '--rows': String(gridLayout().rows),
         }}
-        aria-label={t('{title}のパネル', { title: screenTitle(screen()) })}
+        aria-label={t('{title}のパネル', {
+          title: screenTitle(screen(), activeTree(), localeSignal()),
+        })}
         ref={(el) => {
           gridBoardEl = el
         }}
@@ -1652,6 +1721,10 @@ export default function App() {
           updateSettings={updateSettings}
           resetSection={resetSection}
           replaceSettings={replaceSettings}
+          panelTree={activeTree}
+          replacePanels={replacePanels}
+          resetPanels={resetPanels}
+          rejectedPanels={rejectedPanels}
           behaviorNotes={behaviorNotes}
           wakeLockStatus={wakeLockStatus}
           offlineReadyStatus={offlineReadyStatus}

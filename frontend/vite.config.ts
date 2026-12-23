@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, searchForWorkspaceRoot, type Plugin } from 'vite'
 import solidPlugin from 'vite-plugin-solid'
 import { releaseDate } from './scripts/release-date.mjs'
+import { masumelStandardCheckPlugin, masumelYamlPlugin } from './scripts/masumel-yaml-plugin.mjs'
 
 // Issue #146: 介助者メニュー「このアプリ」に出す日付(公開版の最後の変更日。日本時間)を埋め込む
 const lastChangeDate = releaseDate(fileURLToPath(new URL('.', import.meta.url)))
@@ -22,11 +23,17 @@ const fontLicensePlugin: Plugin = {
 }
 
 export default defineConfig({
-  plugins: [solidPlugin(), fontLicensePlugin],
+  // masumelStandardCheckPlugin: ビルドの始めに標準ツリーを検査し、だめならビルドを止める(Issue #239 段 2)
+  plugins: [solidPlugin(), fontLicensePlugin, masumelYamlPlugin(), masumelStandardCheckPlugin()],
   define: {
     __RELEASE_DATE__: JSON.stringify(lastChangeDate),
   },
   build: {
     target: 'esnext',
+  },
+  server: {
+    // 標準ツリーの YAML は frontend の外(リポジトリ直下の docs/masumel)にある(Issue #239 段 2)。
+    // 開発サーバーがそのファイルを配れるよう、読める場所に足す
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../docs/masumel'] },
   },
 })

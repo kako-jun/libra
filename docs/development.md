@@ -63,8 +63,8 @@ E2E_CONCURRENCY=1 npm run e2e:layout      # 検査内の画面サイズ並列を
 全 PR で全 e2e を回す運用は、検査が増えると待ちで破綻する（layout は直列で約 24 分かかっていた）。そこで 2 つの層に分ける（定義は `.github/workflows/ci.yml` の `changes` ジョブ）。
 
 - **速い層**（コードに触る PR）: tsc・単体テスト・build・backend と、e2e の要点（`e2e (fast <種類>)`。緊急の保持と戻り・パンくず・オフライン/PWA 更新・伝達欄とパンくずの配置・緊急の面。各検査の `fast: true`）。offline の fast 範囲は `license-offline`・`plain`・`cf`・`404dot`・`install-5xx` の 5 本で、素の静的配信・Cloudflare Pages 相当・ドットファイル404環境の 3 パターンの reload / ディープリンクと、install 時 5xx で旧版が生き残ること、ライセンスのオフライン表示を含む（offline は全部が要点なので、全部の層と実質同じ）。
-- **全部の層**（今の全検査。`e2e (offline|navigation|layout-1..5|theme|font)`）: 次のどれか。main への push／毎晩 3:00（日本時間）の schedule／手動実行（workflow_dispatch）／PR に `full-e2e` ラベル／PR が `frontend/src`（単体テスト・md 以外）・`frontend/e2e`・`frontend/public`・`frontend/scripts`・`index.html`・`frontend/` 直下の設定ファイル（`*.json`・`*.ts`・`*.mjs` など。tsconfig・vite・vitest 設定、package.json/lock）・workflow に触れる。緊急機能のレイアウトは安全に直結するので判定は広め。
-- **docs・台帳だけの PR**（`docs/`・`*.md`・LICENSE のみ）: e2e も tsc も回さない。ただし `docs/masumel/`（画面とパネルの標準ツリーの YAML）に触れる PR はコードに触る PR と同じ扱い（速い層）にする。標準ツリーとコードの一致は単体テスト `masumelStandard.test.ts` が縛るので、YAML だけを手で直した PR でも単体テストを回して食い違いを落とすため。
+- **全部の層**（今の全検査。`e2e (offline|navigation|layout-1..5|theme|font)`）: 次のどれか。main への push／毎晩 3:00（日本時間）の schedule／手動実行（workflow_dispatch）／PR に `full-e2e` ラベル／PR が `frontend/src`（単体テスト・md 以外）・`frontend/e2e`・`frontend/public`・`frontend/scripts`・`index.html`・`frontend/` 直下の設定ファイル（`*.json`・`*.ts`・`*.mjs` など。tsconfig・vite・vitest 設定、package.json/lock）・workflow・`docs/masumel/`（画面とパネルの標準ツリーの YAML。アプリに同梱する本人画面の言葉と並びの正本なので、画面のコードと同じく全部の e2e を回す。Issue #239 段 2）に触れる。緊急機能のレイアウトは安全に直結するので判定は広め。
+- **docs・台帳だけの PR**（`docs/`・`*.md`・LICENSE のみ）: e2e も tsc も回さない。`docs/masumel/` は docs の下だが、この扱いではなく全部の層になる（上の項目）。YAML だけを手で直した PR でも、ビルドの検査（`masumelStandardCheckPlugin`）・単体テスト（`panelTree.test.ts` が、検査に通ることと書き出しの形がそろっていることを縛る）・全部の e2e を回して壊れを落とすため。
 
 layout の分割は `E2E_SHARD=i/N`。各検査の `weight`（ローカル実測の所要秒）で、重い順にいま最も軽い分割へ入れる貪欲法（`lib.mjs` の `assignShards`）。入力だけで決まるので、どのジョブでも同じ割り当てになる。重い 3 検査（`font-size-monotonic`・`message-panel-fixed`・`home-grid`）は、画面サイズごとに独立なので検査の中で 3 並列（`mapLimit`）にしている。検査の本数・基準・失敗メッセージは直列のときと同じ。
 

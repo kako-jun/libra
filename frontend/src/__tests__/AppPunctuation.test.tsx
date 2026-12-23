@@ -17,6 +17,7 @@ import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import App from '../App'
 import * as offlineReadyModule from '../lib/offlineReady'
 import { EMERGENCY_MESSAGE } from '../lib/phrases'
+import { savePanels } from '../lib/__tests__/panelKit'
 
 const HEAD_HOLD_MS = 2000
 const INTERVAL_MS = 1500
@@ -178,20 +179,15 @@ describe('Issue #46 句読点(App 結合)', () => {
     }
   })
 
-  it('保存済みの旧既定は新既定で伝わり、書き換え済み・カスタムの保存データは書き換わらない', () => {
-    window.localStorage.setItem(
-      'libra',
-      JSON.stringify({
-        voiceMode: 'full',
-        phrases: {
-          discomfort: [
-            { id: 'suffering', label: '苦しい', text: '苦しいです', tone: 'urgent' },
-            { id: 'phlegm', label: '痰', text: '痰をとって' },
-            { id: 'my1', label: '水', text: '水がほしいです' },
-          ],
-        },
-      }),
-    )
+  it('保存したパネル定義の文は、句点の有無も書き換えずにそのまま伝わる', () => {
+    window.localStorage.setItem('libra', JSON.stringify({ voiceMode: 'full' }))
+    savePanels({
+      discomfort: [
+        { id: 'suffering', label: '苦しい', text: '苦しいです', tone: 'urgent' },
+        { id: 'phlegm', label: '痰', text: '痰をとって' },
+        { id: 'my1', label: '水', text: '水がほしいです' },
+      ],
+    })
     const { container } = render(() => <App />)
     selectByLabel(container, '不快')
     // 赤い「苦しい」は伝達欄ではなく緊急の帯(伝えた状態)に入る(#203)。伝える文の句読点は表示に出ない

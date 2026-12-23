@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@solidjs/testing-library'
 import App from '../App'
 import PhraseEditor from '../PhraseEditor'
+import { standardTree } from '../lib/panelTree'
 import { buildMenu, type ScreenId } from '../lib/menus'
-import { DEFAULT_SETTINGS } from '../lib/settings'
 import {
   breadcrumb,
   isEmergency,
@@ -108,7 +108,11 @@ describe('S6-03: 新しい画面の言葉は §2 の文が伝わり、緊急帯�
     // 聞きたい(伝える文は「〜ですか？」)
     { path: ['その他', '聞きたい'], label: 'いま何時', text: 'いま何時ですか？' },
     { path: ['その他', '聞きたい'], label: '家族はいつ来る', text: '家族はいつ来ますか？' },
-    { path: ['その他', '聞きたい', 'その他'], label: '検査の結果', text: '検査の結果はどうですか？' },
+    {
+      path: ['その他', '聞きたい', 'その他'],
+      label: '検査の結果',
+      text: '検査の結果はどうですか？',
+    },
     { path: ['その他', '聞きたい', 'その他'], label: 'ここはどこ', text: 'ここはどこですか？' },
   ]
 
@@ -183,17 +187,18 @@ describe('S6-05: 新しい言葉はすべてホームから 4 回以内で届く
 describe('S6-06: フレーズ編集の対象に新しい 6 グループが出る', () => {
   it('PhraseEditor のラジオに feelingsMore・greetingsMore・surroundings・surroundingsMore・questions・questionsMore がある', () => {
     const { container } = render(() => (
-      <PhraseEditor settings={DEFAULT_SETTINGS} updateSettings={() => {}} />
+      <PhraseEditor tree={standardTree('ja')} locale="ja" replaceTree={() => true} />
     ))
     const values = Array.from(
       container.querySelectorAll<HTMLInputElement>('input[name="phrase-target"]'),
     ).map((el) => el.value)
+    // 値は画面の id(Issue #239 段 2。まわり・聞きたいの本体の画面は surroundingsMain・questionsMain)
     for (const group of [
       'feelingsMore',
       'greetingsMore',
-      'surroundings',
+      'surroundingsMain',
       'surroundingsMore',
-      'questions',
+      'questionsMain',
       'questionsMore',
     ]) {
       expect(values, group).toContain(group)

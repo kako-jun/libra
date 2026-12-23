@@ -1,54 +1,52 @@
-// 画面ごとの項目定義。ホーム以外の通常下位画面は「先頭=戻る、2番目=緊急」、
-// 緊急詳細は「先頭=戻る、緊急項目なし」を構造で保証するビルダー。副作用は持たない。
-// 正本: docs/requirements.md §2, §4
+// 本人画面の項目の組み立て。副作用は持たない。
+// 画面の言葉と並びはパネル定義(形式 masumel/1。Issue #239 段 2)から作る。パネル定義は、介助者が
+// 保存したもの(lib/panelTree.ts の `libra:panels`)か、同梱の標準ツリー(docs/masumel/libra-standard.{ja,en}.yaml)。
+// ここでは、読み込んだパネル定義に固定マスと、設定で出る項目を差し込む:
+// - ホーム: 先頭に 緊急・もう一度・はい・いいえ(位置と時間は構造で守る)
+// - ホーム以外の画面: 先頭に 戻る・緊急
+// - ホームの「その他」: モールスを使う設定のときだけ、パネルの後ろにモールスの入口
+// 中身をアプリが作る画面(緊急の詳細・緊急を解除・痛みの強さ・文字盤の行と文字・モールス)は、ここで組み立てる。
+// 正本: docs/requirements.md §2, §4 / docs/menu-tree.md
 
 import { currentLocale, t, tx, type Locale } from './i18n'
+import { PAIN_INTENSITY_WORDS, composePainText, type PainIntensity } from './phrases'
+import type { MasumelDoc, PanelDef, ScreenDef } from './masumel'
 import {
-  PAIN_INTENSITY_WORDS,
-  PAIN_PHRASE_GROUPS,
-  composePainText,
-  phrasesFor,
-  type PainIntensity,
-  type PhraseGroup,
-  type PhraseSets,
-} from './phrases'
+  HOME_OTHER_SCREEN,
+  SUPPORTED_BUILTINS,
+  findScreen,
+  standardTree,
+  treeParents,
+} from './panelTree'
+import { isTileIconKey } from './iconKeys'
 
 export type Tone = 'neutral' | 'urgent'
 
-export type ScreenId =
-  | 'home'
-  | 'urgentDetail'
-  | 'emergencyRelease'
-  | 'discomfort'
-  | 'discomfortOther'
-  | 'discomfortMore'
-  | 'painLocation'
-  | 'painHead'
-  | 'painBack'
-  | 'painBelly'
-  | 'painArm'
-  | 'painLeg'
-  | 'painIntensity'
-  | 'reply'
-  | 'replyMore'
-  | 'replyMore2'
-  | 'requests'
-  | 'requestsMore'
-  | 'requestsMore2'
-  | 'homeOther'
-  | 'feelingsMain'
-  | 'feelingsMore'
-  | 'greetingsMain'
-  | 'greetingsMore'
-  | 'surroundingsMain'
-  | 'surroundingsMore'
-  | 'questionsMain'
-  | 'questionsMore'
-  | 'letters'
-  | 'lettersRow'
-  | 'morse'
+/** 中身をアプリが作る画面。パネル定義には画面として書かず、入口だけを書く(仕様 8.3) */
+export const APP_SCREEN_IDS = [
+  'urgentDetail',
+  'emergencyRelease',
+  'painIntensity',
+  'letters',
+  'lettersRow',
+  'morse',
+] as const
+export type AppScreenId = (typeof APP_SCREEN_IDS)[number]
 
-/** 本人画面の全 ScreenId。画面ツリーの追加時に、案内・親子関係・テストを追従させる正本。 */
+/**
+ * 画面の id。パネル定義の画面(標準ツリーの home・reply など、利用者のファイルで足した画面)と、
+ * 中身をアプリが作る画面(AppScreenId)のどちらか。パネル定義の画面の id は利用者が決められるので文字列
+ */
+export type ScreenId = string
+
+export function isAppScreen(id: ScreenId): id is AppScreenId {
+  return (APP_SCREEN_IDS as readonly string[]).includes(id)
+}
+
+/**
+ * 標準ツリーの本人画面の全 ScreenId(標準ツリーの画面の順に、アプリが中身を作る画面を差し込んだ並び)。
+ * 案内(SCREEN_GUIDANCE)と単体テストが追従する正本。利用者のファイルの画面はここに無くても描ける
+ */
 export const PATIENT_SCREEN_IDS: readonly ScreenId[] = [
   'home',
   'urgentDetail',
@@ -96,19 +94,20 @@ export type ActionId =
   | { type: 'letterAppend'; char: string }
   | { type: 'letterBackspace' }
   | { type: 'letterCommit' }
+  /** パネル定義の空きマス(empty)。押しても何も起きず、スキャンの枠も止まらない(isScanStop) */
+  | { type: 'empty' }
 
 /** タイルに添えるアイコンの種類。項目の id では決めない(Issue #194):
  *  フレーズの id は介助者が編集でき、たまたまシステムの項目と同じ id になりうるため。
- *  キーの正本は lib/iconKeys.ts(#203 段階 7 で §6.2 の割り当てぶんまで広げた。
- *  comfort は廃止し、返事は `reply`)。ここでは互換のため再エクスポートする */
+ *  キーの正本は lib/iconKeys.ts。ここでは互換のため再エクスポートする */
 export type { TileIconKey } from './iconKeys'
 import type { TileIconKey } from './iconKeys'
 
 export interface MenuItem {
   id: string
   label: string
-  /** アイコンの種類。システム項目と「戻る」はここで明示的に持ち、フレーズ由来の項目は
-   *  フレーズの `icon` をそのまま通す(#203 段階 7。id では決めない。Issue #194) */
+  /** アイコンの種類。システム項目と「戻る」はここで明示的に持ち、パネル定義の項目は
+   *  パネルの `icon` をそのまま通す(アプリが知らない名前は付けない。仕様 6.3) */
   icon?: TileIconKey
   detail?: string
   action: ActionId
@@ -118,102 +117,114 @@ export interface MenuItem {
 }
 
 /**
+ * スキャンの枠が止まる項目か。パネル定義の空きマス(empty)は位置だけを保ち、枠は止まらずに飛ばす
+ * (押しても何も起きないので、止まると本人は待つだけになる。Issue #239 段 2)。直接押しても何も起きない
+ */
+export function isScanStop(item: MenuItem): boolean {
+  return item.action.type !== 'empty'
+}
+
+/**
  * パネルを押したときの色調。urgent になるのは、伝える項目(message)の tone が urgent のときだけ。
- * urgent は「押すと緊急に合流する(赤フラグ。#203)」の意味で、押すと raiseEmergency(App.tsx)を通り、
- * 伝達欄は変えない。画面遷移(胸などの痛い場所を含む)・緊急・緊急の詳細は neutral。
+ * urgent は「押すと緊急に合流する(赤フラグ。#203。パネル定義の urgent: true)」の意味で、押すと
+ * raiseEmergency(App.tsx)を通り、伝達欄は変えない。画面遷移(胸などの痛い場所を含む)・緊急・緊急の詳細は neutral。
  * 合流の判定(App.tsx の message の処理)とパネルの色(.tile-urgent)は、必ずこの関数から決める(Issue #136)。
  */
 export function transmissionTone(action: ActionId): Tone {
   return action.type === 'message' ? (action.tone ?? 'neutral') : 'neutral'
 }
 
-/** 下位画面の「戻る」の遷移先。画面ツリーに従う（painLocation は discomfort の子）。 */
-export const PARENT_SCREEN: Record<Exclude<ScreenId, 'home'>, ScreenId> = {
-  urgentDetail: 'home',
-  // 本人による緊急の解除の確認(Issue #108)。緊急詳細の下
-  emergencyRelease: 'urgentDetail',
-  discomfort: 'home',
-  discomfortOther: 'discomfort',
-  discomfortMore: 'discomfortOther',
-  painLocation: 'discomfort',
-  // 痛い場所の細かい部位の画面(#203 段階 5)。親はまとまりを選ぶ痛い場所の画面
-  painHead: 'painLocation',
-  painBack: 'painLocation',
-  painBelly: 'painLocation',
-  painArm: 'painLocation',
-  painLeg: 'painLocation',
-  // 強さの画面の静的な親は痛い場所の画面(胸の経路)。細かい部位から来たときは、選んだ画面
-  // (まとまりの画面)へ戻る。実際の戻り先は App が PainChoice.from で決める(#203 段階 5)
-  painIntensity: 'painLocation',
-  reply: 'home',
-  replyMore: 'reply',
-  replyMore2: 'replyMore',
-  // 要望はホームから直接開く(Issue #93)。
-  requests: 'home',
-  requestsMore: 'requests',
-  requestsMore2: 'requestsMore',
-  // ホームの「その他」(#203 段階 6)。気持ち・あいさつ・まわり・聞きたい・文字盤・モールスの親
-  homeOther: 'home',
-  // 画面 ID は保存キー(feelings・greetings・surroundings・questions)と衝突させないため、
-  // 本体画面には Main を付け、その他の画面はフレーズグループと同じ名前にする(menu-tree.md §8 段階 6)
-  feelingsMain: 'homeOther',
-  feelingsMore: 'feelingsMain',
-  greetingsMain: 'homeOther',
-  greetingsMore: 'greetingsMain',
-  surroundingsMain: 'homeOther',
-  surroundingsMore: 'surroundingsMain',
-  questionsMain: 'homeOther',
-  questionsMore: 'questionsMain',
-  // 文字盤・モールスは段階 6 でホームから「その他」の中へ移った
-  letters: 'homeOther',
-  lettersRow: 'letters',
-  morse: 'homeOther',
+/** 使うパネル定義。省略時は、その言語の標準ツリー */
+function resolveTree(tree: MasumelDoc | undefined, loc: Locale | undefined): MasumelDoc {
+  return tree ?? standardTree(loc ?? currentLocale())
 }
 
-export const SCREEN_TITLES: Record<ScreenId, string> = {
-  home: 'ホーム',
+/** 文字盤の入口(keyboard か builtin の letters)を持つ画面のうち、ホームから最初にたどり着く画面 */
+function keyboardScreen(tree: MasumelDoc): ScreenId | undefined {
+  const queue = ['home']
+  const seen = new Set(queue)
+  while (queue.length > 0) {
+    const screen = findScreen(tree, queue.shift() as string)
+    if (!screen) continue
+    if (screen.panels.some(isKeyboardPanel)) return screen.id
+    for (const panel of screen.panels) {
+      if (panel.type === 'screen' && !seen.has(panel.to)) {
+        seen.add(panel.to)
+        queue.push(panel.to)
+      }
+    }
+  }
+  return undefined
+}
+
+function isKeyboardPanel(panel: PanelDef): boolean {
+  return panel.type === 'keyboard' || (panel.type === 'builtin' && panel.name === 'letters')
+}
+
+/**
+ * 「戻る」の行き先。パネル定義の画面は木の親(その画面へ進むパネルを持つ画面)。中身をアプリが作る画面は:
+ * 緊急の詳細 → ホーム、緊急を解除 → 緊急の詳細、文字盤の文字 → 文字盤の行、文字盤の行 → 文字盤の入口のある画面、
+ * モールス → ホームの「その他」、痛みの強さ → 痛い場所(実際は App が、場所を選んだ画面 PainChoice.from へ戻す)。
+ * 行き先の画面がパネル定義に無いときはホーム
+ */
+export function parentScreen(screen: ScreenId, tree?: MasumelDoc, loc?: Locale): ScreenId {
+  const doc = resolveTree(tree, loc)
+  if (screen === 'home') return 'home'
+  const inTree = (id: string): ScreenId => (findScreen(doc, id) ? id : 'home')
+  switch (screen) {
+    case 'urgentDetail':
+      return 'home'
+    case 'emergencyRelease':
+      return 'urgentDetail'
+    case 'lettersRow':
+      return 'letters'
+    case 'letters':
+      return keyboardScreen(doc) ?? 'home'
+    case 'morse':
+      return inTree(HOME_OTHER_SCREEN)
+    case 'painIntensity':
+      return inTree('painLocation')
+  }
+  return treeParents(doc).get(screen) ?? 'home'
+}
+
+/** 標準ツリー(日本語)の「戻る」の行き先。標準の画面の木を docs・単体テストで確かめるための表 */
+export const PARENT_SCREEN: Readonly<Record<ScreenId, ScreenId>> = Object.fromEntries(
+  PATIENT_SCREEN_IDS.filter((id) => id !== 'home').map((id) => [
+    id,
+    parentScreen(id, standardTree('ja')),
+  ]),
+)
+
+/** 中身をアプリが作る画面の題(日本語の正本)。パネル定義の画面の題は、ファイルの title */
+export const SCREEN_TITLES: Record<AppScreenId, string> = {
   urgentDetail: '緊急',
   emergencyRelease: '緊急を解除',
-  discomfort: '不快',
-  discomfortOther: '不快・その他',
-  discomfortMore: 'その他',
-  painLocation: '痛い場所',
-  painHead: '頭・首',
-  painBack: '肩・背中・腰',
-  painBelly: 'おなか・お尻',
-  painArm: '腕・手',
-  painLeg: '脚・足',
   painIntensity: '痛みの強さ',
-  reply: '返事',
-  // 「その他」の画面の題は、どれも「その他」にそろえる(menu-tree.md §8)
-  replyMore: 'その他',
-  replyMore2: 'その他',
-  requests: '要望',
-  requestsMore: 'その他',
-  requestsMore2: 'その他',
-  // 「その他」の画面の題は、どれも「その他」にそろえる(上の replyMore 等と同じ)
-  homeOther: 'その他',
-  feelingsMain: '気持ち',
-  feelingsMore: 'その他',
-  greetingsMain: 'あいさつ',
-  greetingsMore: 'その他',
-  surroundingsMain: 'まわり',
-  surroundingsMore: 'その他',
-  questionsMain: '聞きたい',
-  questionsMore: 'その他',
   letters: '文字盤',
   lettersRow: '文字盤・文字',
   morse: 'モールス入力',
 }
 
-/** 画面の題を現在の言語で返す(Issue #208)。SCREEN_TITLES は日本語の正本 */
-export function screenTitle(id: ScreenId): string {
-  return tx(SCREEN_TITLES[id])
+/** 画面の題。中身をアプリが作る画面は現在の言語の辞書で、パネル定義の画面はファイルの title */
+export function screenTitle(id: ScreenId, tree?: MasumelDoc, loc?: Locale): string {
+  if (isAppScreen(id)) return tx(SCREEN_TITLES[id])
+  return findScreen(resolveTree(tree, loc), id)?.title ?? tx('ホーム')
 }
 
-/** 画面の案内を現在の言語で返す(Issue #208)。SCREEN_GUIDANCE は日本語の正本 */
-export function screenGuidance(id: ScreenId): string {
-  return tx(SCREEN_GUIDANCE[id])
+/**
+ * 画面の案内を現在の言語で返す(Issue #208)。SCREEN_GUIDANCE は日本語の正本。
+ * 利用者のファイルで足した画面のように案内の無い画面は、木をさかのぼって最初に案内のある画面の案内を使う
+ */
+export function screenGuidance(id: ScreenId, tree?: MasumelDoc, loc?: Locale): string {
+  let current = id
+  for (let depth = 0; depth < 64; depth += 1) {
+    const guidance = SCREEN_GUIDANCE[current]
+    if (guidance !== undefined) return tx(guidance)
+    if (current === 'home') break
+    current = parentScreen(current, tree, loc)
+  }
+  return tx(SCREEN_GUIDANCE.home)
 }
 
 export interface BreadcrumbItem {
@@ -222,19 +233,23 @@ export interface BreadcrumbItem {
   screen?: ScreenId
 }
 
-/** 現在地をホームからの親子経路として表示する。全ScreenIdをPARENT_SCREENから導出する。 */
+/** 現在地をホームからの親子経路として表示する。親は parentScreen(パネル定義の木)から導く */
 export function buildScreenBreadcrumb(
   screen: ScreenId,
   dynamic?: { painLabel?: string; painFrom?: ScreenId; letterRowLabel?: string },
+  tree?: MasumelDoc,
+  loc?: Locale,
 ): BreadcrumbItem[] {
   const path: ScreenId[] = [screen]
   let current = screen
-  while (current !== 'home') {
-    current = PARENT_SCREEN[current]
+  while (current !== 'home' && path.length < 64) {
+    current = parentScreen(current, tree, loc)
     path.unshift(current)
   }
   const items: BreadcrumbItem[] = path.map((id, index) =>
-    index === path.length - 1 ? { title: screenTitle(id) } : { title: screenTitle(id), screen: id },
+    index === path.length - 1
+      ? { title: screenTitle(id, tree, loc) }
+      : { title: screenTitle(id, tree, loc), screen: id },
   )
   if (screen === 'painIntensity' && dynamic?.painLabel) {
     // 選んだ場所のラベルは痛い場所の選択階層にあたる。移動先は、その場所を選んだ画面
@@ -251,7 +266,8 @@ export function buildScreenBreadcrumb(
   return items
 }
 
-/** 画面上部に常に出す、本人向けの目的と操作案内。選択結果や緊急状態はここへ混ぜない。 */
+/** 画面上部に常に出す、本人向けの目的と操作案内。選択結果や緊急状態はここへ混ぜない。
+ *  標準ツリーの画面と、中身をアプリが作る画面の分を持つ(パネル定義には案内を書かない) */
 export const SCREEN_GUIDANCE: Record<ScreenId, string> = {
   home: '伝えたいことを選んでください。',
   urgentDetail: '緊急です。いま伝えたい状態を選んでください。',
@@ -290,7 +306,7 @@ function makeEmergencyItem(): MenuItem {
   return { id: 'emergency', label: t('緊急'), icon: 'emergency', action: { type: 'emergency' } }
 }
 
-// 戻るは常に { type: 'back' } のみ（遷移先は PARENT_SCREEN から解決する）。
+// 戻るは常に { type: 'back' } のみ（遷移先は parentScreen から解決する）。
 function makeBackItem(): MenuItem {
   return { id: 'back', label: t('戻る'), icon: 'back', action: { type: 'back' } }
 }
@@ -328,77 +344,46 @@ function message(
 
 const PREVIEW_ITEM_COUNT = 6
 
-/** 遷移先メニューの中身の予告テキストを自動生成する。緊急・戻るは除き、
- *  項目数が PREVIEW_ITEM_COUNT 以下なら全項目のラベルを区切り文字 tx('・') で繋ぐ(英語では ', ' になる。「…」は付けない)。
- *  超えるときだけ先頭 PREVIEW_ITEM_COUNT 項目＋末尾に「…」(本当に省略したときだけ付ける。Issue #74)。
- *  遷移項目(要望・気分など)も名前で並べる(矢印は付けない)。ハードコードしない
- *  ことで menus.ts の項目定義を変更しても自動で追従する。 */
-function buildPreview(
-  screen: ScreenId,
-  phrases?: PhraseSets,
-  morseEnabled?: boolean,
-  loc?: Locale,
-): string {
-  const items = buildMenu(screen, { phrases, morseEnabled, locale: loc })
-  const contentLabels = items
-    .filter((item) => item.action.type !== 'emergency' && item.action.type !== 'back')
-    .map((item) => item.label)
-  if (contentLabels.length === 0) return ''
-  if (contentLabels.length <= PREVIEW_ITEM_COUNT) return contentLabels.join(tx('・'))
-  return `${contentLabels.slice(0, PREVIEW_ITEM_COUNT).join(tx('・'))}…`
+/** 予告の文: 項目数が PREVIEW_ITEM_COUNT 以下なら全項目のラベルを区切り文字 tx('・') で繋ぐ(英語では ', ' になる。
+ *  「…」は付けない)。超えるときだけ先頭 PREVIEW_ITEM_COUNT 項目＋末尾に「…」(本当に省略したときだけ付ける。Issue #74) */
+function previewText(labels: string[]): string {
+  if (labels.length === 0) return ''
+  if (labels.length <= PREVIEW_ITEM_COUNT) return labels.join(tx('・'))
+  return `${labels.slice(0, PREVIEW_ITEM_COUNT).join(tx('・'))}…`
+}
+
+/** 遷移先の中身の予告テキスト。緊急・戻る・空きマスは除く。遷移項目(要望・気分など)も名前で並べる
+ *  (矢印は付けない)。パネル定義の画面は、その画面のパネルのラベル(+ 設定で出るモールス)から作る
+ *  (予告のために下の画面を組み立て直さないので、木の深さに依らない)。中身をアプリが作る画面は組み立てて数える */
+function buildPreview(screen: ScreenId, options: MenuOptions): string {
+  if (isAppScreen(screen)) {
+    return previewText(
+      buildMenu(screen, options)
+        .filter((item) => item.action.type !== 'emergency' && item.action.type !== 'back')
+        .map((item) => item.label),
+    )
+  }
+  const def = findScreen(resolveTree(options.tree, options.locale), screen)
+  if (!def) return ''
+  const labels = visiblePanels(def).flatMap((panel) => ('label' in panel ? [panel.label] : []))
+  if (screen === HOME_OTHER_SCREEN && options.morseEnabled) labels.push(t('モールス'))
+  return previewText(labels)
 }
 
 function navigate(
   id: string,
   label: string,
   screen: ScreenId,
-  options: {
-    phrases?: PhraseSets
-    icon?: TileIconKey
-    morseEnabled?: boolean
-    locale?: Locale
-  } = {},
+  options: MenuOptions & { icon?: TileIconKey } = {},
 ): MenuItem {
-  const { phrases, icon, morseEnabled, locale } = options
+  const { icon } = options
   return {
     id,
     label,
     ...(icon ? { icon } : {}),
     action: { type: 'navigate', screen },
-    // morseEnabled は、遷移先(ホームの「その他」)の中身の予告にモールスを含めるかどうかだけに使う
-    preview: buildPreview(screen, phrases, morseEnabled, locale),
+    preview: buildPreview(screen, options),
   }
-}
-
-/** 痛い場所の項目。選んだあとに強さを選ぶ(Issue #12) */
-function painItem(p: {
-  id: string
-  label: string
-  text: string
-  tone?: Tone
-  icon?: TileIconKey
-}): MenuItem {
-  return {
-    id: p.id,
-    label: p.label,
-    ...(p.icon ? { icon: p.icon } : {}),
-    action: { type: 'painLocation', label: p.label, text: p.text, tone: p.tone },
-  }
-}
-
-/** 介助者が編集できるフレーズ項目(Issue #8)。編集内容がなければ既定値。
- *  アイコンはフレーズの `icon` フィールドから通す(id では決めない。Issue #194・#203 段階 7) */
-function phraseItems(
-  group: PhraseGroup,
-  phrases?: PhraseSets,
-  loc: Locale = currentLocale(),
-): MenuItem[] {
-  return phrasesFor(group, phrases, loc).map((p) =>
-    PAIN_PHRASE_GROUPS.includes(group)
-      ? // 痛い場所(胸と細かい部位)は、選んだあとに強さを選ぶ(Issue #12・#203 段階 5)
-        painItem(p)
-      : message(p.id, p.label, p.text, { tone: p.tone, icon: p.icon }),
-  )
 }
 
 /** 痛い場所として選ばれた項目(強さの画面で使う) */
@@ -409,21 +394,21 @@ export interface PainChoice {
   /**
    * その場所を選んだ画面(#203 段階 5)。強さの画面の「戻る」は、静的な親(painLocation)ではなく
    * 来た画面へ戻る: 胸は痛い場所の画面から、細かい部位はまとまりの画面(painHead 等)から来る。
-   * 未設定のときは静的な親(PARENT_SCREEN.painIntensity = painLocation)へ戻る
+   * 未設定のときは静的な親(parentScreen('painIntensity'))へ戻る
    */
   from?: ScreenId
 }
 
-export interface HomeMenuOptions {
+export interface MenuOptions {
   /** 痛みの強さの画面で、直前に選んだ痛い場所(Issue #12) */
   pain?: PainChoice
   /** モールス入力を使うか(Issue #14)。介助者が ON にしたときだけ「その他」の画面に入口を出す
    *  (OFF の間は空きマス。#203 段階 6) */
   morseEnabled?: boolean
-  /** 介助者が編集したフレーズ(Issue #8)。省略時は既定のプリセット */
-  phrases?: PhraseSets
-  /** phrases が属する言語(Issue #208)。App は phraseSetsForLocale(settings, localeSignal()) と
-   *  対で localeSignal() を渡す。省略時は現在の表示言語(phrases が表示言語の sets である前提) */
+  /** 使うパネル定義(Issue #239 段 2)。App は、保存したパネル定義か標準ツリーのうち、表示言語のものを渡す。
+   *  省略時は locale(省略時は現在の表示言語)の標準ツリー */
+  tree?: MasumelDoc
+  /** tree が属する言語(Issue #208)。tree を省略したときの標準ツリーの言語にも使う */
   locale?: Locale
   /** 緊急詳細ですでに伝えた状態。候補と選択済み表示を重複させないため除外する。 */
   emergencyDetails?: readonly string[]
@@ -431,60 +416,83 @@ export interface HomeMenuOptions {
   letterRow?: number
 }
 
-export function buildHomeMenu(options: HomeMenuOptions = {}): MenuItem[] {
-  return homeScreen([
-    // 緊急の次に常設(Issue #123)。聞き逃されたとき、同じ選択をやり直さずに直前の伝達をもう一度伝える。
-    // 伝達が無いときも位置を空けない(出入りで はい・いいえ の位置を動かさない)
-    { id: 'repeat', label: t('もう一度'), icon: 'repeat', action: { type: 'repeat' } },
-    // はい・いいえ は添字 2・3。2 列・4 列・5 列のどの格子でも同じ段で左右に隣り合う(Issue #126)
-    message('yes', t('はい'), t('はい。'), { icon: 'yes' }),
-    message('no', t('いいえ'), t('いいえ。'), { icon: 'no' }),
-    // 並びは 返事 → 不快 → 要望(Issue #93 で 快 として分離、#203 段階 3 で 返事 に改名)。
-    // 続けて・やめて・変えて(質問への受動の答え)を先に、要望(会話寄り)を後ろに置く。
-    // アイコンは段階 7 で `reply` に差し替えた(旧 `comfort` の笑顔は §6.2 で廃止。
-    // 絵そのものは未採用なので、採用されるまでは何も出ない)
-    navigate('reply-nav', t('返事'), 'reply', {
-      phrases: options.phrases,
-      locale: options.locale,
-      icon: 'reply',
-    }),
-    navigate('discomfort-nav', t('不快'), 'discomfort', {
-      phrases: options.phrases,
-      locale: options.locale,
-      icon: 'discomfort',
-    }),
-    navigate('requests-nav', t('要望'), 'requests', {
-      phrases: options.phrases,
-      locale: options.locale,
-      icon: 'requests',
-    }),
-    // その他は常に最後(#203 段階 6)。文字盤・モールスは、この中へ移った。
-    // ホームはモールスの有無にかかわらず常に 8 項目(旧: モールス ON で 9 項目・10 マス)
-    navigate('home-other-nav', t('その他'), 'homeOther', {
-      phrases: options.phrases,
-      locale: options.locale,
-      morseEnabled: options.morseEnabled,
-      icon: 'more',
-    }),
-  ])
+/** 互換の名前(HomeMenuOptions)。中身は MenuOptions と同じ */
+export type HomeMenuOptions = MenuOptions
+
+/** 描くパネル(固定マスの予約名の builtin と、この版の libra が描かない builtin を除く) */
+function visiblePanels(screen: ScreenDef): PanelDef[] {
+  return screen.panels.filter(
+    (panel) => panel.type !== 'builtin' || SUPPORTED_BUILTINS.includes(panel.name),
+  )
 }
 
-/**
- * ホームの「その他」(#203 段階 6): 気持ち・あいさつ・まわり・聞きたい・文字盤・モールス。
- * 自由作文(文字盤・モールス)は定型文より後ろ(requirements.md §2)。
- * 介助者がモールスを OFF にしている間は、モールスのマスを空きマスにし、位置を動かさない
- * (モールスは最後の項目なので、出さなければ末尾が空きマスになる)
- */
-export function buildHomeOtherMenu(options: HomeMenuOptions = {}): MenuItem[] {
-  const { phrases, morseEnabled, locale: loc } = options
-  return subScreen([
-    navigate('feelings-nav', t('気持ち'), 'feelingsMain', { phrases, locale: loc, icon: 'feelings' }),
-    navigate('greetings-nav', t('あいさつ'), 'greetingsMain', { phrases, locale: loc, icon: 'greet' }),
-    navigate('surroundings-nav', t('まわり'), 'surroundingsMain', { phrases, locale: loc }),
-    navigate('questions-nav', t('聞きたい'), 'questionsMain', { phrases, locale: loc, icon: 'question' }),
-    navigate('letters-nav', t('文字盤'), 'letters', { phrases, locale: loc, icon: 'letters' }),
-    ...(morseEnabled ? [navigate('morse-nav', t('モールス'), 'morse', { icon: 'morse' })] : []),
-  ])
+/** 画面の id を、項目の id に使う小文字とハイフンの形にする(例 homeOther → home-other) */
+function kebab(id: string): string {
+  return id.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
+}
+
+/** パネル 1 つを項目にする */
+function panelItem(
+  screen: ScreenDef,
+  panel: PanelDef,
+  index: number,
+  options: MenuOptions,
+): MenuItem {
+  const icon = 'icon' in panel && isTileIconKey(panel.icon) ? panel.icon : undefined
+  switch (panel.type) {
+    case 'phrase': {
+      const tone: Tone | undefined = panel.urgent ? 'urgent' : undefined
+      if (panel.ask === 'painIntensity') {
+        // 痛い場所(胸と細かい部位)は、選んだあとに強さを選ぶ(Issue #12・#203 段階 5)
+        return {
+          id: panel.id,
+          label: panel.label,
+          ...(icon ? { icon } : {}),
+          action: { type: 'painLocation', label: panel.label, text: panel.text, tone },
+        }
+      }
+      return message(panel.id, panel.label, panel.text, { tone, icon })
+    }
+    case 'screen':
+      return navigate(`${kebab(panel.to)}-nav`, panel.label, panel.to, { ...options, icon })
+    case 'keyboard':
+      return navigate('letters-nav', panel.label, 'letters', { ...options, icon })
+    case 'builtin':
+      // 描く builtin は letters(文字盤の入口)だけ(visiblePanels で絞ってある)
+      return navigate('letters-nav', panel.label, 'letters', { ...options, icon })
+    case 'empty':
+      return { id: `empty-${screen.id}-${index}`, label: '', action: { type: 'empty' } }
+  }
+}
+
+/** パネル定義の画面を組み立てる。固定マスとアプリが差し込む項目を足す */
+function buildTreeScreen(screen: ScreenDef, options: MenuOptions): MenuItem[] {
+  const items = visiblePanels(screen).map((panel, index) =>
+    panelItem(screen, panel, index, options),
+  )
+  if (screen.id === 'home') {
+    return homeScreen([
+      // 緊急の次に常設(Issue #123)。聞き逃されたとき、同じ選択をやり直さずに直前の伝達をもう一度伝える。
+      // 伝達が無いときも位置を空けない(出入りで はい・いいえ の位置を動かさない)
+      { id: 'repeat', label: t('もう一度'), icon: 'repeat', action: { type: 'repeat' } },
+      // はい・いいえ は添字 2・3。2 列・4 列・5 列のどの格子でも同じ段で左右に隣り合う(Issue #126)
+      message('yes', t('はい'), t('はい。'), { icon: 'yes' }),
+      message('no', t('いいえ'), t('いいえ。'), { icon: 'no' }),
+      ...items,
+    ])
+  }
+  // ホームの「その他」: 介助者がモールスを OFF にしている間は、モールスのマスを空きマスにし、位置を動かさない
+  // (モールスはパネルの後ろなので、出さなければ末尾が空きマスになる。#203 段階 6)
+  const inserted =
+    screen.id === HOME_OTHER_SCREEN && options.morseEnabled
+      ? [navigate('morse-nav', t('モールス'), 'morse', { ...options, icon: 'morse' })]
+      : []
+  return subScreen([...items, ...inserted])
+}
+
+/** ホーム(パネル定義の home に固定マスを足したもの) */
+export function buildHomeMenu(options: MenuOptions = {}): MenuItem[] {
+  return buildMenu('home', options)
 }
 
 /** 緊急詳細の項目(id とラベル)。ラベルの正本。保存値の検証(emergencyState.ts)も参照する。
@@ -516,7 +524,7 @@ export function buildUrgentDetailMenu(selectedDetails: readonly string[] = []): 
     ),
     // 本人が自分で緊急を解除する入口(Issue #108)。詳細候補より後ろ(末尾)に置き、ここでは解除しない。
     // 次の確認画面で「解除する」を選んだときだけ解除する(誤操作で緊急が消えないようにする)
-    navigate('emergency-release-nav', t('緊急を解除'), 'emergencyRelease'),
+    navigate('emergency-release-nav', t('緊急を解除'), 'emergencyRelease', {}),
   ]
 }
 
@@ -529,85 +537,6 @@ export function buildEmergencyReleaseMenu(): MenuItem[] {
     makeBackItem(),
     { id: 'emergency-release', label: t('解除する'), action: { type: 'emergencyRelease' } },
   ]
-}
-
-// 1画面の項目数は緊急・戻るを含めて8以内(requirements.md §4.1)。既定はこれを満たし、
-// 介助者が編集して超える場合は介助者メニューで警告する(phrases.ts)。
-// 不快(#203 段階 4): 痛い→ の次に 苦しい(赤)・息ができない(赤)・痰を取ってほしい・
-// 体の向きを変えたい が並び、「その他」は最後。トイレは要望へ移した。
-export function buildDiscomfortMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen([
-    navigate('pain-nav', t('痛い'), 'painLocation', { phrases, locale: loc, icon: 'pain' }),
-    ...phraseItems('discomfort', phrases, loc),
-    navigate('discomfort-other-nav', t('その他'), 'discomfortOther', { phrases, locale: loc, icon: 'more' }),
-  ])
-}
-
-/** 不快 › その他(#203 段階 4): 赤い 4 つ(気分が悪い・吐きそう・管が抜けた・落ちそう)を先にまとめ、
- *  熱っぽい(赤でない)が続き、「その他」は最後 */
-export function buildDiscomfortOtherMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen([
-    ...phraseItems('discomfortOther', phrases, loc),
-    navigate('discomfort-more-nav', t('その他'), 'discomfortMore', { phrases, locale: loc, icon: 'more' }),
-  ])
-}
-
-/** 不快 › その他 › その他(#203 段階 4): 暑い・寒い・喉が渇いた・かゆい・眠れない・しびれる。
- *  すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
-export function buildDiscomfortMoreMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen(phraseItems('discomfortMore', phrases, loc))
-}
-
-/**
- * 痛い場所(#203 段階 5): 体の上から下へ、頭・首 → 胸 → 肩・背中・腰 → おなか・お尻 →
- * 腕・手 → 脚・足。まとまりは下の画面へ進む構造項目で、胸だけが痛い場所のフレーズとして
- * 直接、強さの画面へ進む(赤い経路を短く保つため)。
- * 胸は保存キー `painLocation` の id 'chest' の項目から取る(段階 5 より前の保存一覧でも、
- * 胸の編集内容はそのまま使う。それ以外の旧項目は画面に出ない。phrases.ts の注記を見る)。
- * 胸が保存一覧に無いときは、胸の項目を出さない(画面は 7 項目になる)
- */
-export function buildPainLocationMenu(
-  phrases?: PhraseSets,
-  loc: Locale = currentLocale(),
-): MenuItem[] {
-  const chest = phrasesFor('painLocation', phrases, loc).find((p) => p.id === 'chest')
-  return subScreen([
-    navigate('pain-head-nav', t('頭・首'), 'painHead', { phrases, locale: loc, icon: 'part-head' }),
-    ...(chest ? [painItem(chest)] : []),
-    navigate('pain-back-nav', t('肩・背中・腰'), 'painBack', { phrases, locale: loc, icon: 'part-back' }),
-    navigate('pain-belly-nav', t('おなか・お尻'), 'painBelly', { phrases, locale: loc, icon: 'part-belly' }),
-    navigate('pain-arm-nav', t('腕・手'), 'painArm', { phrases, locale: loc, icon: 'part-arm' }),
-    navigate('pain-leg-nav', t('脚・足'), 'painLeg', { phrases, locale: loc, icon: 'part-leg' }),
-  ])
-}
-
-/** 痛い場所の細かい部位(#203 段階 5)。まとまりごとに 6 か所、どれも選ぶと強さの画面へ進む */
-function buildPainSitesMenu(
-  group: PhraseGroup,
-  phrases?: PhraseSets,
-  loc: Locale = currentLocale(),
-): MenuItem[] {
-  return subScreen(phraseItems(group, phrases, loc))
-}
-
-export function buildPainHeadMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return buildPainSitesMenu('painHead', phrases, loc)
-}
-
-export function buildPainBackMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return buildPainSitesMenu('painBack', phrases, loc)
-}
-
-export function buildPainBellyMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return buildPainSitesMenu('painBelly', phrases, loc)
-}
-
-export function buildPainArmMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return buildPainSitesMenu('painArm', phrases, loc)
-}
-
-export function buildPainLegMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return buildPainSitesMenu('painLeg', phrases, loc)
 }
 
 /** 緊急の詳細として帯に入れる痛みの文。伝える文から終わりの「です。」を除く(例: 胸がとても痛いです。 → 胸がとても痛い) */
@@ -643,135 +572,6 @@ export function buildPainIntensityMenu(pain?: PainChoice): MenuItem[] {
     intensityItem('quite'),
     intensityItem('very'),
   ])
-}
-
-/**
- * 返事(Issue #12 で「快・要望」として導入、Issue #93 で「快」として分離、#203 段階 3 で「返事」に改名):
- * 二値の入口「続けて・やめて・変えて」を最上位に置き(「もっと」は「続けて」と意味が同じため置かない。Issue #78)、
- * 編集できる 待って・わからない(reply)が続き、最後に「その他」へ進む。要望はホーム直下の別画面
- * (buildRequestsMenu)で、ここには入口を置かない。
- * 続けて/やめて/変えて は、はい・いいえと同じく編集できない固定項目。
- * 気分(旧 快 › 気分)は段階 3 の表に無いため、ここには入口を置かない(8 マスで満ちる)。
- * 段階 6 で その他 › 気持ち へ移した(buildFeelingsMenu。menu-tree.md §8)。
- */
-export function buildReplyMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen([
-    message('continue', t('続けて'), t('続けてください。')),
-    message('stop', t('やめて'), t('やめてください。')),
-    message('change', t('変えて'), t('変えてください。')),
-    ...phraseItems('reply', phrases, loc),
-    navigate('reply-more-nav', t('その他'), 'replyMore', { phrases, locale: loc, icon: 'more' }),
-  ])
-}
-
-/** 返事 › その他(すべて編集できる言葉 replyMore)。最後に「その他」へ進む */
-export function buildReplyMoreMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen([
-    ...phraseItems('replyMore', phrases, loc),
-    navigate('reply-more2-nav', t('その他'), 'replyMore2', { phrases, locale: loc, icon: 'more' }),
-  ])
-}
-
-/** 返事 › その他 › その他(すべて編集できる言葉 replyMore2)。これ以上「その他」は置かない */
-export function buildReplyMore2Menu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen(phraseItems('replyMore2', phrases, loc))
-}
-
-/**
- * 要望(#203 段階 4 で作り直し)。ホーム直下(Issue #93)。介助者が編集できる。
- * 保存キー名 `moodRequest` は、この「要望」のフレーズグループ(画面ID `requests`)。画面ID `reply`(返事)ではない。
- * 来てほしい・助けて(赤)、トイレ(不快から移動)、おむつを替えてほしい、眠りたい が並び、「その他」は最後。
- * 大丈夫は #203 段階 3 で 返事 › その他(replyMore の既定)へ移した。
- * ありがとうは段階 4 で あいさつ(greetings)へ駐車した(phrases.ts の greetings の注記を見る)。
- */
-export function buildRequestsMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen([
-    ...phraseItems('moodRequest', phrases, loc),
-    navigate('requests-more-nav', t('その他'), 'requestsMore', { phrases, locale: loc, icon: 'more' }),
-  ])
-}
-
-/** 要望 › その他(#203 段階 4): 静かにしてほしい・話したい・家族に会いたい・先生と話したい・
- *  薬がほしい。すべて編集でき、赤い言葉は無い。「その他」は最後 */
-export function buildRequestsMoreMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen([
-    ...phraseItems('requestsMore', phrases, loc),
-    navigate('requests-more2-nav', t('その他'), 'requestsMore2', { phrases, locale: loc, icon: 'more' }),
-  ])
-}
-
-/** 要望 › その他 › その他(#203 段階 4): 口を湿らせてほしい・体を拭いてほしい・そばにいてほしい・
- *  一人にしてほしい・手を握ってほしい・ベッドを起こしてほしい。すべて編集でき、赤い言葉は無い。
- *  これ以上「その他」は置かない */
-export function buildRequestsMore2Menu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen(phraseItems('requestsMore2', phrases, loc))
-}
-
-/**
- * 気持ち(#203 段階 6 で その他 › 気持ち として入口を作った)。フレーズグループは段階 3 からある
- * `feelings`(保存キーは変えない)。助けて(赤)・不安・さみしい・こわい・つらい が並び、「その他」は最後。
- * 画面 ID は保存キーと衝突させないため feelingsMain(phrases.ts の PHRASE_GROUP_SCREEN の注記を見る)
- */
-export function buildFeelingsMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen([
-    ...phraseItems('feelings', phrases, loc),
-    navigate('feelings-more-nav', t('その他'), 'feelingsMore', { phrases, locale: loc, icon: 'more' }),
-  ])
-}
-
-/** 気持ち › その他(#203 段階 6): うれしい・落ち着かない・悲しい・腹が立つ・疲れた・安心した。
- *  すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
-export function buildFeelingsMoreMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen(phraseItems('feelingsMore', phrases, loc))
-}
-
-/**
- * あいさつ(#203 段階 4 では駐車グループとして先に作り、段階 6 で その他 › あいさつ に入口を作った)。
- * ありがとう・おはよう・おやすみ・ごめんね・またね が並び、「その他」は最後。
- * 画面 ID は保存キー(greetings)と衝突させないため greetingsMain
- */
-export function buildGreetingsMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen([
-    ...phraseItems('greetings', phrases, loc),
-    navigate('greetings-more-nav', t('その他'), 'greetingsMore', { phrases, locale: loc, icon: 'more' }),
-  ])
-}
-
-/** あいさつ › その他(#203 段階 6): こんにちは・おかえり・いってらっしゃい・よろしく・お疲れさま・
- *  大好き。すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
-export function buildGreetingsMoreMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen(phraseItems('greetingsMore', phrases, loc))
-}
-
-/** まわり(#203 段階 6): まぶしい・暗い・カーテン・テレビ・音楽 が並び、「その他」は最後。
- *  画面 ID は保存キー(surroundings)と衝突させないため surroundingsMain */
-export function buildSurroundingsMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen([
-    ...phraseItems('surroundings', phrases, loc),
-    navigate('surroundings-more-nav', t('その他'), 'surroundingsMore', { phrases, locale: loc, icon: 'more' }),
-  ])
-}
-
-/** まわり › その他(#203 段階 6): 窓・エアコン・布団・眼鏡・携帯電話・写真。
- *  すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
-export function buildSurroundingsMoreMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen(phraseItems('surroundingsMore', phrases, loc))
-}
-
-/** 聞きたい(#203 段階 6): いま何時・今日は何日・家族はいつ来る・これから何をする・
- *  体はどうなっている が並び、「その他」は最後。
- *  画面 ID は保存キー(questions)と衝突させないため questionsMain */
-export function buildQuestionsMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen([
-    ...phraseItems('questions', phrases, loc),
-    navigate('questions-more-nav', t('その他'), 'questionsMore', { phrases, locale: loc, icon: 'more' }),
-  ])
-}
-
-/** 聞きたい › その他(#203 段階 6): いつ帰れる・ここはどこ・外の天気・家は大丈夫・何の薬・
- *  検査の結果。すべて編集でき、赤い言葉は無い。これ以上「その他」は置かない */
-export function buildQuestionsMoreMenu(phrases?: PhraseSets, loc: Locale = currentLocale()): MenuItem[] {
-  return subScreen(phraseItems('questionsMore', phrases, loc))
 }
 
 /** 文字盤の行。清音 46 字 + 長音「ー」(requirements.md §4.6)。濁点・半濁点・小書きは置かない */
@@ -840,69 +640,24 @@ export function buildMorseMenu(): MenuItem[] {
   return subScreen([])
 }
 
-export function buildMenu(screen: ScreenId, homeOptions: HomeMenuOptions = {}): MenuItem[] {
+/** 画面の項目を組み立てる。表示中メニューは App がここでしか作らない */
+export function buildMenu(screen: ScreenId, options: MenuOptions = {}): MenuItem[] {
   switch (screen) {
-    case 'home':
-      return buildHomeMenu(homeOptions)
     case 'urgentDetail':
-      return buildUrgentDetailMenu(homeOptions.emergencyDetails)
+      return buildUrgentDetailMenu(options.emergencyDetails)
     case 'emergencyRelease':
       return buildEmergencyReleaseMenu()
-    case 'discomfort':
-      return buildDiscomfortMenu(homeOptions.phrases, homeOptions.locale)
-    case 'discomfortOther':
-      return buildDiscomfortOtherMenu(homeOptions.phrases, homeOptions.locale)
-    case 'discomfortMore':
-      return buildDiscomfortMoreMenu(homeOptions.phrases, homeOptions.locale)
-    case 'painLocation':
-      return buildPainLocationMenu(homeOptions.phrases, homeOptions.locale)
-    case 'painHead':
-      return buildPainHeadMenu(homeOptions.phrases, homeOptions.locale)
-    case 'painBack':
-      return buildPainBackMenu(homeOptions.phrases, homeOptions.locale)
-    case 'painBelly':
-      return buildPainBellyMenu(homeOptions.phrases, homeOptions.locale)
-    case 'painArm':
-      return buildPainArmMenu(homeOptions.phrases, homeOptions.locale)
-    case 'painLeg':
-      return buildPainLegMenu(homeOptions.phrases, homeOptions.locale)
     case 'painIntensity':
-      return buildPainIntensityMenu(homeOptions.pain)
-    case 'reply':
-      return buildReplyMenu(homeOptions.phrases, homeOptions.locale)
-    case 'replyMore':
-      return buildReplyMoreMenu(homeOptions.phrases, homeOptions.locale)
-    case 'replyMore2':
-      return buildReplyMore2Menu(homeOptions.phrases, homeOptions.locale)
-    case 'requests':
-      return buildRequestsMenu(homeOptions.phrases, homeOptions.locale)
-    case 'requestsMore':
-      return buildRequestsMoreMenu(homeOptions.phrases, homeOptions.locale)
-    case 'requestsMore2':
-      return buildRequestsMore2Menu(homeOptions.phrases, homeOptions.locale)
-    case 'homeOther':
-      return buildHomeOtherMenu(homeOptions)
-    case 'feelingsMain':
-      return buildFeelingsMenu(homeOptions.phrases, homeOptions.locale)
-    case 'feelingsMore':
-      return buildFeelingsMoreMenu(homeOptions.phrases, homeOptions.locale)
-    case 'greetingsMain':
-      return buildGreetingsMenu(homeOptions.phrases, homeOptions.locale)
-    case 'greetingsMore':
-      return buildGreetingsMoreMenu(homeOptions.phrases, homeOptions.locale)
-    case 'surroundingsMain':
-      return buildSurroundingsMenu(homeOptions.phrases, homeOptions.locale)
-    case 'surroundingsMore':
-      return buildSurroundingsMoreMenu(homeOptions.phrases, homeOptions.locale)
-    case 'questionsMain':
-      return buildQuestionsMenu(homeOptions.phrases, homeOptions.locale)
-    case 'questionsMore':
-      return buildQuestionsMoreMenu(homeOptions.phrases, homeOptions.locale)
+      return buildPainIntensityMenu(options.pain)
     case 'letters':
       return buildLettersMenu()
     case 'lettersRow':
-      return buildLettersRowMenu(homeOptions.letterRow)
+      return buildLettersRowMenu(options.letterRow)
     case 'morse':
       return buildMorseMenu()
   }
+  const def = findScreen(resolveTree(options.tree, options.locale), screen)
+  // パネル定義に無い画面(読み込み直す前の古い画面など)は、戻る・緊急だけにする(ホームなら固定マスだけ)
+  if (!def) return buildTreeScreen({ id: screen, title: '', panels: [] }, options)
+  return buildTreeScreen(def, options)
 }

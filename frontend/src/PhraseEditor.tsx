@@ -1,119 +1,83 @@
-// 介助者メニューのフレーズ編集(Issue #8)。
-// 編集できるのは 返事・返事 › その他・返事 › その他 › その他・不快・不快 › 痛い・不快 › その他・不快 › その他 › その他・要望・要望 › その他・要望 › その他 › その他・その他 › 気持ち・その他 › 気持ち › その他・その他 › あいさつ・その他 › あいさつ › その他・その他 › まわり・その他 › まわり › その他・その他 › 聞きたい・その他 › 聞きたい › その他の「伝達メッセージ」項目だけ。
-// 緊急・戻る・はい・いいえ・続けて/やめて/変えて・下位画面への遷移項目・痛みの強さは
-// menus.ts が構造で固定するため、
-// ここからは触れない(ホームの緊急先頭、通常下位画面の戻る→緊急など §4.1 の固定項目規則を保つ)。
+// 介助者メニューのフレーズ編集(Issue #8)。段 5(Issue #239)で、両アプリ共通の編集画面に置き換えて消す。
+// 段 2 から、読み書きの先は設定ではなくパネル定義(形式 masumel/1。lib/panelTree.ts)である。
+// 編集できるのは、パネル定義の画面のうち、ホームとホームの「その他」を除く画面の「定型文」(phrase)だけ。
+// 緊急・戻る・はい・いいえ(固定マス)、続けて/やめて/変えて(変えられない定型文)、下の画面へ進むパネル・
+// 文字盤の入口・痛みの強さは、ここからは触れない(位置もそのまま。固定マスは menus.ts が構造で差し込む)。
+//
+// 保存したパネル定義が、いつも検査(仕様 10 章)を通るようにするため:
+// - 表示ラベルや伝える文が空の行など、表示に使えない行(phraseProblem)は、パネル定義には保存しない。
+//   編集している間だけ一覧に残す(下書き。読み込み直すと消える)
+// - 1 画面 8 マス(固定マスとアプリが差し込む項目を含む)を超える追加はできない
 
-import { For, Index, Show, createSignal } from 'solid-js'
+import { For, Index, Show, batch, createMemo, createSignal } from 'solid-js'
+import { PHRASE_LABEL_MAX, PHRASE_TEXT_MAX, SCREEN_ITEM_LIMIT, phraseProblem } from './lib/phrases'
 import {
-  MAX_PHRASES_PER_GROUP,
-  PAIN_PHRASE_GROUPS,
-  PHRASE_GROUPS,
-  PHRASE_LABEL_MAX,
-  PHRASE_TEXT_MAX,
-  SCREEN_ITEM_LIMIT,
-  isOverItemLimit,
-  missingDefaultPhrases,
+  HOME_OTHER_SCREEN,
+  PAIN_SCREENS,
+  editablePhrases,
+  findScreen,
   newPhraseId,
-  phraseProblem,
-  phrasesFor,
-  screenItemCount,
-  type Phrase,
-  type PhraseGroup,
-} from './lib/phrases'
-import { phraseSetsForLocale, type Settings } from './lib/settings'
-import { locale as localeSignal, t, tx } from './lib/i18n'
-import { phraseGroupLabel } from './lib/phrases'
+  panelCapacity,
+  standardTree,
+  withEditablePhrases,
+} from './lib/panelTree'
+import type { MasumelDoc, PhrasePanel } from './lib/masumel'
+import { t, type Locale } from './lib/i18n'
 
-/**
- * 編集先の一覧(Issue #145)。ホームからのパネルの階層を字下げで示す。name は実際のパネル名。
- * 上から読む順は PHRASE_GROUPS と同じ。気持ち・あいさつ・まわり・聞きたいは、ホームの
- * 「その他」の下に置く(#203 段階 6。気持ちとあいさつは段階 3・4 で先に作ったグループを移した)
- */
-interface PhraseTargetNode {
+/** 編集先の一覧の 1 項目。名前は、その画面へ進むパネルのラベル(ホームからの階層を字下げで示す。Issue #145) */
+export interface PhraseTargetNode {
   name: string
-  group?: PhraseGroup
-  children?: PhraseTargetNode[]
+  screen: string
+  /** 選べるか(ホームの「その他」のように、定型文を置かない画面は見出しだけ) */
+  selectable: boolean
+  /** ホームからの道順(例「返事 › その他」)。読み上げ名と、初期値に戻すの確認で使う */
+  path: string
+  children: PhraseTargetNode[]
 }
 
-export const PHRASE_TARGET_TREE: PhraseTargetNode[] = [
-  {
-    name: '返事',
-    group: 'reply',
-    children: [
-      {
-        name: 'その他',
-        group: 'replyMore',
-        children: [{ name: 'その他', group: 'replyMore2' }],
-      },
-    ],
-  },
-  {
-    name: '不快',
-    group: 'discomfort',
-    children: [
-      {
-        name: '痛い',
-        group: 'painLocation',
-        // 痛い場所の細かい部位は、まとまりごとのグループ(#203 段階 5)
-        children: [
-          { name: '頭・首', group: 'painHead' },
-          { name: '肩・背中・腰', group: 'painBack' },
-          { name: 'おなか・お尻', group: 'painBelly' },
-          { name: '腕・手', group: 'painArm' },
-          { name: '脚・足', group: 'painLeg' },
-        ],
-      },
-      {
-        name: 'その他',
-        group: 'discomfortOther',
-        children: [{ name: 'その他', group: 'discomfortMore' }],
-      },
-    ],
-  },
-  {
-    name: '要望',
-    group: 'moodRequest',
-    children: [
-      {
-        name: 'その他',
-        group: 'requestsMore',
-        children: [{ name: 'その他', group: 'requestsMore2' }],
-      },
-    ],
-  },
-  // ホームの「その他」の下(#203 段階 6)。文字盤・モールスはフレーズでは無いので、ここには出ない
-  {
-    name: 'その他',
-    children: [
-      {
-        name: '気持ち',
-        group: 'feelings',
-        children: [{ name: 'その他', group: 'feelingsMore' }],
-      },
-      {
-        name: 'あいさつ',
-        group: 'greetings',
-        children: [{ name: 'その他', group: 'greetingsMore' }],
-      },
-      {
-        name: 'まわり',
-        group: 'surroundings',
-        children: [{ name: 'その他', group: 'surroundingsMore' }],
-      },
-      {
-        name: '聞きたい',
-        group: 'questions',
-        children: [{ name: 'その他', group: 'questionsMore' }],
-      },
-    ],
-  },
-]
+/** 定型文を置かない画面(編集先として選べない)。ホームと、ホームの「その他」 */
+function isSelectable(screen: string): boolean {
+  return screen !== 'home' && screen !== HOME_OTHER_SCREEN
+}
+
+/** パネル定義の木から、編集先の一覧を作る(ホームから screen パネルをたどる) */
+export function phraseTargetTree(tree: MasumelDoc): PhraseTargetNode[] {
+  const seen = new Set<string>(['home'])
+  const walk = (screenId: string, prefix: string[]): PhraseTargetNode[] =>
+    (findScreen(tree, screenId)?.panels ?? []).flatMap((panel) => {
+      if (panel.type !== 'screen' || seen.has(panel.to)) return []
+      seen.add(panel.to)
+      const names = [...prefix, panel.label]
+      return [
+        {
+          name: panel.label,
+          screen: panel.to,
+          selectable: isSelectable(panel.to),
+          path: names.join(' › '),
+          children: walk(panel.to, names),
+        },
+      ]
+    })
+  return walk('home', [])
+}
+
+/** 編集先として選べる画面を、一覧の上から順に並べる */
+export function phraseTargets(tree: MasumelDoc): PhraseTargetNode[] {
+  const out: PhraseTargetNode[] = []
+  const visit = (nodes: PhraseTargetNode[]) => {
+    for (const node of nodes) {
+      if (node.selectable) out.push(node)
+      visit(node.children)
+    }
+  }
+  visit(phraseTargetTree(tree))
+  return out
+}
 
 function PhraseTargetList(props: {
   nodes: PhraseTargetNode[]
-  selected: PhraseGroup
-  onSelect: (group: PhraseGroup) => void
+  selected: string
+  onSelect: (screen: string) => void
 }) {
   return (
     <ul>
@@ -121,31 +85,27 @@ function PhraseTargetList(props: {
         {(node) => (
           <li>
             <Show
-              when={node.group}
-              fallback={<span class="phrase-target-parent">{tx(node.name)}</span>}
+              when={node.selectable}
+              fallback={<span class="phrase-target-parent">{node.name}</span>}
             >
-              {(target) => (
-                <label class="phrase-target-option">
-                  <input
-                    type="radio"
-                    name="phrase-target"
-                    value={target()}
-                    aria-label={phraseGroupLabel(target())}
-                    checked={props.selected === target()}
-                    onChange={() => props.onSelect(target())}
-                  />
-                  <span>{tx(node.name)}</span>
-                </label>
-              )}
-            </Show>
-            <Show when={node.children}>
-              {(children) => (
-                <PhraseTargetList
-                  nodes={children()}
-                  selected={props.selected}
-                  onSelect={props.onSelect}
+              <label class="phrase-target-option">
+                <input
+                  type="radio"
+                  name="phrase-target"
+                  value={node.screen}
+                  aria-label={node.path}
+                  checked={props.selected === node.screen}
+                  onChange={() => props.onSelect(node.screen)}
                 />
-              )}
+                <span>{node.name}</span>
+              </label>
+            </Show>
+            <Show when={node.children.length > 0}>
+              <PhraseTargetList
+                nodes={node.children}
+                selected={props.selected}
+                onSelect={props.onSelect}
+              />
             </Show>
           </li>
         )}
@@ -154,37 +114,73 @@ function PhraseTargetList(props: {
   )
 }
 
+function samePhrases(a: readonly PhrasePanel[], b: readonly PhrasePanel[]): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
 interface PhraseEditorProps {
-  settings: Settings
-  updateSettings: (patch: Partial<Settings>) => void
+  /** 表示言語のパネル定義 */
+  tree: MasumelDoc
+  /** tree の言語 */
+  locale: Locale
+  /** 書き換えたパネル定義を保存して反映する。保存できなければ false */
+  replaceTree: (doc: MasumelDoc) => boolean
 }
 
 export default function PhraseEditor(props: PhraseEditorProps) {
-  const [group, setGroup] = createSignal<PhraseGroup>('discomfort')
-  // 編集は言語ごとに分けて持つ(Issue #208)。日本語の編集は settings.phrases、英語は settings.phrasesEn
-  const sets = () => phraseSetsForLocale(props.settings, localeSignal())
-  const overGroups = () => PHRASE_GROUPS.filter((g) => isOverItemLimit(g, sets(), localeSignal()))
+  const targets = createMemo(() => phraseTargetTree(props.tree))
+  const firstTarget = () => {
+    const list = phraseTargets(props.tree)
+    return (list.find((n) => n.screen === 'discomfort') ?? list[0])?.screen ?? 'discomfort'
+  }
+  const [chosen, setChosen] = createSignal<string>(firstTarget())
+  // 選んでいた画面が、取り込みなどでパネル定義から無くなったら、最初の編集先に戻す
+  const screen = () =>
+    phraseTargets(props.tree).some((n) => n.screen === chosen()) ? chosen() : firstTarget()
+  const draftKey = () => `${props.locale}:${screen()}`
+  /**
+   * 編集中の下書き(言語と画面ごと)。表示に使えない行も含めて、このタブを開いている間だけ持つ
+   * (タブを離れる・読み込み直すと消える)。下書きのうち保存できる行が、パネル定義の今の定型文と
+   * 食い違ったら(初期値に戻したなど)、下書きは捨ててパネル定義から読み直す
+   */
+  const [drafts, setDrafts] = createSignal<ReadonlyMap<string, PhrasePanel[]>>(new Map())
 
-  // 編集中のまとまりで、編集したために出ていない既定の言葉(#203 段階 8)
-  const missingDefaults = () => missingDefaultPhrases(group(), sets(), localeSignal())
-  const missingUrgent = () => missingDefaults().filter((p) => p.tone === 'urgent')
+  /** 標準ツリーと同じ画面・同じ id・同じ言葉の定型文か(英語の「背中」= Back のように、
+   *  予約の名前と同じ綴りの標準の言葉を、保存から落とさないため。固定マスとは構造で見分ける) */
+  const isStandardPhrase = (p: PhrasePanel) =>
+    editablePhrases(standardTree(props.locale), screen()).some(
+      (s) => s.id === p.id && s.label === p.label && s.text === p.text,
+    )
+  /** パネル定義に保存できる行か(表示に使える行) */
+  const saveable = (p: PhrasePanel) =>
+    phraseProblem(p, props.locale) === null || isStandardPhrase(p)
 
-  // 編集中の一覧。編集が無いグループは既定値(編集した時点で既定のコピーから始める)
-  const list = () => phrasesFor(group(), sets(), localeSignal())
-
-  const save = (next: Phrase[]) => {
-    const merged = { ...sets(), [group()]: next }
-    props.updateSettings(localeSignal() === 'en' ? { phrasesEn: merged } : { phrases: merged })
+  const saved = () => editablePhrases(props.tree, screen())
+  /** 一覧に出す行。下書きがパネル定義と食い違っていなければ下書き、そうでなければパネル定義の定型文 */
+  const editable = (): PhrasePanel[] => {
+    const draft = drafts().get(draftKey())
+    if (draft && samePhrases(draft.filter(saveable), saved())) return draft
+    return saved()
   }
 
-  // 編集中に空欄になった項目も一覧には残す(消さずに入力を続けられる)。表示には使われない。
-  const editable = () => sets()[group()] ?? list()
+  const save = (next: PhrasePanel[]) => {
+    const tree = withEditablePhrases(props.tree, screen(), next.filter(saveable))
+    const key = draftKey()
+    batch(() => {
+      setDrafts((current) => new Map(current).set(key, next))
+      props.replaceTree(tree)
+    })
+  }
 
-  const update = (index: number, patch: Partial<Phrase>) =>
+  // 定型文でないパネル(下の画面へ進むパネルなど)と、変えられない定型文の数
+  const otherPanels = () => (findScreen(props.tree, screen())?.panels.length ?? 0) - saved().length
+  const isFull = () => otherPanels() + editable().length >= panelCapacity(screen())
+
+  const update = (index: number, patch: Partial<Pick<PhrasePanel, 'label' | 'text'>>) =>
     save(
       editable().map((p, i) => {
         if (i !== index) return p
-        const next = { ...p, ...patch }
+        const next: PhrasePanel = { ...p, ...patch }
         // アイコンの付いた言葉は、ラベルを書き換えるとアイコンが外れる(#203 §6.1)。
         // 伝える文だけの変更では外れない
         if (patch.label !== undefined && patch.label !== p.label && p.icon) delete next.icon
@@ -203,9 +199,17 @@ export default function PhraseEditor(props: PhraseEditorProps) {
   }
 
   const add = () => {
+    if (isFull()) return
     const items = editable()
-    if (items.length >= MAX_PHRASES_PER_GROUP) return
-    save([...items, { id: newPhraseId(items), label: '', text: '' }])
+    const phrase: PhrasePanel = {
+      type: 'phrase',
+      id: newPhraseId(props.tree, screen(), items),
+      label: '',
+      text: '',
+      // 痛い場所の画面で足した言葉も、選んだあとに痛みの強さを選ぶ(今までの痛い場所の言葉と同じ)
+      ...(PAIN_SCREENS.includes(screen()) ? { ask: 'painIntensity' } : {}),
+    }
+    save([...items, phrase])
   }
 
   return (
@@ -219,68 +223,14 @@ export default function PhraseEditor(props: PhraseEditorProps) {
       <div class="phrase-target">
         <span id="phrase-target-label">{t('編集する画面')}</span>
         <div role="radiogroup" aria-labelledby="phrase-target-label">
-          <PhraseTargetList nodes={PHRASE_TARGET_TREE} selected={group()} onSelect={setGroup} />
+          <PhraseTargetList nodes={targets()} selected={screen()} onSelect={setChosen} />
         </div>
       </div>
 
-      <Show when={PAIN_PHRASE_GROUPS.includes(group())}>
+      <Show when={PAIN_SCREENS.includes(screen())}>
         <p class="phrase-note">
           {t(
             '痛い場所を選ぶと、続けて強さを選びます。強さは「場所だけ・少し・かなり・とても」の4つです。伝える文に 「痛いです」を含めると「胸がとても痛いです。」のように強さが入ります。含まない文は、句点で終わるなら句点の前に「…変です、とても。」のように、句点がなければ末尾に、とてもと付きます。',
-          )}
-        </p>
-      </Show>
-
-      <Show when={group() === 'painLocation'}>
-        <p class="phrase-note">
-          {t(
-            'この一覧から痛い画面に出るのは「胸」だけです。頭・首などのまとまりと細かい部位は、それぞれの編集先で編集します。編集先は、不快 › 痛い › 頭・首 などです。段階 5 より前に保存した一覧の胸以外の項目、たとえば頭・おなか・背中腰・手足・その他は、保存には残りますが画面には出ません。部位は新しいまとまりの画面に移りました。',
-          )}
-        </p>
-      </Show>
-
-      {/* 編集済みのまとまりで新しい既定の言葉が出ていない間は、常に注意を出す(#203 段階 8)。
-          保存した言葉を自動で書き換えたり足したりはしない。出したいときは、このタブの
-          「初期値に戻す」(タブ全体を戻す既存の操作)への案内だけを出す */}
-      <Show when={missingDefaults().length > 0}>
-        <p class="caregiver-status warn">
-          {t(
-            'この画面の言葉は、この端末で編集してあります。そのため、あとから加わった次の言葉は出ていません:{labels}。',
-            {
-              labels: missingDefaults()
-                .map((p) => tx(p.label))
-                .join(tx('、')),
-            },
-          )}
-          <Show when={missingUrgent().length > 0}>
-            {' '}
-            {t('このうち{labels}は、押すと緊急になる言葉です。', {
-              labels: missingUrgent()
-                .map((p) => t('「{label}」', { label: tx(p.label) }))
-                .join(tx('・')),
-            })}
-          </Show>{' '}
-          {t(
-            '出ていない言葉を出すには、このタブの下にある「初期値に戻す」で、言葉を最初の並びに戻してください。ほかの画面で編集した言葉も、すべて最初の並びに戻ります。',
-          )}
-        </p>
-      </Show>
-
-      <Show when={overGroups().length > 0}>
-        <p class="caregiver-status warn" role="alert">
-          {t(
-            '目安の {limit} 件を超えている画面があります:{list}。選ぶものが多すぎて緊急に届くまで時間がかかるため、件数を減らしてください。',
-            {
-              limit: SCREEN_ITEM_LIMIT,
-              list: overGroups()
-                .map((g) =>
-                  t('{group}は{count}件', {
-                    group: phraseGroupLabel(g),
-                    count: screenItemCount(g, sets(), localeSignal()),
-                  }),
-                )
-                .join(tx('、')),
-            },
           )}
         </p>
       </Show>
@@ -310,7 +260,7 @@ export default function PhraseEditor(props: PhraseEditorProps) {
               </label>
               <Show
                 when={
-                  PAIN_PHRASE_GROUPS.includes(group()) &&
+                  phrase().ask === 'painIntensity' &&
                   phrase().text.trim() !== '' &&
                   !phrase().text.includes('痛いです') &&
                   !phrase().text.includes('hurts')
@@ -329,14 +279,14 @@ export default function PhraseEditor(props: PhraseEditorProps) {
                   {t('絵が付いています。ラベルを変えると外れます。')}
                 </p>
               </Show>
-              {/* 赤い言葉(tone: 'urgent')は、項目の横に常に出す(menu-tree.md §4.4)。
-                  ラベルや文を変えても tone は残るので、赤い既定の言葉は書き換えても赤いまま */}
-              <Show when={phrase().tone === 'urgent'}>
+              {/* 赤い言葉(パネル定義の urgent: true)は、項目の横に常に出す(menu-tree.md §4.4)。
+                  ラベルや文を変えても urgent は残るので、赤い言葉は書き換えても赤いまま */}
+              <Show when={phrase().urgent}>
                 <p class="phrase-note" role="note">
                   {t('押すと緊急になります。')}
                 </p>
               </Show>
-              <Show when={phraseProblem(phrase(), localeSignal())}>
+              <Show when={!saveable(phrase()) && phraseProblem(phrase(), props.locale)}>
                 {(problem) => (
                   <p class="caregiver-status warn" role="note">
                     {t('このフレーズは表示されません:')} {problem()}
@@ -369,13 +319,17 @@ export default function PhraseEditor(props: PhraseEditorProps) {
         </Index>
       </ul>
 
+      <Show when={isFull()}>
+        <p class="phrase-note" role="note">
+          {t(
+            'この画面はいっぱいです。固定のマスと合わせて {limit} マスまでなので、フレーズを足すには、どれかを削除してください。',
+            { limit: SCREEN_ITEM_LIMIT },
+          )}
+        </p>
+      </Show>
+
       <div class="phrase-actions">
-        <button
-          type="button"
-          class="caregiver-action"
-          onClick={add}
-          disabled={editable().length >= MAX_PHRASES_PER_GROUP}
-        >
+        <button type="button" class="caregiver-action" onClick={add} disabled={isFull()}>
           {t('フレーズを追加')}
         </button>
       </div>

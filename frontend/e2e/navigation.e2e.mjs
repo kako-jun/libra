@@ -13,7 +13,7 @@
 //   AudioBufferSourceNode・<audio> の再生・読み上げ・振動を実ブラウザで記録し、通常時の無操作ではどれも
 //   周期的に出ず、緊急中は音・読み上げが一切出ず振動だけが 3 秒周期で出て、解除後は振動も止まることを確かめる
 
-import { launchBrowser, runChecks, startServer } from './lib.mjs'
+import { launchBrowser, panelsWith, runChecks, startServer } from './lib.mjs'
 
 async function checkBackNavigationAndEmergencyRetention(chromium, port) {
   const server = await startServer('plain', port)
@@ -191,20 +191,17 @@ async function checkBreadcrumbNotTruncated(chromium, port) {
       [390, 844],
     ]) {
       const page = await browser.newPage({ viewport: { width, height } })
-      await page.addInitScript((label) => {
-        localStorage.setItem(
-          'libra',
-          JSON.stringify({
-            intervalMs: 600000,
-            phrasesVersion: 1,
-            phrases: {
-              // 長い自作ラベルは、細かい部位のグループ(脚・足)に入れる(#203 段階 5。
-              // painLocation から画面に出るのは胸だけになったため)
-              painLeg: [{ id: 'long', label, text: '脇腹が痛いです。' }],
-            },
-          }),
-        )
-      }, LONG_PAIN_LABEL)
+      // 長い自作ラベルは、細かい部位の画面(脚・足)に入れる(#203 段階 5。痛い場所の画面に
+      // 直接出る部位は胸だけのため)。言葉はパネル定義 `libra:panels` に入れる(Issue #239 段 2)
+      const panels = await panelsWith({
+        painLeg: [
+          { id: 'long', label: LONG_PAIN_LABEL, text: '脇腹が痛いです。', ask: 'painIntensity' },
+        ],
+      })
+      await page.addInitScript((value) => {
+        localStorage.setItem('libra', JSON.stringify({ intervalMs: 600000 }))
+        localStorage.setItem('libra:panels', value)
+      }, panels)
       const home = async () => {
         await page.goto(`http://localhost:${port}/`)
         await page.evaluate(() => document.fonts.ready)

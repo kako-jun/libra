@@ -19,6 +19,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import App from '../App'
+import { savePanels } from '../lib/__tests__/panelKit'
 import { computeGridLayout } from '../lib/gridLayout'
 import * as offlineReadyModule from '../lib/offlineReady'
 
@@ -410,16 +411,14 @@ describe('Issue #47: App の固定格子・空きセル', () => {
     ] as const) {
       it(`${name}: 空きセルは1つで、フォーカス・スキャン・クリックの対象にならない`, () => {
         setViewport(w, h)
-        setSettings({
-          intervalMs: INTERVAL_MS,
-          phrases: {
-            moodRequest: [
-              { id: 'a', label: '要望A', text: '要望Aです。' },
-              { id: 'b', label: '要望B', text: '要望Bです。' },
-              { id: 'c', label: '要望C', text: '要望Cです。' },
-              { id: 'd', label: '要望D', text: '要望Dです。' },
-            ],
-          },
+        setSettings({ intervalMs: INTERVAL_MS })
+        savePanels({
+          moodRequest: [
+            { id: 'a', label: '要望A', text: '要望Aです。' },
+            { id: 'b', label: '要望B', text: '要望Bです。' },
+            { id: 'c', label: '要望C', text: '要望Cです。' },
+            { id: 'd', label: '要望D', text: '要望Dです。' },
+          ],
         })
         const { container } = render(() => <App />)
         press(container, '要望')

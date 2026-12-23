@@ -22,7 +22,7 @@ import App from '../App'
 import { CLEAR_CONFIRM_MAX_MS, CLEAR_CONFIRM_MIN_MS } from '../App'
 import { HAPTIC_PATTERNS } from '../lib/feedback'
 import { PATIENT_SCREEN_IDS, buildMenu, type ScreenId } from '../lib/menus'
-import { DEFAULT_PHRASES } from '../lib/phrases'
+import { DEFAULT_PHRASES, savePanels } from '../lib/__tests__/panelKit'
 import {
   EMERGENCY_MESSAGE,
   bandClearButton,
@@ -83,9 +83,7 @@ describe('#203 段階 2: 赤いパネルは緊急に合流する', () => {
       expect(isHome(container)).toBe(true)
       // 詳細を足すのは自分の操作なので合図は出さない。出るのは緊急まわりの振動だけ
       for (const pattern of vibrations()) {
-        expect([HAPTIC_PATTERNS.emergency, HAPTIC_PATTERNS.emergencyActive]).toContainEqual(
-          pattern,
-        )
+        expect([HAPTIC_PATTERNS.emergency, HAPTIC_PATTERNS.emergencyActive]).toContainEqual(pattern)
       }
     })
 
@@ -106,7 +104,9 @@ describe('#203 段階 2: 赤いパネルは緊急に合流する', () => {
       expect(vibrations()).toContainEqual(HAPTIC_PATTERNS.emergency)
       expect(spoken()).toEqual([`${EMERGENCY_MESSAGE}苦しい`])
       // 履歴: 緊急の呼び出し → 詳細
-      fireEvent.click(container.querySelector('.history-nav[aria-label="前の伝達を表示"]') as HTMLElement)
+      fireEvent.click(
+        container.querySelector('.history-nav[aria-label="前の伝達を表示"]') as HTMLElement,
+      )
       expect(shownMessage(container)).toBe(`${EMERGENCY_MESSAGE}苦しい`)
     })
 
@@ -179,12 +179,10 @@ describe('#203 段階 2: 赤いパネルは緊急に合流する', () => {
     })
 
     it('介助者が編集した赤い定型文のラベルも、再読み込みの後に帯へ残る（固定の詳細のラベルに限らない）', () => {
-      setSettings({
-        phrases: {
-          discomfort: DEFAULT_PHRASES.discomfort.map((p) =>
-            p.id === 'suffering' ? { ...p, label: '息がしづらい', text: '息がしづらいです。' } : p,
-          ),
-        },
+      savePanels({
+        discomfort: DEFAULT_PHRASES.discomfort.map((p) =>
+          p.id === 'suffering' ? { ...p, label: '息がしづらい', text: '息がしづらいです。' } : p,
+        ),
       })
       const first = render(() => <App />)
       tap(first.container, '不快')
@@ -248,7 +246,11 @@ describe('#203 段階 2: 赤いパネルは緊急に合流する', () => {
     function collectRedRoutes(): string[][] {
       const routes: string[][] = []
       const seen = new Set<string>()
-      const visit = (screen: ScreenId, path: string[], pain?: { label: string; text: string; tone?: 'urgent' | 'neutral' }) => {
+      const visit = (
+        screen: ScreenId,
+        path: string[],
+        pain?: { label: string; text: string; tone?: 'urgent' | 'neutral' },
+      ) => {
         const key = `${screen}:${pain?.label ?? ''}`
         if (seen.has(key)) return
         seen.add(key)
@@ -269,28 +271,32 @@ describe('#203 段階 2: 赤いパネルは緊急に合流する', () => {
       return routes
     }
 
-    it('全画面から集めた赤い定型文は、どれを押しても帯が立ち、詳細に入り、ホームへ戻る', { timeout: 60_000 }, () => {
-      const routes = collectRedRoutes()
-      // 既定の赤: 不快の 苦しい・息ができない / 不快 › その他の 気分が悪い・吐きそう・管が抜けた・落ちそう /
-      // 要望の 来てほしい・助けて(#203 段階 4)/ 気持ちの 助けて(#203 段階 6)/ 胸の 場所だけ・少し・かなり・とても /
-      // 細かい部位 30 か所それぞれの とても(#203 段階 5)
-      const painSiteCount = (
-        ['painHead', 'painBack', 'painBelly', 'painArm', 'painLeg'] as const
-      ).reduce((n, g) => n + DEFAULT_PHRASES[g].length, 0)
-      expect(painSiteCount).toBe(30)
-      expect(routes.length).toBe(9 + 4 + painSiteCount)
-      for (const route of routes) {
-        window.localStorage.clear()
-        const view = render(() => <App />)
-        for (const label of route) tap(view.container, label)
-        expect(isEmergency(view.container), route.join(' → ')).toBe(true)
-        expect(bandDetails(view.container).length, route.join(' → ')).toBe(1)
-        expect(isHome(view.container), route.join(' → ')).toBe(true)
-        expect(document.documentElement.dataset.messageTone).toBe('neutral')
-        view.unmount()
-        cleanup()
-      }
-    })
+    it(
+      '全画面から集めた赤い定型文は、どれを押しても帯が立ち、詳細に入り、ホームへ戻る',
+      { timeout: 60_000 },
+      () => {
+        const routes = collectRedRoutes()
+        // 既定の赤: 不快の 苦しい・息ができない / 不快 › その他の 気分が悪い・吐きそう・管が抜けた・落ちそう /
+        // 要望の 来てほしい・助けて(#203 段階 4)/ 気持ちの 助けて(#203 段階 6)/ 胸の 場所だけ・少し・かなり・とても /
+        // 細かい部位 30 か所それぞれの とても(#203 段階 5)
+        const painSiteCount = (
+          ['painHead', 'painBack', 'painBelly', 'painArm', 'painLeg'] as const
+        ).reduce((n, g) => n + DEFAULT_PHRASES[g].length, 0)
+        expect(painSiteCount).toBe(30)
+        expect(routes.length).toBe(9 + 4 + painSiteCount)
+        for (const route of routes) {
+          window.localStorage.clear()
+          const view = render(() => <App />)
+          for (const label of route) tap(view.container, label)
+          expect(isEmergency(view.container), route.join(' → ')).toBe(true)
+          expect(bandDetails(view.container).length, route.join(' → ')).toBe(1)
+          expect(isHome(view.container), route.join(' → ')).toBe(true)
+          expect(document.documentElement.dataset.messageTone).toBe('neutral')
+          view.unmount()
+          cleanup()
+        }
+      },
+    )
 
     it('赤フラグは tone: urgent だけ。赤い項目は帯に入れる文（detail）を必ず持つ', () => {
       for (const route of collectRedRoutes()) {
@@ -543,22 +549,25 @@ describe('#203 段階 2: 基本の時間の検査', () => {
 
   const ADVANCE: Record<string, number> = { 緊急: 0, もう一度: 2000, はい: 3500, いいえ: 5000 }
 
-  it.each([false, true])('ホームの 緊急・もう一度・はい・いいえ は 0・2.0・3.5・5.0 秒（緊急中=%s）', (emergency) => {
-    if (emergency) {
-      window.localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ active: true, details: ['苦しい', '胸がとても痛い'], sub: null }),
-      )
-    }
-    const { container } = render(() => <App />)
-    expect(tileLabels(container).slice(0, 4)).toEqual(['緊急', 'もう一度', 'はい', 'いいえ'])
-    let elapsed = 0
-    for (const [label, at] of Object.entries(ADVANCE)) {
-      vi.advanceTimersByTime(at - elapsed)
-      elapsed = at
-      expect(scanningLabel(container), `${at}ms`).toBe(label)
-    }
-  })
+  it.each([false, true])(
+    'ホームの 緊急・もう一度・はい・いいえ は 0・2.0・3.5・5.0 秒（緊急中=%s）',
+    (emergency) => {
+      if (emergency) {
+        window.localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ active: true, details: ['苦しい', '胸がとても痛い'], sub: null }),
+        )
+      }
+      const { container } = render(() => <App />)
+      expect(tileLabels(container).slice(0, 4)).toEqual(['緊急', 'もう一度', 'はい', 'いいえ'])
+      let elapsed = 0
+      for (const [label, at] of Object.entries(ADVANCE)) {
+        vi.advanceTimersByTime(at - elapsed)
+        elapsed = at
+        expect(scanningLabel(container), `${at}ms`).toBe(label)
+      }
+    },
+  )
 
   it('下の画面の 0・1 は 戻る・緊急。1 画面は 8 項目以下', () => {
     const { container } = render(() => <App />)
@@ -572,7 +581,10 @@ describe('#203 段階 2: 基本の時間の検査', () => {
     expect(screens.length).toBeGreaterThan(0)
     for (const screen of screens) {
       const items = buildMenu(screen, {})
-      expect(items.slice(0, 2).map((i) => i.label), screen).toEqual(['戻る', '緊急'])
+      expect(
+        items.slice(0, 2).map((i) => i.label),
+        screen,
+      ).toEqual(['戻る', '緊急'])
       expect(items.length, screen).toBeLessThanOrEqual(8)
     }
     // 緊急の詳細は 戻る が先頭で、全部選んでも 8 項目以内

@@ -45,13 +45,13 @@ jobs:
           files=$(git diff --name-only "origin/$BASE...HEAD")
           echo "$files"
           # docs・台帳だけ(docs/ 配下、*.md、LICENSE)なら code=false
-          # ただし docs/masumel/ の標準ツリーは単体テストがコードとの一致を縛るので code=true(速い層と同じ扱い。単体テストと e2e の要点は回し、全部の e2e は回さない)
+          # ただし docs/masumel/ の標準ツリーは、アプリに同梱する画面の言葉と並びの正本(Issue #239 段 2)なので、画面のコードと同じく全部の e2e を回す
           code=false
           full=false
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
-              docs/masumel/*) code=true; continue ;; # 標準ツリーの YAML。単体テストで一致を確かめる
+              docs/masumel/*) code=true; full=true; continue ;; # 標準ツリーの YAML。アプリに同梱する画面の正本
               docs/*|*.md|LICENSE) continue ;; # docs・台帳だけ。frontend/src/*.md のような md は e2e 対象にもしない
             esac
             code=true

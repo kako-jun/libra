@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fireEvent, render } from '@solidjs/testing-library'
 import App from '../App'
+import { savedPhrases as savedPanelPhrases } from '../lib/__tests__/panelKit'
 import TileIcon from '../TileIcon'
 import type { TileIconKey } from '../lib/iconKeys'
 import {
@@ -66,7 +67,7 @@ const rowByLabel = (editor: HTMLElement, label: string): HTMLElement =>
   ) as HTMLElement
 
 const savedPhrases = (group: string): { id: string; label: string; icon?: string }[] =>
-  JSON.parse(window.localStorage.getItem('libra') ?? '{}').phrases?.[group] ?? []
+  savedPanelPhrases(group) ?? []
 
 describe('S7-06: 編集画面のアイコンの注意は、アイコンの付いた言葉の行にだけ出る', () => {
   it('要望: トイレ・おむつ・眠りたい の行にだけ注意が出て、赤い言葉(来てほしい・助けて)には出ない', () => {

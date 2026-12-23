@@ -15,7 +15,7 @@
 //   され、原本と一致する。最後に、monospace を指定した入力欄の字を検出できること(この検査が働くことの確認)
 
 import { readFileSync } from 'node:fs'
-import { launchBrowser, runChecks, startServer } from './lib.mjs'
+import { launchBrowser, panelsWith, runChecks, startServer } from './lib.mjs'
 
 const FAMILY = 'BIZ UDGothic'
 const LICENSE_PATH = '/licenses/BIZUDGothic-OFL.txt'
@@ -91,7 +91,7 @@ async function foreignFonts(page, cdp, where) {
   return failures
 }
 
-async function openPage(chromium, port, settings) {
+async function openPage(chromium, port, settings, panels) {
   const server = await startServer('plain', port)
   const browser = await launchBrowser(chromium)
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
@@ -109,6 +109,12 @@ async function openPage(chromium, port, settings) {
       ...settings,
     }),
   )
+  if (panels) {
+    // パネル定義(言葉と画面。Issue #239 段 2)は設定とは別の保存キー
+    await page.addInitScript((value) => {
+      if (!localStorage.getItem('libra:panels')) localStorage.setItem('libra:panels', value)
+    }, panels)
+  }
   const close = async () => {
     await browser.close()
     await new Promise((resolve) => server.close(resolve))
@@ -197,16 +203,13 @@ async function checkSingleFont(chromium, port) {
 }
 
 async function checkOfflineAllGlyphs(chromium, port) {
-  const phrases = {
+  const panels = await panelsWith({
     discomfort: [
       { id: 'rare', label: RARE, text: `${RARE}です。` },
       { id: 'rare2', label: RARE_2, text: `${RARE_2}です。` },
     ],
-  }
-  const { context, page, base, close } = await openPage(chromium, port, {
-    phrases,
-    phrasesVersion: 999,
   })
+  const { context, page, base, close } = await openPage(chromium, port, {}, panels)
   const failures = []
   const label = '[offline-all-glyphs]'
   try {

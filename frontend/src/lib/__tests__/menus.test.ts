@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PAIN_INTENSITY_WORDS } from '../phrases'
+import { treeWith } from './panelKit'
 import {
   LETTER_ROWS,
   PATIENT_SCREEN_IDS,
@@ -331,12 +332,16 @@ describe('戻る先(PARENT_SCREEN)', () => {
     },
   )
 
-  it.each(['feelingsMain', 'greetingsMain', 'surroundingsMain', 'questionsMain', 'letters', 'morse'] as const)(
-    '%s の戻る先は homeOther(ホームの「その他」。#203 段階 6)',
-    (screen) => {
-      expect(PARENT_SCREEN[screen]).toBe('homeOther')
-    },
-  )
+  it.each([
+    'feelingsMain',
+    'greetingsMain',
+    'surroundingsMain',
+    'questionsMain',
+    'letters',
+    'morse',
+  ] as const)('%s の戻る先は homeOther(ホームの「その他」。#203 段階 6)', (screen) => {
+    expect(PARENT_SCREEN[screen]).toBe('homeOther')
+  })
 
   it.each(['lettersRow'] as const)('%s の戻る先は letters(行段階)', (screen) => {
     expect(PARENT_SCREEN[screen]).toBe('letters')
@@ -447,12 +452,12 @@ describe('Issue #3 追加指示: navigate タイルの予告(preview)', () => {
     // 予告の対象は「その他」の先に遷移項目を持たない画面にする(段階 4 で要望には末尾の
     // 「その他」が付いたため、discomfortMore を対象にする)
     const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((x) => ({ id: x, label: x, text: x }))
-    const exact = buildMenu('discomfortOther', { phrases: { discomfortMore: six } }).find(
+    const exact = buildMenu('discomfortOther', { tree: treeWith({ discomfortMore: six }) }).find(
       (i) => i.id === 'discomfort-more-nav',
     )
     expect(exact?.preview).toBe('a・b・c・d・e・f')
     const seven = [...six, { id: 'g', label: 'g', text: 'g' }]
-    const over = buildMenu('discomfortOther', { phrases: { discomfortMore: seven } }).find(
+    const over = buildMenu('discomfortOther', { tree: treeWith({ discomfortMore: seven }) }).find(
       (i) => i.id === 'discomfort-more-nav',
     )
     expect(over?.preview).toBe('a・b・c・d・e・f…')
@@ -699,8 +704,8 @@ describe('痛みの強さ・返事/要望・気分(Issue #12・#203 段階 3)', 
   })
 
   it('続けて・やめて・変えて は、はい・いいえと同じく編集できない固定項目(編集内容の影響を受けない)', () => {
-    const phrases = { moodRequest: [], feelings: [] }
-    const items = buildMenu('reply', { ...homeOptions, phrases })
+    const tree = treeWith({ moodRequest: [], feelings: [] })
+    const items = buildMenu('reply', { ...homeOptions, tree })
     expect(items.slice(2, 5).map((i) => i.label)).toEqual(['続けて', 'やめて', '変えて'])
     const texts = items.slice(2, 5).map((i) => (i.action.type === 'message' ? i.action.text : null))
     expect(texts).toEqual(['続けてください。', 'やめてください。', '変えてください。'])
@@ -756,10 +761,10 @@ describe('アイコンは項目の id でなく icon(種類)で決まる(Issue #
       'requests',
       'back',
     ]
-    const phrases = {
+    const tree = treeWith({
       discomfort: keys.map((id) => ({ id, label: `x${id}`, text: `${id}。` })),
-    }
-    const items = buildMenu('discomfort', { phrases })
+    })
+    const items = buildMenu('discomfort', { tree })
     for (const id of keys) {
       const it = items.find((i) => i.label === `x${id}`)
       expect(it, id).toBeDefined()

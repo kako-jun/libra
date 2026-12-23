@@ -3,15 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { detectLocale, setLocale, speechLang, t, tx } from '../i18n'
 import { letterRows, buildLettersMenu, buildLettersRowMenu, buildMenu } from '../menus'
 import { decodeMorse } from '../morse'
-import { phrasesFor } from '../phrases'
-import {
-  DEFAULT_SETTINGS,
-  exportSettingsJson,
-  normalizeSettings,
-  parseBackup,
-  phraseSetsForLocale,
-  withPhraseSetsForLocale,
-} from '../settings'
+import { treeFor } from '../panelTree'
+import { DEFAULT_SETTINGS, exportSettingsJson, normalizeSettings, parseBackup } from '../settings'
+import { standardPhrases, treeWith } from './panelKit'
 
 afterEach(() => {
   setLocale('ja')
@@ -75,29 +69,26 @@ describe('設定の locale', () => {
   })
 })
 
-describe('フレーズの言語別編集', () => {
-  it('旧保存値の phrases は日本語の編集として扱われる', () => {
-    const settings = normalizeSettings({
-      phrases: { reply: [{ id: 'x', label: 'まって', text: 'まって。' }] },
-    })
-    expect(phraseSetsForLocale(settings, 'ja').reply).toHaveLength(1)
-    expect(phraseSetsForLocale(settings, 'en')).toEqual({})
+describe('フレーズの言語別編集(パネル定義は言語ごと。Issue #239 段 2)', () => {
+  it('保存したパネル定義は言語ごとに分かれ、英語の編集は日本語の画面を変えない', () => {
+    const saved = {
+      en: treeWith({ reply: [{ id: 'x', label: 'Hold on', text: 'Hold on.' }] }, 'en'),
+    }
+    expect(
+      buildMenu('reply', { tree: treeFor(saved, 'en'), locale: 'en' }).map((i) => i.label),
+    ).toContain('Hold on')
+    expect(
+      buildMenu('reply', { tree: treeFor(saved, 'ja'), locale: 'ja' }).map((i) => i.label),
+    ).toContain('待って')
   })
 
-  it('英語の編集は phrasesEn にだけ入り、日本語の編集を変えない', () => {
-    const base = normalizeSettings({})
-    const next = withPhraseSetsForLocale(base, 'en', {
-      reply: [{ id: 'x', label: 'Hold on', text: 'Hold on.' }],
-    })
-    expect(next.phrases).toEqual({})
-    expect(phraseSetsForLocale(next, 'en').reply?.[0].label).toBe('Hold on')
-  })
-
-  it('英語では既定フレーズが英語になり、日本語では従来どおり', () => {
+  it('英語では標準ツリーの英語の言葉になり、日本語では従来どおり', () => {
     setLocale('en')
-    expect(phrasesFor('reply').map((p) => p.label)).toEqual(['Wait', "I don't know"])
+    expect(standardPhrases('reply', 'en').map((p) => p.label)).toEqual(['Wait', "I don't know"])
+    expect(buildMenu('reply').map((i) => i.label)).toContain("I don't know")
     setLocale('ja')
-    expect(phrasesFor('reply').map((p) => p.label)).toEqual(['待って', 'わからない'])
+    expect(standardPhrases('reply').map((p) => p.label)).toEqual(['待って', 'わからない'])
+    expect(buildMenu('reply').map((i) => i.label)).toContain('わからない')
   })
 
   it('英語のホームの項目ラベルが英語になる', () => {

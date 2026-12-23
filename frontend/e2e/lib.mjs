@@ -264,3 +264,43 @@ export async function runChecks(checks, { basePort }) {
     console.log('\nすべての検査を通過した')
   }
 }
+
+/**
+ * 標準ツリー(docs/masumel/libra-standard.<言語>.yaml。形式 masumel/1)をデータで返す(Issue #239 段 2)。
+ * 画面の言葉と並びの正本。e2e では、言葉を差し替えたパネル定義を端末に保存するために使う
+ */
+export async function standardPanels(loc = 'ja') {
+  const { parse } = await import('yaml')
+  const file = new URL(`../../docs/masumel/libra-standard.${loc}.yaml`, import.meta.url)
+  return parse(fs.readFileSync(file, 'utf8'))
+}
+
+/**
+ * 標準ツリーの、指定した画面の定型文(phrase)だけを差し替えたパネル定義を、保存キー `libra:panels` に
+ * 入れる値(JSON 文字列)で返す。edits は { 画面の id: [{ id, label, text, urgent? }] }。
+ * 定型文でないパネル(下の画面へ進むパネルなど)の位置は変えず、定型文のあった場所に順に入れる
+ * (アプリのフレーズ編集と同じ。lib/panelTree.ts の withEditablePhrases)。1 画面 8 マスを超えないこと
+ */
+export async function panelsWith(edits, loc = 'ja') {
+  const doc = await standardPanels(loc)
+  for (const [id, phrases] of Object.entries(edits)) {
+    const screen = doc.screens.find((s) => s.id === id)
+    const queue = phrases.map((p) => ({ type: 'phrase', ...p }))
+    const panels = []
+    let last = -1
+    for (const panel of screen.panels) {
+      if (panel.type !== 'phrase') {
+        panels.push(panel)
+        continue
+      }
+      const next = queue.shift()
+      if (next) {
+        panels.push(next)
+        last = panels.length - 1
+      }
+    }
+    panels.splice(last >= 0 ? last + 1 : panels.length, 0, ...queue)
+    screen.panels = panels
+  }
+  return JSON.stringify({ [loc]: doc })
+}

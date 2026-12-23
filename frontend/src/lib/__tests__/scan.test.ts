@@ -74,6 +74,32 @@ describe('tick', () => {
     expect(next.nextAdvanceAt).toBe(1001)
   })
 
+  it('isStop が false の項目(空きマス)は飛ばし、次に止まれる項目へ進む(飛ばした項目に時間は使わない)', () => {
+    const stops = [true, true, false, false, true]
+    const isStop = (i: number) => stops[i]
+    const state = { index: 1, nextAdvanceAt: 1000, lastPressAt: null }
+    const next = tick(state, 5, 1000, config, isStop)
+    expect(next.index).toBe(4)
+    expect(next.nextAdvanceAt).toBe(2000)
+    // 末尾が空きマスなら、先頭へラップする
+    const tail = tick(
+      { index: 0, nextAdvanceAt: 0, lastPressAt: null },
+      3,
+      0,
+      config,
+      (i) => i !== 1 && i !== 2,
+    )
+    expect(tail.index).toBe(0)
+    expect(
+      tick({ index: 1, nextAdvanceAt: 0, lastPressAt: null }, 3, 0, config, (i) => i !== 2).index,
+    ).toBe(0)
+  })
+
+  it('isStop を渡さなければ、どの項目にも止まる(今までと同じ)', () => {
+    const state = { index: 1, nextAdvanceAt: 1000, lastPressAt: null }
+    expect(tick(state, 3, 1000, config).index).toBe(2)
+  })
+
   it('intervalMs が負値でも次の進行間隔は最低 1ms になる', () => {
     const state = { index: 0, nextAdvanceAt: 1000, lastPressAt: null }
     const next = tick(state, 3, 1000, { ...config, intervalMs: -100 })
@@ -154,5 +180,28 @@ describe('resync', () => {
     const state = { index: 4, nextAdvanceAt: 1000, lastPressAt: null }
     const next = resync(state, 0)
     expect(next.index).toBe(0)
+  })
+
+  it('末尾へ寄せた先が止まれない項目(空きマス)なら、前へ戻っていちばん近い止まれる項目に置く', () => {
+    const state = { index: 6, nextAdvanceAt: 1000, lastPressAt: null }
+    // 0,1,2 は止まれる、3,4 は空きマス
+    const next = resync(state, 5, (i) => i <= 2)
+    expect(next.index).toBe(2)
+    expect(next.nextAdvanceAt).toBe(1000)
+  })
+
+  it('末尾へ寄せた先が止まれる項目なら、末尾のまま', () => {
+    const state = { index: 6, nextAdvanceAt: 1000, lastPressAt: null }
+    expect(resync(state, 5, (i) => i !== 2).index).toBe(4)
+  })
+
+  it('範囲内なら、今の項目が空きマスでも動かさない(進めるのは tick)', () => {
+    const state = { index: 3, nextAdvanceAt: 1000, lastPressAt: null }
+    expect(resync(state, 5, (i) => i <= 2)).toBe(state)
+  })
+
+  it('止まれる項目が 1 つも無ければ、末尾のまま', () => {
+    const state = { index: 6, nextAdvanceAt: 1000, lastPressAt: null }
+    expect(resync(state, 5, () => false).index).toBe(4)
   })
 })

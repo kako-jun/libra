@@ -83,7 +83,7 @@ export type TileIconKey =
   | 'part-ankle'
   | 'part-toes'
 
-/** 取り込み・保存値の検証で使う、正しいキーの一覧(normalizePhraseSets が参照する) */
+/** 正しいキーの一覧。isTileIconKey が参照する(パネル定義の検査で知らない絵の名前を警告し、項目に付ける絵を選ぶ) */
 export const TILE_ICON_KEYS: readonly TileIconKey[] = [
   'emergency',
   'repeat',

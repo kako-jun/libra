@@ -2,25 +2,9 @@
 // 既存の menus.test.ts / phrases.test.ts で満たされている観点(TC-01, TC-12/13, TC-18, TC-19, TC-24)は
 // ここでは重複させない。
 import { describe, expect, it } from 'vitest'
-import {
-  PATIENT_SCREEN_IDS,
-  SCREEN_GUIDANCE,
-  buildMenu,
-  type MenuItem,
-  type ScreenId,
-} from '../menus'
-import {
-  DEFAULT_PHRASES,
-  MAX_PHRASES_PER_GROUP,
-  PHRASE_GROUPS,
-  PHRASE_GROUP_SCREEN,
-  normalizePhraseSets,
-  phrasesFor,
-  type Phrase,
-  type PhraseGroup,
-  type PhraseSets,
-} from '../phrases'
-import { normalizeSettings } from '../settings'
+import { SCREEN_GUIDANCE, buildMenu, type MenuItem, type ScreenId } from '../menus'
+import { checkPanels } from '../panelTree'
+import { DEFAULT_PHRASES, treeWith, type TestPhrase } from './panelKit'
 
 const labels = (items: MenuItem[]) => items.map((i) => i.label)
 const texts = (items: MenuItem[]) =>
@@ -113,19 +97,11 @@ describe('TC-07: 返事(reply)の既定と、編集による置き換え', () =>
   })
 
   it('編集した reply はその 2 枠だけを置き換え、固定の 続けて・やめて・変えて は変わらない', () => {
-    const phrases: PhraseSets = {
+    const tree = treeWith({
       reply: [{ id: 'custom-1', label: '保留', text: '保留してください。' }],
-    }
-    const items = buildMenu('reply', { phrases })
-    expect(labels(items)).toEqual([
-      '戻る',
-      '緊急',
-      '続けて',
-      'やめて',
-      '変えて',
-      '保留',
-      'その他',
-    ])
+    })
+    const items = buildMenu('reply', { tree })
+    expect(labels(items)).toEqual(['戻る', '緊急', '続けて', 'やめて', '変えて', '保留', 'その他'])
     expect(texts(items.slice(2, 5))).toEqual([
       '続けてください。',
       'やめてください。',
@@ -163,36 +139,6 @@ describe('TC-08: 新グループの既定 id と、要望(moodRequest)から大�
   })
 })
 
-describe('TC-10: normalizePhraseSets のグループキーと画面対応', () => {
-  it('23 グループすべてを受け入れ、未知のグループ(comfort / replyMore3)は捨てる(#203 段階 6 で 17 → 23)', () => {
-    const one = (id: string) => [{ id, label: 'x', text: 'x。' }]
-    const input: Record<string, unknown> = {}
-    for (const group of PHRASE_GROUPS) input[group] = one(`id-${group}`)
-    input.comfort = one('id-comfort')
-    input.replyMore3 = one('id-replyMore3')
-    const result = normalizePhraseSets(input)
-    expect(Object.keys(result).sort()).toEqual([...PHRASE_GROUPS].sort())
-    expect(PHRASE_GROUPS).toHaveLength(23)
-    for (const group of PHRASE_GROUPS) expect(result[group]).toHaveLength(1)
-  })
-
-  it('グループキーは保存キー(libra / libra:emergency)と衝突しない', () => {
-    for (const group of PHRASE_GROUPS) {
-      expect(group).not.toBe('libra')
-      expect(group.startsWith('libra')).toBe(false)
-    }
-  })
-
-  it('PHRASE_GROUP_SCREEN は新グループを対応する画面へ結ぶ', () => {
-    expect(PHRASE_GROUP_SCREEN.reply).toBe('reply')
-    expect(PHRASE_GROUP_SCREEN.replyMore).toBe('replyMore')
-    expect(PHRASE_GROUP_SCREEN.replyMore2).toBe('replyMore2')
-    for (const group of PHRASE_GROUPS) {
-      expect(PATIENT_SCREEN_IDS).toContain(PHRASE_GROUP_SCREEN[group])
-    }
-  })
-})
-
 describe('TC-16: メニューのグラフ到達可能性', () => {
   // navigate と、痛い場所→強さ(painLocation アクション)だけを辺とする
   const edges = (screen: ScreenId): ScreenId[] =>
@@ -223,15 +169,18 @@ describe('TC-16: メニューのグラフ到達可能性', () => {
     return seen
   }
 
-  it.each([false, true])('モールス=%s: 気持ち(feelingsMain)はホーム › その他 から辿れ、返事 3 画面にも辿れる', (morse) => {
-    const seen = reachable(morse)
-    // 段階 6 で その他 › 気持ち の入口ができたため、段階 3〜5 の「辿れない」から逆転させた
-    expect(seen.has('feelingsMain')).toBe(true)
-    expect(seen.has('feelingsMore')).toBe(true)
-    expect(seen.has('reply')).toBe(true)
-    expect(seen.has('replyMore')).toBe(true)
-    expect(seen.has('replyMore2')).toBe(true)
-  })
+  it.each([false, true])(
+    'モールス=%s: 気持ち(feelingsMain)はホーム › その他 から辿れ、返事 3 画面にも辿れる',
+    (morse) => {
+      const seen = reachable(morse)
+      // 段階 6 で その他 › 気持ち の入口ができたため、段階 3〜5 の「辿れない」から逆転させた
+      expect(seen.has('feelingsMain')).toBe(true)
+      expect(seen.has('feelingsMore')).toBe(true)
+      expect(seen.has('reply')).toBe(true)
+      expect(seen.has('replyMore')).toBe(true)
+      expect(seen.has('replyMore2')).toBe(true)
+    },
+  )
 
   it('正の対照: 気持ちの画面は段階 6 の既定(助けて(赤)・不安・さみしい・こわい・つらい・その他)を返す', () => {
     expect(labels(buildMenu('feelingsMain'))).toEqual([
@@ -248,10 +197,10 @@ describe('TC-16: メニューのグラフ到達可能性', () => {
 })
 
 describe('TC-22: 返事 3 グループを全部空に編集したときの画面', () => {
-  const empty: PhraseSets = { reply: [], replyMore: [], replyMore2: [] }
+  const empty = treeWith({ reply: [], replyMore: [], replyMore2: [] })
 
   it('reply は固定項目と「その他」だけ、replyMore は「その他」だけ、replyMore2 は戻る・緊急だけ', () => {
-    expect(labels(buildMenu('reply', { phrases: empty }))).toEqual([
+    expect(labels(buildMenu('reply', { tree: empty }))).toEqual([
       '戻る',
       '緊急',
       '続けて',
@@ -259,55 +208,48 @@ describe('TC-22: 返事 3 グループを全部空に編集したときの画面
       '変えて',
       'その他',
     ])
-    expect(labels(buildMenu('replyMore', { phrases: empty }))).toEqual(['戻る', '緊急', 'その他'])
-    expect(labels(buildMenu('replyMore2', { phrases: empty }))).toEqual(['戻る', '緊急'])
+    expect(labels(buildMenu('replyMore', { tree: empty }))).toEqual(['戻る', '緊急', 'その他'])
+    expect(labels(buildMenu('replyMore2', { tree: empty }))).toEqual(['戻る', '緊急'])
   })
 
   it('空でも末尾の「その他」は正しい画面へ進む', () => {
-    expect(buildMenu('reply', { phrases: empty }).at(-1)?.action).toEqual({
+    expect(buildMenu('reply', { tree: empty }).at(-1)?.action).toEqual({
       type: 'navigate',
       screen: 'replyMore',
     })
-    expect(buildMenu('replyMore', { phrases: empty }).at(-1)?.action).toEqual({
+    expect(buildMenu('replyMore', { tree: empty }).at(-1)?.action).toEqual({
       type: 'navigate',
       screen: 'replyMore2',
     })
   })
 })
 
-describe('TC-23: 上限(20 件)まで編集しても、使えないラベルは除かれ先頭は固定', () => {
-  const hostile20 = (): Phrase[] => [
-    { id: 'bad-back', label: '戻る', text: '戻る。' },
-    { id: 'bad-yes', label: 'はい', text: 'はい。' },
-    { id: 'bad-emergency', label: '緊急ボタン', text: '押してください。' },
-    { id: 'bad-empty', label: '', text: '空です。' },
-    ...Array.from({ length: 16 }, (_, i) => ({
+describe('TC-23: 置ける数まで編集しても先頭は固定で、超える定義は検査で弾く', () => {
+  const words = (n: number): TestPhrase[] =>
+    Array.from({ length: n }, (_, i) => ({
       id: `ok-${i}`,
       label: `言葉${i}`,
       text: `言葉${i}です。`,
-    })),
-  ]
+    }))
 
   it.each([
-    ['reply', 'reply'],
-    ['replyMore', 'replyMore'],
-    ['replyMore2', 'replyMore2'],
-  ] as const)('%s: 20 件入れても 戻る・はい・緊急を含む・空 のラベルは出ず、items[0..1] は戻る・緊急', (group, screen) => {
-    const list = hostile20()
-    expect(list).toHaveLength(MAX_PHRASES_PER_GROUP)
-    const phrases: PhraseSets = { [group]: list }
-    expect(phrasesFor(group, phrases)).toHaveLength(16)
-    const items = buildMenu(screen, { phrases })
-    expect(items[0].action).toEqual({ type: 'back' })
-    expect(items[1].action).toEqual({ type: 'emergency' })
-    const shown = labels(items)
-    expect(shown).not.toContain('はい')
-    expect(shown.filter((l) => l === '戻る')).toHaveLength(1)
-    expect(shown.some((l) => l.includes('緊急ボタン'))).toBe(false)
-    expect(shown).not.toContain('')
-    expect(shown).toContain('言葉0')
-    expect(shown).toContain('言葉15')
-  })
+    ['reply', 2],
+    ['replyMore', 5],
+    ['replyMore2', 6],
+  ] as const)(
+    '%s: 置ける %i 語までは items[0..1] が戻る・緊急で 8 項目。1 つ多いと tooManyPanels',
+    (screen, max) => {
+      const tree = treeWith({ [screen]: words(max) })
+      expect(checkPanels(tree).errors).toEqual([])
+      const items = buildMenu(screen, { tree })
+      expect(items[0].action).toEqual({ type: 'back' })
+      expect(items[1].action).toEqual({ type: 'emergency' })
+      expect(items).toHaveLength(8)
+      expect(checkPanels(treeWith({ [screen]: words(max + 1) })).errors.map((e) => e.code)).toEqual(
+        ['tooManyPanels'],
+      )
+    },
+  )
 })
 
 describe('TC-30: 「その他」タイルの予告(preview)', () => {
@@ -324,25 +266,10 @@ describe('TC-30: 「その他」タイルの予告(preview)', () => {
   })
 
   it('編集した replyMore が予告へ流れる', () => {
-    const phrases: PhraseSets = {
+    const tree = treeWith({
       replyMore: [{ id: 'custom-1', label: 'テレビ', text: 'テレビを見たいです。' }],
-    }
-    const tile = buildMenu('reply', { phrases }).find((i) => i.id === 'reply-more-nav')
-    expect(tile?.preview).toBe('テレビ・その他')
-  })
-})
-
-describe('TC-28 (pin): 旧い moodRequest の fine(句点なし)は、もう句点昇格されない', () => {
-  it('phrasesVersion が古い保存値でも、大丈夫です(句点なし)のまま据え置く', () => {
-    // 既知の帰結として固定する(利用者へ報告済みの論点):
-    // 大丈夫(fine)は段階 3 で moodRequest の既定から replyMore へ移ったため、
-    // 旧保存値の fine は「同じグループ・同じ id の既定」と一致せず、句点昇格(Issue #46)の対象にならない。
-    const settings = normalizeSettings({
-      phrasesVersion: 0,
-      phrases: { moodRequest: [{ id: 'fine', label: '大丈夫', text: '大丈夫です' }] },
     })
-    expect(settings.phrases.moodRequest).toEqual([
-      { id: 'fine', label: '大丈夫', text: '大丈夫です' },
-    ])
+    const tile = buildMenu('reply', { tree }).find((i) => i.id === 'reply-more-nav')
+    expect(tile?.preview).toBe('テレビ・その他')
   })
 })

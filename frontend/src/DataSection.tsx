@@ -1,9 +1,20 @@
-// 介助者メニューの「データ」タブ(Issue #210)。設定と定型文を 1 つのファイルに保存し、別の端末や
-// データ消去後にファイルを選んで取り込む(貼り付け欄は無い)。手本は esuna の DataSection。
-// 取り込みは esuna と違い、ファイルに無い項目を今の値のまま残す(正本: docs/requirements.md §6 介助者操作の「設定全体を JSON ファイルで書き出し・取り込み」)。
+// 介助者メニューの「データ」タブ(Issue #210)。設定と、パネル(言葉と画面)を、別々のファイルに保存し、
+// 別の端末やデータ消去後にファイルを選んで取り込む(貼り付け欄は無い)。手本は esuna の DataSection。
+// - 設定: JSON。取り込みは esuna と違い、ファイルに無い項目を今の値のまま残す
+//   (正本: docs/requirements.md §6 介助者操作の「設定全体を JSON ファイルで書き出し・取り込み」)
+// - パネル: 形式 masumel/1 の YAML(Issue #239 段 2)。今の言語のパネル定義を 1 つのファイルにする。
+//   取り込みは検査(仕様 10 章)を通ったファイルだけで、エラーがあれば今のパネルを変えず、理由の文を出す
 
-import { Show, createEffect, createSignal } from 'solid-js'
-import { t } from './lib/i18n'
+import { For, Show, createEffect, createSignal } from 'solid-js'
+import { t, type Locale } from './lib/i18n'
+import { serializeMasumel, type MasumelDoc, type MasumelIssue } from './lib/masumel'
+import {
+  describeIssue,
+  localeName,
+  panelsFileName,
+  rejectedPanelsDataNotice,
+} from './lib/panelTree'
+import { PANELS_MAX_BYTES, parsePanelsYaml } from './lib/panelFile'
 import {
   BACKUP_MAX_BYTES,
   backupFileName,
@@ -38,6 +49,14 @@ interface DataSectionProps {
   settings: Settings
   /** 取り込んだ設定を保存して反映する。保存できなければ false(今の設定は変わらない) */
   applySettings: (next: Settings) => boolean
+  /** 表示言語のパネル定義(書き出すもの)。省略時はパネルの欄を出さない(単体テスト用) */
+  panelTree?: MasumelDoc
+  /** panelTree の言語 */
+  panelLocale?: Locale
+  /** 取り込んだパネル定義を、その言語の分として保存して反映する。保存できなければ false */
+  applyPanels?: (loc: Locale, doc: MasumelDoc) => boolean
+  /** 保存した値が検査を通らず、標準ツリーで開いている言語(注意を出す) */
+  rejectedPanels?: readonly Locale[]
   /** 読み込み直し。テストで差し替える */
   reload?: () => void
 }
@@ -162,20 +181,29 @@ export function DataSection(props: DataSectionProps) {
     <section class="data-section" aria-label={t('設定データ')}>
       <p class="caregiver-lead">
         {t(
-          'この端末の設定と定型文を、ファイルに保存します。端末を替えるときや、データを消す前に使います。',
+          'この端末の設定と、パネル（言葉と画面）を、別々のファイルに保存します。端末を替えるときや、データを消す前に使います。',
         )}
       </p>
+      <div class="caregiver-item data-group">
+        <p class="caregiver-lead data-label">{t('端末を替えるとき')}</p>
+        <ol class="data-list data-steps-move">
+          <li>{t('前の端末で、設定のファイルとパネルのファイルを、2 つとも保存します。')}</li>
+          <li>{t('新しい端末で、2 つのファイルを 1 つずつ取り込みます。')}</li>
+        </ol>
+      </div>
+
+      <h3 class="data-heading">{t('設定')}</h3>
 
       <div class="caregiver-item data-group">
         <p class="caregiver-lead data-label">{t('含まれるもの')}</p>
         <ul class="data-list data-included">
-          <li>{t('書き換えた定型文')}</li>
           <li>{t('スキャンの速さ・選び方')}</li>
           <li>{t('モールスの設定')}</li>
           <li>{t('音と振動・表示の設定')}</li>
         </ul>
         <p class="caregiver-lead data-label">{t('含まれないもの')}</p>
         <ul class="data-list data-excluded">
+          <li>{t('パネル（言葉と画面）。下の「パネル」で、別のファイルに保存します')}</li>
           <li>{t('好きな画像')}</li>
           <li>{t('緊急の状態')}</li>
           <li>{t('言語の設定')}</li>
@@ -188,7 +216,11 @@ export function DataSection(props: DataSectionProps) {
             !
           </span>
           <span class="caregiver-status-text">
-            <span>{t('ファイルには、この端末の設定と定型文が入ります。')}</span>
+            <span>
+              {t(
+                '設定のファイルには、この端末の設定が入ります。パネルのファイルには、画面に並ぶ言葉が入ります。',
+              )}
+            </span>
             <span>{t('他の人に見せないでください。安全な場所に置いてください。')}</span>
           </span>
         </p>
@@ -276,6 +308,288 @@ export function DataSection(props: DataSectionProps) {
           </button>
         </div>
       </Show>
+
+      <Show when={props.panelTree && props.panelLocale && props.applyPanels}>
+        <PanelData
+          tree={props.panelTree as MasumelDoc}
+          locale={props.panelLocale as Locale}
+          applyPanels={props.applyPanels as (loc: Locale, doc: MasumelDoc) => boolean}
+          rejected={props.rejectedPanels ?? []}
+          reload={props.reload}
+        />
+      </Show>
     </section>
+  )
+}
+
+/** 画面に出す検査の結果の数の上限。超えた分は数だけを出す */
+export const PANEL_ISSUES_SHOWN = 20
+
+/**
+ * データタブの「パネル」(Issue #239 段 2)。今の言語のパネル定義を YAML のファイルに保存し、
+ * YAML のファイルを選んで取り込む。取り込みは検査を通ったときだけ確認を出し、「はい」で保存して読み込み直す
+ */
+function PanelData(props: {
+  tree: MasumelDoc
+  locale: Locale
+  applyPanels: (loc: Locale, doc: MasumelDoc) => boolean
+  rejected: readonly Locale[]
+  reload?: () => void
+}) {
+  const [status, setStatus] = createSignal<Status | null>(null)
+  /** 検査で見つけたこと(取り込めない理由のエラー、または確認の前に出す警告) */
+  const [issues, setIssues] = createSignal<MasumelIssue[]>([])
+  const [pending, setPending] = createSignal<{ name: string; doc: MasumelDoc } | null>(null)
+  const [done, setDone] = createSignal(false)
+  let fileInput: HTMLInputElement | undefined
+  let importButton: HTMLButtonElement | undefined
+  let noButton: HTMLButtonElement | undefined
+  let statusEl: HTMLParagraphElement | undefined
+  let reloadScheduled = false
+  let generation = 0
+
+  createEffect(() => {
+    if (pending()) queueMicrotask(() => noButton?.focus())
+  })
+
+  const showStatus = (next: Status) => {
+    setStatus(next)
+    queueMicrotask(() => {
+      statusEl?.focus()
+      statusEl?.scrollIntoView?.({ block: 'nearest' })
+    })
+  }
+
+  const doExport = () => {
+    const blob = new Blob([serializeMasumel(props.tree)], { type: 'application/yaml' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = panelsFileName(props.locale)
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    setPending(null)
+    setIssues([])
+    setStatus({
+      text: t(
+        'パネルのファイルの保存を始めました。ファイル名は {name} です。ダウンロードの一覧で確認してください。',
+        { name: link.download },
+      ),
+      ok: true,
+    })
+  }
+
+  const onFileChosen = async (event: Event) => {
+    const input = event.currentTarget as HTMLInputElement
+    const file = input.files?.[0]
+    const mine = ++generation
+    input.value = ''
+    setPending(null)
+    setIssues([])
+    if (!file) return
+    if (file.size > PANELS_MAX_BYTES) {
+      showStatus({ text: failureMessage('too-large'), ok: false })
+      return
+    }
+    let text: string
+    try {
+      text = await file.text()
+    } catch {
+      if (mine === generation) showStatus({ text: failureMessage('not-json'), ok: false })
+      return
+    }
+    if (mine !== generation) return
+    let result: Awaited<ReturnType<typeof parsePanelsYaml>>
+    try {
+      result = await parsePanelsYaml(text)
+    } catch {
+      // YAML を読む部品(別の塊)を読み込めなかった(アプリの更新で古い塊が無くなったなど)
+      if (mine === generation)
+        showStatus({
+          text: t(
+            'ファイルを読めませんでした。アプリを読み込み直してから、もう一度選んでください。',
+          ),
+          ok: false,
+        })
+      return
+    }
+    if (mine !== generation) return
+    if (!result.ok) {
+      if (result.reason === 'empty') {
+        showStatus({ text: failureMessage('empty'), ok: false })
+      } else if (result.reason === 'yaml') {
+        showStatus({
+          text:
+            result.line !== undefined
+              ? t(
+                  'ファイルを YAML として読めませんでした。{line} 行目のあたりを確かめてください。',
+                  {
+                    line: result.line,
+                  },
+                )
+              : t(
+                  'ファイルを YAML として読めませんでした。このアプリで保存したパネルのファイルを選んでください。',
+                ),
+          ok: false,
+        })
+      } else if (result.reason === 'invalid') {
+        setIssues(result.check.errors)
+        showStatus({
+          text: t(
+            'このファイルは取り込めません。今のパネルは変わっていません。理由は次のとおりです。',
+          ),
+          ok: false,
+        })
+      }
+      return
+    }
+    const doc = result.check.doc
+    setIssues(result.check.warnings)
+    setPending({ name: file.name, doc })
+    setStatus({
+      text: t(
+        '「{name}」（{language}のパネル）を取り込みます。今の{language}のパネルは、ファイルの内容に置き換わります。よろしいですか。',
+        { name: file.name, language: localeName(doc.locale) },
+      ),
+      ok: true,
+    })
+  }
+
+  const confirmImport = () => {
+    const current = pending()
+    if (!current) return
+    setPending(null)
+    setIssues([])
+    if (!props.applyPanels(current.doc.locale as Locale, current.doc)) {
+      showStatus({ text: t('保存できませんでした。今のパネルは変わっていません。'), ok: false })
+      return
+    }
+    setDone(true)
+    setStatus({ text: t('取り込みました。アプリを読み込み直します。'), ok: true })
+    statusEl?.focus()
+    if (!reloadScheduled) {
+      reloadScheduled = true
+      const reload = props.reload ?? (() => window.location.reload())
+      setTimeout(reload, RELOAD_DELAY_MS)
+    }
+  }
+
+  const cancelImport = () => {
+    setPending(null)
+    setIssues([])
+    setStatus({ text: t('取り込みをやめました。今のパネルは変わっていません。'), ok: true })
+    importButton?.focus()
+  }
+
+  return (
+    <div class="panels-data">
+      <h3 class="data-heading">{t('パネル（言葉と画面）')}</h3>
+      <div class="caregiver-item data-group">
+        <p class="caregiver-lead">
+          {t(
+            '今の言語のパネル（画面に並ぶ言葉と、画面のつながり）を、YAML のファイルに保存します。言語ごとに 1 つのファイルです。ファイル名は {name} のようになります。',
+            { name: panelsFileName(props.locale) },
+          )}
+        </p>
+        <p class="caregiver-hint">
+          {t(
+            '取り込めるのは、このアプリのパネルの形（masumel/1）に合っているファイルだけです。合っていないときは、今のパネルを変えずに、どこが違うかを出します。',
+          )}
+        </p>
+        {/* 保存したパネル定義が検査を通らず、標準ツリーで開いているときは、直すまで出し続ける */}
+        <Show when={props.rejected.length > 0}>
+          <p class="caregiver-status warn panels-rejected">
+            <span class="caregiver-status-mark" aria-hidden="true">
+              !
+            </span>
+            <span class="caregiver-status-text">{rejectedPanelsDataNotice(props.rejected)}</span>
+          </p>
+        </Show>
+      </div>
+
+      <div class="phrase-actions data-actions">
+        <button
+          type="button"
+          class="caregiver-action panels-export"
+          onClick={doExport}
+          disabled={done()}
+        >
+          {t('パネルのファイルを保存')}
+        </button>
+        <button
+          type="button"
+          class="caregiver-action panels-import"
+          ref={importButton}
+          disabled={done()}
+          onClick={() => fileInput?.click()}
+        >
+          {t('パネルのファイルを選ぶ')}
+        </button>
+      </div>
+      <input
+        ref={fileInput}
+        type="file"
+        class="panels-file-input"
+        accept=".yaml,.yml,application/yaml,text/yaml"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={onFileChosen}
+      />
+
+      <p
+        id="panels-status"
+        class="caregiver-status data-status panels-status"
+        classList={{ warn: status() !== null && !status()!.ok }}
+        role="status"
+        aria-live="polite"
+        tabIndex={-1}
+        ref={statusEl}
+      >
+        <Show when={status()}>
+          {(s) => (
+            <>
+              <span class="caregiver-status-mark" aria-hidden="true">
+                {s().ok ? '✓' : '!'}
+              </span>
+              <span class="caregiver-status-text">{s().text}</span>
+            </>
+          )}
+        </Show>
+      </p>
+
+      <Show when={issues().length > 0}>
+        <Show when={pending()}>
+          <p class="caregiver-lead data-label">{t('取り込む前に、次のことを確かめてください。')}</p>
+        </Show>
+        <ul class="data-list panels-issues">
+          <For each={issues().slice(0, PANEL_ISSUES_SHOWN)}>
+            {(issue) => <li>{describeIssue(issue)}</li>}
+          </For>
+          <Show when={issues().length > PANEL_ISSUES_SHOWN}>
+            <li>
+              {t('ほかに {count} 件あります。', { count: issues().length - PANEL_ISSUES_SHOWN })}
+            </li>
+          </Show>
+        </ul>
+      </Show>
+
+      <Show when={pending()}>
+        <div class="panels-confirm phrase-actions" role="group" aria-labelledby="panels-status">
+          <button
+            type="button"
+            class="caregiver-action caregiver-reset-cancel panels-confirm-no"
+            ref={noButton}
+            onClick={cancelImport}
+          >
+            {t('いいえ、やめる')}
+          </button>
+          <button type="button" class="caregiver-action panels-confirm-yes" onClick={confirmImport}>
+            {t('はい、取り込む')}
+          </button>
+        </div>
+      </Show>
+    </div>
   )
 }
