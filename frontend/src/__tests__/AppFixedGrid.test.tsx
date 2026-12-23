@@ -20,6 +20,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import App from '../App'
 import { savePanels } from '../lib/__tests__/panelKit'
+import { PANELS_STORAGE_KEY, standardTree } from '../lib/panelTree'
 import { computeGridLayout } from '../lib/gridLayout'
 import * as offlineReadyModule from '../lib/offlineReady'
 
@@ -87,6 +88,28 @@ const LANDSCAPE = { cols: '4', rows: '2', fill: true }
 // ホームの 8 項目は標準の格子(#203 段階 6 で 10 セルの格子は撤去)。文字盤の行段階は 15 セル(#121)
 const LETTERS_PORTRAIT = { cols: '3', rows: '5', fill: true }
 const LETTERS_LANDSCAPE = { cols: '5', rows: '3', fill: true }
+
+/**
+ * 「その他」の画面に空きセルを 1 つ作るパネル定義を保存する。#239 段 3 で「その他」は 私の言葉 が入って
+ * 8 項目(空きセル無し)になったので、私の言葉 を外して、それまでと同じ 7 項目の画面で空きセルを確かめる
+ */
+function saveOtherWithOneEmptyCell() {
+  const tree = standardTree('ja')
+  const doc = {
+    ...tree,
+    screens: tree.screens
+      .filter((screen) => screen.id !== 'myPhrases')
+      .map((screen) =>
+        screen.id === 'homeOther'
+          ? {
+              ...screen,
+              panels: screen.panels.filter((p) => !(p.type === 'screen' && p.to === 'myPhrases')),
+            }
+          : screen,
+      ),
+  }
+  window.localStorage.setItem(PANELS_STORAGE_KEY, JSON.stringify({ ja: doc }))
+}
 
 describe('Issue #47: 固定格子と空きセル(純関数のデシジョンテーブル)', () => {
   const orientations = [
@@ -190,8 +213,9 @@ describe('Issue #47: App の固定格子・空きセル', () => {
 
     it('空きセルは .tile-empty・aria-hidden で、タイル(.tile)でも role=button でもない', () => {
       setViewport(390, 844)
+      saveOtherWithOneEmptyCell()
       const { container } = render(() => <App />)
-      // 空きセルが出る画面は「その他」(モールス OFF で 7 項目。#203 段階 6)
+      // 空きセルが出る画面は「その他」(私の言葉を外したパネル定義で 7 項目)
       press(container, 'その他')
       expect(emptyCells(container)).toHaveLength(1)
       for (const cell of Array.from(emptyCells(container))) {
@@ -287,6 +311,7 @@ describe('Issue #47: App の固定格子・空きセル', () => {
   describe('空きセルは操作・スキャン・読み上げの対象外', () => {
     it('空きセルの click 単独は何も実行しない(メッセージ・緊急・画面不変)', () => {
       setViewport(390, 844)
+      saveOtherWithOneEmptyCell()
       const { container } = render(() => <App />)
       press(container, 'その他')
       const hBefore = container.querySelector('h1')?.textContent
@@ -309,8 +334,9 @@ describe('Issue #47: App の固定格子・空きセル', () => {
 
     it('空きセルの押下は、黄色のタイルを 1 回だけ実行する(Issue #134)', () => {
       setViewport(390, 844)
-      // 空きセルは「その他」の画面(モールス OFF で 7 項目)にある(#203 段階 6)
+      // 空きセルは「その他」の画面(私の言葉を外したパネル定義で 7 項目)にある
       setSettings({ intervalMs: INTERVAL_MS })
+      saveOtherWithOneEmptyCell()
       const { container } = render(() => <App />)
       press(container, 'その他')
       vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS)
@@ -329,6 +355,7 @@ describe('Issue #47: App の固定格子・空きセル', () => {
     it('スキャンは全タイルを順に巡回し、最後の項目の次は先頭へ戻る(周期=項目数。空きセルには止まらない)', () => {
       setViewport(390, 844)
       setSettings({ intervalMs: INTERVAL_MS })
+      saveOtherWithOneEmptyCell()
       const { container } = render(() => <App />)
       press(container, 'その他')
       const all = labels(container)
@@ -358,6 +385,7 @@ describe('Issue #47: App の固定格子・空きセル', () => {
     it('キー(スペース)は currentMenu の範囲のタイルだけを実行する(最後の項目の次は先頭で、空きセルは対象にならない)', () => {
       setViewport(390, 844)
       setSettings({ intervalMs: INTERVAL_MS })
+      saveOtherWithOneEmptyCell()
       const { container } = render(() => <App />)
       press(container, 'その他')
       const all = labels(container)
@@ -381,6 +409,7 @@ describe('Issue #47: App の固定格子・空きセル', () => {
     it('聴覚スキャン: 読み上げられるのはタイルのラベルだけで、空きセル分の読み上げは出ない', () => {
       setViewport(390, 844)
       setSettings({ auditoryScan: true, intervalMs: INTERVAL_MS })
+      saveOtherWithOneEmptyCell()
       const { container } = render(() => <App />)
       press(container, 'その他')
       const speak = (window as unknown as { speechSynthesis: { speak: ReturnType<typeof vi.fn> } })
@@ -685,8 +714,9 @@ describe('Issue #47: App の固定格子・空きセル', () => {
 
     it('通常時は常時案内(.screen-notes)が出ない(空きセルは影響しない)', () => {
       setViewport(390, 844)
+      saveOtherWithOneEmptyCell()
       const { container } = render(() => <App />)
-      // 空きセルがある「その他」の画面(モールス OFF で 7 項目)でも出ない(#203 段階 6)
+      // 空きセルがある「その他」の画面(私の言葉を外したパネル定義で 7 項目)でも出ない
       press(container, 'その他')
       expect(emptyCells(container).length).toBeGreaterThan(0)
       expect(container.querySelector('.screen-notes')).toBeNull()

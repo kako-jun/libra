@@ -161,6 +161,7 @@ async function walkScreens(context, page, prefix) {
     ['その他', 'あいさつ'],
     ['その他', 'まわり'],
     ['その他', '聞きたい'],
+    ['その他', '私の言葉'],
     ['その他', '文字盤'],
     ['その他', '文字盤', 'か行'],
   ]) {
@@ -170,6 +171,7 @@ async function walkScreens(context, page, prefix) {
   }
   // モールス画面はタイルを出さない(戻るは符号で打つ)ので、確かめたら読み込み直してホームへ戻る
   await tap(page, 'その他')
+  await tap(page, '文字盤')
   await tap(page, 'モールス')
   await check('モールス')
   await page.reload()

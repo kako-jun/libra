@@ -29,24 +29,25 @@ import {
  * 標準ツリー自身の名前と版。標準ツリーの base は自分の名前を書く。
  * 版の上げ方: masumel の仕様 §12.2 のとおり、標準ツリーの中身(画面・パネル・文言・アイコン)を
  * 変えたら版を上げる。上げないと、利用者のファイルの base と新しい標準ツリーの違いをアプリが
- * 見分けられず、「標準に増えたパネル」(段 5)を示せない
+ * 見分けられず、「標準に増えたパネル」(段 5)を示せない。
+ * 2 は #239 段 3 で、ホームの「その他」に「私の言葉」(myPhrases)を足した版
  */
-export const STANDARD_TREE_BASE = 'libra-standard/1'
+export const STANDARD_TREE_BASE = 'libra-standard/2'
+
+/** このアプリが知っている標準ツリーの版(古い版の base のファイルも、警告なしで読む) */
+export const KNOWN_STANDARD_BASES: readonly string[] = ['libra-standard/1', STANDARD_TREE_BASE]
 
 /** 利用者のパネル定義の保存キー(設定 `libra` とは別。設計 §4.8) */
 export const PANELS_STORAGE_KEY = 'libra:panels'
 
-/** ホームの「その他」の id。モールスの入口(設定で出る項目。仕様 7.2)を差し込む画面 */
+/** ホームの「その他」の id */
 export const HOME_OTHER_SCREEN = 'homeOther'
 
 /**
- * アプリが差し込む項目の数(8 マスの上限に数える)。ホームの「その他」には、モールスを使う設定のときだけ
- * 入口が出る。設定を変えたあとも 8 マスを超えないよう、設定に依らず、いつも 1 マスを数える
- * (仕様 §14 の未決「設定で差し込む項目と 8 マスの上限」への libra の扱い)
+ * 「私の言葉」の画面の id(#239 段 3)。文字盤で作った文を定型文に登録するときの、既定の置き場
+ * (標準ツリーではホームの「その他」の中にあり、最初は空)
  */
-export function insertedCells(screenId: string): number {
-  return screenId === HOME_OTHER_SCREEN ? 1 : 0
-}
+export const MY_PHRASES_SCREEN = 'myPhrases'
 
 /**
  * この版の libra が描く builtin の名前。`letters` は文字盤の入口(keyboard と同じ)として描く。
@@ -76,9 +77,8 @@ export const LOCKED_PHRASES: Readonly<Record<string, readonly string[]>> = {
 export const LIBRA_CHECK_OPTIONS: MasumelCheckOptions = {
   app: 'libra',
   locales: LOCALES,
-  standardBases: [STANDARD_TREE_BASE],
+  standardBases: KNOWN_STANDARD_BASES,
   isKnownIcon: isTileIconKey,
-  insertedCells,
 }
 
 /**
@@ -435,9 +435,12 @@ export function editablePhrases(tree: MasumelDoc, screenId: string): PhrasePanel
   )
 }
 
-/** その画面に置けるパネルの数(固定マスとアプリが差し込む項目を除いた数) */
+/**
+ * その画面に置けるパネルの数(固定マスを除いた数)。アプリが設定で差し込む項目(モールスの入口)は、
+ * #239 段 3 から文字盤の行を選ぶ画面(中身をアプリが作る画面)に出るので、パネル定義の画面には数えない
+ */
 export function panelCapacity(screenId: string): number {
-  return (screenId === 'home' ? 4 : 6) - insertedCells(screenId)
+  return screenId === 'home' ? 4 : 6
 }
 
 /**

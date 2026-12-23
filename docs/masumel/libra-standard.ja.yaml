@@ -1,6 +1,6 @@
 format: masumel/1
 app: libra
-base: libra-standard/1
+base: libra-standard/2
 locale: ja
 screens:
   - id: home
@@ -152,6 +152,7 @@ screens:
       - { type: screen, to: greetingsMain, label: あいさつ, icon: greet }
       - { type: screen, to: surroundingsMain, label: まわり }
       - { type: screen, to: questionsMain, label: 聞きたい, icon: question }
+      - { type: screen, to: myPhrases, label: 私の言葉 }
       - { type: keyboard, label: 文字盤, icon: letters }
   - id: feelingsMain
     title: 気持ち
@@ -225,3 +226,6 @@ screens:
       - { type: phrase, id: home-safe, label: 家は大丈夫, text: 家は大丈夫ですか？ }
       - { type: phrase, id: what-medicine, label: 何の薬, text: 何の薬ですか？ }
       - { type: phrase, id: test-result, label: 検査の結果, text: 検査の結果はどうですか？ }
+  - id: myPhrases
+    title: 私の言葉
+    panels: []

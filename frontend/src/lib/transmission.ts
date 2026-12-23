@@ -5,6 +5,7 @@
 // 正本: docs/requirements.md §3, §4 / Issue #76, #108, #120, #123, #125, #203
 
 import {
+  SENTENCE_SCREEN,
   parentScreen,
   transmissionTone,
   type ActionId,
@@ -109,6 +110,10 @@ export interface TransmissionState {
  * - restartScan: スキャンを先頭から再開する(goTo の一部)
  * - announceFirstItem: 遷移先の先頭項目の聴覚スキャン読み上げ(goTo の一部。
  *   設定が OFF のときは何もしないのは App 側の解釈。項目は遷移後の状態から App が引く)
+ * - readAloud: できた文を声で読む(#239 段 3)。本人が自分で選んだ操作なので、読み上げの設定(voiceMode)が
+ *   「なし」「効果音だけ」でも、全文を読む。伝達ではないので、伝達欄も履歴も変えない
+ * - registerSentence: できた文を、その画面の定型文に登録する(#239 段 3)。パネル定義の組み替え・検査・保存と、
+ *   結果を知らせるのは App(パネル定義と保存を持つ側)。登録した後も文は残す(続けて「伝える」を選べる)
  */
 export type TransmissionEffect =
   | { type: 'feedback'; event: FeedbackEvent }
@@ -117,6 +122,8 @@ export type TransmissionEffect =
   | { type: 'morseStop' }
   | { type: 'restartScan' }
   | { type: 'announceFirstItem'; screen: ScreenId }
+  | { type: 'readAloud'; text: string }
+  | { type: 'registerSentence'; screen: ScreenId; text: string }
 
 export interface TransitionResult {
   state: TransmissionState
@@ -461,10 +468,34 @@ export function runMenuAction(
       return result({ ...state, letterText: state.letterText.slice(0, -1) })
     }
     case 'letterCommit': {
+      // #239 段 3: 確定した文は、すぐ伝えずに「できた文」の画面へ進む(伝える・定型文に登録・読み上げる を選ぶ)。
+      // 文はまだ消さない(できた文の「戻る」で文字盤へ戻ったとき、そのまま直せる)
+      if (!state.letterText.trim()) return goToScreen({ ...state, letterText: '' }, 'letters')
+      return goToScreen(state, SENTENCE_SCREEN)
+    }
+    case 'sentenceTell': {
+      // 今までの「確定」と同じ伝達。伝えたら文を消す
       const text = state.letterText.trim()
       const cleared: TransmissionState = { ...state, letterText: '' }
       if (!text) return goToScreen(cleared, 'letters')
       return completeTransmission(cleared, text, 'neutral')
+    }
+    case 'sentenceReadAloud': {
+      const text = state.letterText.trim()
+      // 画面は移らないので screenChanged は false(既定値)
+      return result(state, text ? [{ type: 'readAloud', text }] : [])
+    }
+    case 'sentenceRegister': {
+      const text = state.letterText.trim()
+      if (!text) return goToScreen(state, 'letters')
+      // 結果の読み上げを、遷移先の先頭項目の聴覚スキャン読み上げより先に出す(結果を読んでいる間、
+      // 先頭項目の読み上げは伝達のときと同じく保留される。Issue #101)
+      const moved = goToScreen(state, SENTENCE_SCREEN)
+      return result(
+        moved.state,
+        [{ type: 'registerSentence', screen: action.screen, text }, ...moved.effects],
+        moved.screenChanged,
+      )
     }
   }
 }

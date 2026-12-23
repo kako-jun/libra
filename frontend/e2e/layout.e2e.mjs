@@ -562,7 +562,18 @@ async function checkFontSizeMonotonicity(chromium, port) {
     ['urgentDetail', ['緊急']],
     [
       'emerg5(緊急中ホーム)',
-      ['緊急', '胸が痛い', '緊急', '苦しい', '緊急', '吐きそう', '緊急', '痛い', '緊急', '管が抜けた'],
+      [
+        '緊急',
+        '胸が痛い',
+        '緊急',
+        '苦しい',
+        '緊急',
+        '吐きそう',
+        '緊急',
+        '痛い',
+        '緊急',
+        '管が抜けた',
+      ],
     ],
     // ホームの「その他」と、その下の画面(#203 段階 6)
     ['homeOther', ['その他']],
@@ -573,7 +584,7 @@ async function checkFontSizeMonotonicity(chromium, port) {
     ['questions', ['その他', '聞きたい']],
     ['letters', ['その他', '文字盤']],
     ['letters-a', ['その他', '文字盤', 'あ行']],
-    ['morse', ['その他', 'モールス'], { morseEnabled: true }],
+    ['morse', ['その他', '文字盤', 'モールス'], { morseEnabled: true }],
   ]
   // PR#16 4巡目 must-F: --tile-label-font の絶対下限(clamp() の最小値、1.05rem)。
   // セルが小さすぎて label-ratio を上げても既にこの下限に張り付いている場合、
@@ -638,7 +649,11 @@ async function checkFontSizeMonotonicity(chromium, port) {
           // ラベルが全て不可視(0×0)だと size が null になり、単調性・倍率の判定がどちらも
           // 素通りしてしまう。CSS の不具合で格子全体が潰れた場合に空転合格しないよう、
           // ラベルが見えるはずの画面では標準サイズで1つも測れなければ失敗にする
-          if (font === 'standard' && size == null && !NO_VISIBLE_LABEL_SCREENS.includes(screenName)) {
+          if (
+            font === 'standard' &&
+            size == null &&
+            !NO_VISIBLE_LABEL_SCREENS.includes(screenName)
+          ) {
             vpFailures.push(
               `[monotonic ${vw}x${vh} ${screenName}] 標準サイズで描画されるタイルラベルが1つも無い(単調性・倍率を判定できない)`,
             )
@@ -1431,8 +1446,9 @@ async function checkMorseLegendFit(chromium, port) {
               await hold('緊急')
               await hold('苦しい')
             }
-            // モールスは #203 段階 6 でホームの「その他」の下へ移った
+            // モールスは #239 段 3 で ホーム › その他 › 文字盤 の中へ移った
             await hold('その他')
+            await hold('文字盤')
             await hold('モールス')
             await page.waitForSelector('.morse-legend', { timeout: 3000 })
             // 確定した文字が長く、符号を入力中の状態(確定文字の欄が一番高くなる)で測る
@@ -1555,8 +1571,7 @@ async function checkRealDeviceFeedbackLayout(chromium, port) {
   const EPS = 1
   const guideBorder = 1
   // WCAG の相対輝度とコントラスト比(theme.e2e.mjs の scan-ring-surface と同じ物差し)
-  const parseRgb = (s) =>
-    (String(s).match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
+  const parseRgb = (s) => (String(s).match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
   const luminance = ([r, g, b]) => {
     const f = (v) => {
       v /= 255
@@ -2230,8 +2245,7 @@ async function checkCaregiverChoices(chromium, port) {
               }
               // 積み欄は「画面を押したとき」と「枠が移るときの知らせ方」だけ。layout="stack" が外れたら、240・280px でも落ちる
               if (
-                group.stacked !==
-                ['押した場所のパネルを選ぶ', '音で知らせる'].includes(first.name)
+                group.stacked !== ['押した場所のパネルを選ぶ', '音で知らせる'].includes(first.name)
               ) {
                 failures.push(`${id}: 積み欄の指定が違う(stacked=${group.stacked})`)
               }
@@ -2279,15 +2293,11 @@ async function checkCaregiverChoices(chromium, port) {
               // はみ出し・折り返し・段の崩れ・44px 未満が無いことは全欄で確かめる
               if (viewport.width <= 280 && !isTheme) {
                 for (const o of group.options) {
-                  if (Math.abs(o.top - first.top) > 0.5)
-                    failures.push(`${id}: ${o.name} が別の段`)
-                  if (Math.abs(o.width - first.width) > 1)
-                    failures.push(`${id}: 幅が等しくない`)
-                  if (o.fontSize !== first.fontSize)
-                    failures.push(`${id}: 文字の大きさが不ぞろい`)
+                  if (Math.abs(o.top - first.top) > 0.5) failures.push(`${id}: ${o.name} が別の段`)
+                  if (Math.abs(o.width - first.width) > 1) failures.push(`${id}: 幅が等しくない`)
+                  if (o.fontSize !== first.fontSize) failures.push(`${id}: 文字の大きさが不ぞろい`)
                   if (o.height < 44) failures.push(`${id}: ${o.name} の高さ ${o.height}px`)
-                  if (o.right > viewport.width)
-                    failures.push(`${id}: ${o.name} が画面外`)
+                  if (o.right > viewport.width) failures.push(`${id}: ${o.name} が画面外`)
                   if (o.textLeft < o.left - 0.5 || o.textRight > o.right + 0.5) {
                     failures.push(`${id}: ${o.name} の文字が枠からはみ出す`)
                   }
@@ -3439,13 +3449,10 @@ async function checkWrapping(chromium, port) {
       const panels = await panelsWith({
         discomfort: [{ id: 'suffering', label, text: '苦しいです。' }],
       })
-      await page.addInitScript(
-        (value) => {
-          window.localStorage.setItem('libra', JSON.stringify({ intervalMs: 60000 }))
-          window.localStorage.setItem('libra:panels', value)
-        },
-        panels,
-      )
+      await page.addInitScript((value) => {
+        window.localStorage.setItem('libra', JSON.stringify({ intervalMs: 60000 }))
+        window.localStorage.setItem('libra:panels', value)
+      }, panels)
       await page.goto(`http://localhost:${port}/`)
       await page.evaluate(() => document.fonts.ready)
       await page.waitForTimeout(400)

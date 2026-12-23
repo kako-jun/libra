@@ -230,6 +230,7 @@ describe('Issue #7: 入力テスト表示中のキーの扱い', () => {
     setSettings({ morseEnabled: true })
     const { container: c } = render(() => <App />)
     tap(c, 'その他')
+    tap(c, '文字盤')
     tap(c, 'モールス')
     expect(c.querySelector('.morse-panel')).not.toBeNull()
     openCaregiverMenu(c)

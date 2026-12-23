@@ -1,6 +1,6 @@
 format: masumel/1
 app: libra
-base: libra-standard/1
+base: libra-standard/2
 locale: en
 screens:
   - id: home
@@ -152,6 +152,7 @@ screens:
       - { type: screen, to: greetingsMain, label: Social, icon: greet }
       - { type: screen, to: surroundingsMain, label: Room }
       - { type: screen, to: questionsMain, label: Questions, icon: question }
+      - { type: screen, to: myPhrases, label: My words }
       - { type: keyboard, label: Letter board, icon: letters }
   - id: feelingsMain
     title: Feelings
@@ -225,3 +226,6 @@ screens:
       - { type: phrase, id: home-safe, label: Is my home OK, text: "Is my home OK?" }
       - { type: phrase, id: what-medicine, label: What medicine is this, text: "What medicine is this?" }
       - { type: phrase, id: test-result, label: Test results, text: "How were my test results?" }
+  - id: myPhrases
+    title: My words
+    panels: []

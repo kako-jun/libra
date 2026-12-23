@@ -4,23 +4,33 @@
 // ここでは、読み込んだパネル定義に固定マスと、設定で出る項目を差し込む:
 // - ホーム: 先頭に 緊急・もう一度・はい・いいえ(位置と時間は構造で守る)
 // - ホーム以外の画面: 先頭に 戻る・緊急
-// - ホームの「その他」: モールスを使う設定のときだけ、パネルの後ろにモールスの入口
-// 中身をアプリが作る画面(緊急の詳細・緊急を解除・痛みの強さ・文字盤の行と文字・モールス)は、ここで組み立てる。
+// - 文字盤の行を選ぶ画面: モールスを使う設定のときだけ、最後にモールスの入口(#239 段 3。それまではホームの「その他」)
+// 中身をアプリが作る画面(緊急の詳細・緊急を解除・痛みの強さ・文字盤の行と文字・モールス・できた文と登録する場所)は、
+// ここで組み立てる。
 // 正本: docs/requirements.md §2, §4 / docs/menu-tree.md
 
 import { currentLocale, t, tx, type Locale } from './i18n'
 import { PAIN_INTENSITY_WORDS, composePainText, type PainIntensity } from './phrases'
 import type { MasumelDoc, PanelDef, ScreenDef } from './masumel'
 import {
-  HOME_OTHER_SCREEN,
+  MY_PHRASES_SCREEN,
   SUPPORTED_BUILTINS,
   findScreen,
   standardTree,
   treeParents,
 } from './panelTree'
 import { isTileIconKey } from './iconKeys'
+import { registerTargets } from './sentenceRegister'
 
 export type Tone = 'neutral' | 'urgent'
+
+/**
+ * 文字盤の「確定」の次の画面「できた文」と、定型文に登録する場所を選ぶ画面(#239 段 3。設計 §4.2)。
+ * 入口は文字盤の中にだけあり、パネル定義には書かない(仕様の builtin の名前にも無い)。利用者のファイルの画面 id と
+ * 重ならないよう、パネル定義の id には使えない文字(@)で始める
+ */
+export const SENTENCE_SCREEN = '@sentence'
+export const SENTENCE_REGISTER_SCREEN = '@sentenceRegister'
 
 /** 中身をアプリが作る画面。パネル定義には画面として書かず、入口だけを書く(仕様 8.3) */
 export const APP_SCREEN_IDS = [
@@ -30,6 +40,8 @@ export const APP_SCREEN_IDS = [
   'letters',
   'lettersRow',
   'morse',
+  SENTENCE_SCREEN,
+  SENTENCE_REGISTER_SCREEN,
 ] as const
 export type AppScreenId = (typeof APP_SCREEN_IDS)[number]
 
@@ -76,8 +88,11 @@ export const PATIENT_SCREEN_IDS: readonly ScreenId[] = [
   'surroundingsMore',
   'questionsMain',
   'questionsMore',
+  MY_PHRASES_SCREEN,
   'letters',
   'lettersRow',
+  SENTENCE_SCREEN,
+  SENTENCE_REGISTER_SCREEN,
   'morse',
 ]
 
@@ -94,6 +109,12 @@ export type ActionId =
   | { type: 'letterAppend'; char: string }
   | { type: 'letterBackspace' }
   | { type: 'letterCommit' }
+  /** できた文を伝える(#239 段 3。今までの「確定」と同じ伝達) */
+  | { type: 'sentenceTell' }
+  /** できた文を声で読む。伝達欄も履歴も変えない */
+  | { type: 'sentenceReadAloud' }
+  /** できた文を、その画面の定型文に登録する */
+  | { type: 'sentenceRegister'; screen: ScreenId }
   /** パネル定義の空きマス(empty)。押しても何も起きず、スキャンの枠も止まらない(isScanStop) */
   | { type: 'empty' }
 
@@ -164,7 +185,8 @@ function isKeyboardPanel(panel: PanelDef): boolean {
 /**
  * 「戻る」の行き先。パネル定義の画面は木の親(その画面へ進むパネルを持つ画面)。中身をアプリが作る画面は:
  * 緊急の詳細 → ホーム、緊急を解除 → 緊急の詳細、文字盤の文字 → 文字盤の行、文字盤の行 → 文字盤の入口のある画面、
- * モールス → ホームの「その他」、痛みの強さ → 痛い場所(実際は App が、場所を選んだ画面 PainChoice.from へ戻す)。
+ * できた文 → 文字盤の行(打った文は残るので、直してもう一度確定できる)、登録する場所 → できた文、
+ * モールス → 文字盤の行、痛みの強さ → 痛い場所(実際は App が、場所を選んだ画面 PainChoice.from へ戻す)。
  * 行き先の画面がパネル定義に無いときはホーム
  */
 export function parentScreen(screen: ScreenId, tree?: MasumelDoc, loc?: Locale): ScreenId {
@@ -180,8 +202,11 @@ export function parentScreen(screen: ScreenId, tree?: MasumelDoc, loc?: Locale):
       return 'letters'
     case 'letters':
       return keyboardScreen(doc) ?? 'home'
+    case SENTENCE_SCREEN:
     case 'morse':
-      return inTree(HOME_OTHER_SCREEN)
+      return 'letters'
+    case SENTENCE_REGISTER_SCREEN:
+      return SENTENCE_SCREEN
     case 'painIntensity':
       return inTree('painLocation')
   }
@@ -204,6 +229,8 @@ export const SCREEN_TITLES: Record<AppScreenId, string> = {
   letters: '文字盤',
   lettersRow: '文字盤・文字',
   morse: 'モールス入力',
+  [SENTENCE_SCREEN]: 'できた文',
+  [SENTENCE_REGISTER_SCREEN]: '登録する場所',
 }
 
 /** 画面の題。中身をアプリが作る画面は現在の言語の辞書で、パネル定義の画面はファイルの title */
@@ -297,8 +324,11 @@ export const SCREEN_GUIDANCE: Record<ScreenId, string> = {
   surroundingsMore: 'まわりのことを選んでください。',
   questionsMain: '聞きたいことを選んでください。',
   questionsMore: '聞きたいことを選んでください。',
+  [MY_PHRASES_SCREEN]: '伝えたいことを選んでください。',
   letters: '文字の行を選んでください。',
   lettersRow: '入力する文字を選んでください。',
+  [SENTENCE_SCREEN]: 'できた文をどうするか選んでください。',
+  [SENTENCE_REGISTER_SCREEN]: '定型文を置く画面を選んでください。',
   morse: '短押し・長押しで文字を入力します。',
 }
 
@@ -366,7 +396,6 @@ function buildPreview(screen: ScreenId, options: MenuOptions): string {
   const def = findScreen(resolveTree(options.tree, options.locale), screen)
   if (!def) return ''
   const labels = visiblePanels(def).flatMap((panel) => ('label' in panel ? [panel.label] : []))
-  if (screen === HOME_OTHER_SCREEN && options.morseEnabled) labels.push(t('モールス'))
   return previewText(labels)
 }
 
@@ -402,8 +431,8 @@ export interface PainChoice {
 export interface MenuOptions {
   /** 痛みの強さの画面で、直前に選んだ痛い場所(Issue #12) */
   pain?: PainChoice
-  /** モールス入力を使うか(Issue #14)。介助者が ON にしたときだけ「その他」の画面に入口を出す
-   *  (OFF の間は空きマス。#203 段階 6) */
+  /** モールス入力を使うか(Issue #14)。介助者が ON にしたときだけ、文字盤の行を選ぶ画面の最後に入口を出す
+   *  (OFF の間は空きマス。#239 段 3) */
   morseEnabled?: boolean
   /** 使うパネル定義(Issue #239 段 2)。App は、保存したパネル定義か標準ツリーのうち、表示言語のものを渡す。
    *  省略時は locale(省略時は現在の表示言語)の標準ツリー */
@@ -481,13 +510,7 @@ function buildTreeScreen(screen: ScreenDef, options: MenuOptions): MenuItem[] {
       ...items,
     ])
   }
-  // ホームの「その他」: 介助者がモールスを OFF にしている間は、モールスのマスを空きマスにし、位置を動かさない
-  // (モールスはパネルの後ろなので、出さなければ末尾が空きマスになる。#203 段階 6)
-  const inserted =
-    screen.id === HOME_OTHER_SCREEN && options.morseEnabled
-      ? [navigate('morse-nav', t('モールス'), 'morse', { ...options, icon: 'morse' })]
-      : []
-  return subScreen([...items, ...inserted])
+  return subScreen(items)
 }
 
 /** ホーム(パネル定義の home に固定マスを足したもの) */
@@ -605,11 +628,12 @@ export const LETTER_ROWS: { name: string; chars: string[] }[] = [
 ]
 
 /**
- * 文字盤の行段階: 戻る / 緊急 / 1字消す / あ〜わ行 / 確定(14 項目)。
+ * 文字盤の行段階: 戻る / 緊急 / 1字消す / あ〜わ行 / 確定(14 項目)。モールスを使う設定のときだけ、最後に
+ * モールスの入口(15 項目。#239 段 3。OFF の間は空きマスにして、ほかの位置を動かさない)。
  * 「1字消す」は見つけやすいよう上(緊急の次)に置く(Issue #121)。専用の 15 セル格子で全項目を
  * スクロールなしで出す(gridLayout.ts の letters)
  */
-export function buildLettersMenu(): MenuItem[] {
+export function buildLettersMenu(options: MenuOptions = {}): MenuItem[] {
   const rowItems: MenuItem[] = letterRows().map((row, index) => ({
     id: `letter-row-${index}`,
     label: row.name,
@@ -619,7 +643,44 @@ export function buildLettersMenu(): MenuItem[] {
     { id: 'backspace', label: t('1字消す'), action: { type: 'letterBackspace' } },
     ...rowItems,
     { id: 'commit', label: t('確定'), action: { type: 'letterCommit' } },
+    ...(options.morseEnabled
+      ? [navigate('morse-nav', t('モールス'), 'morse', { icon: 'morse' })]
+      : []),
   ])
+}
+
+/**
+ * できた文(#239 段 3。設計 §4.2): 戻る / 緊急 / 伝える / 定型文に登録 / 読み上げる。
+ * 文字盤の「確定」の次に来る。伝えるのは今までの「確定」と同じ伝達で、いちばん先に置く。
+ * 「戻る」は文字盤の行へ戻る(打った文は消さない。設計の「作り直す」)。
+ * BBS に書く(段 8)は、定型文に登録 と 読み上げる の間に入る
+ */
+export function buildSentenceMenu(): MenuItem[] {
+  return subScreen([
+    { id: 'sentence-tell', label: t('伝える'), action: { type: 'sentenceTell' } },
+    {
+      id: 'sentence-register-nav',
+      label: t('定型文に登録'),
+      action: { type: 'navigate', screen: SENTENCE_REGISTER_SCREEN },
+    },
+    { id: 'sentence-read-aloud', label: t('読み上げる'), action: { type: 'sentenceReadAloud' } },
+  ])
+}
+
+/**
+ * 定型文に登録する場所(#239 段 3。設計 §4.2.1): 戻る / 緊急 / 空きマスのある画面(私の言葉 を先頭に 6 つまで)。
+ * 空きの無い画面は並べない。予告には、その画面に今ある言葉を出す
+ */
+export function buildSentenceRegisterMenu(options: MenuOptions = {}): MenuItem[] {
+  const tree = resolveTree(options.tree, options.locale)
+  return subScreen(
+    registerTargets(tree).map((target) => ({
+      id: `register-${kebab(target.screen)}`,
+      label: target.label,
+      action: { type: 'sentenceRegister', screen: target.screen } as ActionId,
+      preview: buildPreview(target.screen, options),
+    })),
+  )
 }
 
 /** 文字盤の文字段階: 戻る(行段階へ) / 緊急 / その行の文字 */
@@ -650,7 +711,11 @@ export function buildMenu(screen: ScreenId, options: MenuOptions = {}): MenuItem
     case 'painIntensity':
       return buildPainIntensityMenu(options.pain)
     case 'letters':
-      return buildLettersMenu()
+      return buildLettersMenu(options)
+    case SENTENCE_SCREEN:
+      return buildSentenceMenu()
+    case SENTENCE_REGISTER_SCREEN:
+      return buildSentenceRegisterMenu(options)
     case 'lettersRow':
       return buildLettersRowMenu(options.letterRow)
     case 'morse':

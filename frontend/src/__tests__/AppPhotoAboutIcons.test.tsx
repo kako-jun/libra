@@ -396,7 +396,7 @@ describe('Issue #113 / #115: パンくずの家アイコン・タイルのアイ
     expect(items[1].querySelector('svg.breadcrumb-home')).toBeNull()
   })
 
-  it('ホームの項目にアイコンが付く(「その他」とモールスは段階 6 で場所が変わった)。aria-label と文字は変わらない', () => {
+  it('ホームの項目にアイコンが付く(「その他」とモールスは段階 6、モールスは #239 段 3 でも場所が変わった)。aria-label と文字は変わらない', () => {
     window.localStorage.setItem('libra', JSON.stringify({ morseEnabled: true }))
     const { container } = render(() => <App />)
     const check = () => {
@@ -422,19 +422,23 @@ describe('Issue #113 / #115: パンくずの家アイコン・タイルのアイ
     check()
     tap(container, 'はい')
     check()
-    // 「その他」の中では、文字盤・モールスにアイコンが付く。
+    // 「その他」の中では、文字盤にアイコンが付く。
     // 気持ち(feelings)・あいさつ(greet)・聞きたい(question)は段階 7 でキーが付いたが
-    // 絵が未採用、まわりはキー自体が無いので、どれも出ない
+    // 絵が未採用、まわり・私の言葉はキー自体が無いので、どれも出ない
     tap(container, 'その他')
-    expect(tileLabels(container)).toContain('モールス')
-    for (const label of ['文字盤', 'モールス']) {
+    const hasIcon = (label: string) => {
       const icon = tile(container, label).querySelector('picture.tile-icon')
       expect(icon, label).not.toBeNull()
       expect(icon?.getAttribute('aria-hidden'), label).toBe('true')
     }
-    for (const label of ['気持ち', 'あいさつ', 'まわり', '聞きたい']) {
+    hasIcon('文字盤')
+    for (const label of ['気持ち', 'あいさつ', 'まわり', '聞きたい', '私の言葉']) {
       expect(tile(container, label).querySelector('picture.tile-icon'), label).toBeNull()
     }
+    // モールスは #239 段 3 で文字盤の中へ移った。そこでもアイコンが付く
+    tap(container, '文字盤')
+    expect(tileLabels(container)).toContain('モールス')
+    hasIcon('モールス')
   })
 
   it('下位画面では「戻る」にアイコンが付き、介助者が編集できるフレーズ項目には付かない', () => {
