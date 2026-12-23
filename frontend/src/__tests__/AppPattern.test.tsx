@@ -44,7 +44,8 @@ describe('パターン作文の流れ', () => {
     const { container } = render(() => <App />)
     tap(container, 'その他')
     tap(container, '私の言葉')
-    expect(tileLabels(container)).toEqual(['戻る', '緊急', '文を作る'])
+    // 私の言葉 の最後は、パターン作文の入口と、その後ろの掲示板の入口(#239 段 7)
+    expect(tileLabels(container)).toEqual(['戻る', '緊急', '文を作る', '掲示板'])
     tap(container, '文を作る')
     expect(breadcrumb(container)).toEqual(['ホーム', 'その他', '私の言葉', '何を'])
     expect(tileLabels(container)).toEqual([
@@ -134,11 +135,18 @@ describe('パターン作文の流れ', () => {
         text: 'テレビを消してください。',
       },
       { type: 'pattern', label: '文を作る' },
+      { type: 'bbs', label: '掲示板', boards: [{ id: 'github-9731ab06', name: '雑談' }] },
     ])
     tap(container, '伝える')
     tap(container, 'その他')
     tap(container, '私の言葉')
-    expect(tileLabels(container)).toEqual(['戻る', '緊急', 'テレビを消してください。', '文を作る'])
+    expect(tileLabels(container)).toEqual([
+      '戻る',
+      '緊急',
+      'テレビを消してください。',
+      '文を作る',
+      '掲示板',
+    ])
     tap(container, 'テレビを消してください。')
     expect(shownMessage(container)).toBe('テレビを消してください。')
   })
@@ -210,7 +218,12 @@ describe('英語', () => {
     const { container } = render(() => <App />)
     tap(container, 'More')
     tap(container, 'My words')
-    expect(tileLabels(container)).toEqual(['Back', 'Emergency', 'Build a sentence'])
+    expect(tileLabels(container)).toEqual([
+      'Back',
+      'Emergency',
+      'Build a sentence',
+      'Message board',
+    ])
     tap(container, 'Build a sentence')
     tap(container, 'Water')
     tap(container, 'Give me')

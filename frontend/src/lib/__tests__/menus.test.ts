@@ -18,6 +18,8 @@ import {
   buildEmergencyReleaseMenu,
   type ScreenId,
   transmissionTone,
+  BBS_BOARDS_SCREEN,
+  BBS_SCREEN,
 } from '../menus'
 
 const ALL_SCREENS: ScreenId[] = [...PATIENT_SCREEN_IDS]
@@ -65,6 +67,9 @@ describe('buildMenu の共通規則', () => {
       [PATTERN_SCREENS.amount]: ['ホーム', 'その他', '私の言葉', '何を', 'どうしたい', 'どれだけ'],
       [PATTERN_SCREENS.when]: ['ホーム', 'その他', '文字盤', 'できた文', 'いつ'],
       [PATTERN_SCREENS.where]: ['ホーム', 'その他', '文字盤', 'できた文', 'どこ'],
+      // 掲示板(#239 段 7)。入口は 私の言葉 の最後。標準の板は 1 つなので、板を選ぶ画面は通らない
+      [BBS_BOARDS_SCREEN]: ['ホーム', 'その他', '私の言葉', '板を選ぶ'],
+      [BBS_SCREEN]: ['ホーム', 'その他', '私の言葉', '掲示板'],
       // 文字盤は段階 6 でホームから「その他」の中へ移り、モールスは #239 段 3 で文字盤の中へ移った
       letters: ['ホーム', 'その他', '文字盤'],
       lettersRow: ['ホーム', 'その他', '文字盤', '文字盤・文字'],
@@ -216,6 +221,8 @@ describe('本人画面の階層構造', () => {
     PATTERN_SCREENS.amount,
     PATTERN_SCREENS.when,
     PATTERN_SCREENS.where,
+    BBS_BOARDS_SCREEN,
+    BBS_SCREEN,
     'letters',
     'lettersRow',
     SENTENCE_SCREEN,
@@ -257,6 +264,8 @@ describe('本人画面の階層構造', () => {
     [PATTERN_SCREENS.amount]: PATTERN_SCREENS.action,
     [PATTERN_SCREENS.when]: SENTENCE_SCREEN,
     [PATTERN_SCREENS.where]: SENTENCE_SCREEN,
+    [BBS_BOARDS_SCREEN]: 'myPhrases',
+    [BBS_SCREEN]: 'myPhrases',
     letters: 'homeOther',
     lettersRow: 'letters',
     [SENTENCE_SCREEN]: 'letters',

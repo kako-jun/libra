@@ -53,6 +53,8 @@ afterEach(() => {
 /** 言葉(ラベル・文・題)を除いた、木の形 */
 function shape(panel: PanelDef): unknown {
   const { label: _l, text: _t, ...rest } = panel as PanelDef & { label?: string; text?: string }
+  // 掲示板の板の名前は言語ごとに違う(雑談・Chat)。板の id だけを比べる(#239 段 7)
+  if (rest.type === 'bbs') return { ...rest, boards: rest.boards.map((b) => b.id) }
   return rest
 }
 
