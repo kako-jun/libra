@@ -1,8 +1,8 @@
 // 文字盤やパターン作文で作った文を、パネル定義の定型文に登録する(Issue #239 段 3・段 4。設計 §4.2.1)。副作用は持たない。
 // 保存(saveSavedPanel)と画面の切り替えは App が行う。
 // - 置き場所の候補: 空きマスのある画面。「私の言葉」(myPhrases)を先頭に、ホームから近い順に 6 つまで。
-//   ホーム・ホームの「その他」・痛い場所の画面は並べない(フレーズ編集の対象と同じ考え方。痛い場所の定型文は
-//   痛みの強さの段を通る決まりがある)
+//   ホーム・ホームの「その他」・痛い場所の画面は並べない(ホームとホームの「その他」は入口だけを置く画面で、
+//   痛い場所の定型文は痛みの強さの段を通る決まりがある)
 // - 置く場所: 空きマス(empty)があれば、その画面の最初の空きマスに置き換える。無ければ、並びの最後に続く
 //   下の画面へ進むパネル(「その他」など)・文字盤の入口(keyboard)・パターン作文の入口(pattern)・builtin の
 //   まとまりの前に足す
@@ -11,14 +11,19 @@
 // 正本: docs/requirements.md §4.6.1
 
 import { t, type Locale } from './i18n'
-import type { MasumelDoc, PanelDef, PhrasePanel, ScreenDef } from './masumel'
+import {
+  newPhraseId,
+  type MasumelDoc,
+  type PanelDef,
+  type PhrasePanel,
+  type ScreenDef,
+} from 'masumel'
 import {
   HOME_OTHER_SCREEN,
   MY_PHRASES_SCREEN,
   PAIN_SCREENS,
   checkPanels,
   findScreen,
-  newPhraseId,
   panelCapacity,
   trailingStart,
   treeParents,
@@ -152,7 +157,7 @@ export function registerSentence(
     phraseProblemKind({ label: text, text }, tree.locale as Locale)
   if (problem === 'emptyLabel' || problem === 'emptyText') return { ok: false, reason: 'empty' }
   if (problem !== null) return { ok: false, reason: problem }
-  const panel: PhrasePanel = { type: 'phrase', id: newPhraseId(tree, screenId, []), label, text }
+  const panel: PhrasePanel = { type: 'phrase', id: newPhraseId(tree, screenId), label, text }
   const { index, replace } = placeIn(screen.panels)
   const panels = [...screen.panels]
   panels.splice(index, replace ? 1 : 0, panel)

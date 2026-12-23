@@ -218,7 +218,7 @@ describe('定型文に登録(設計 §4.2.1)', () => {
     tap(container, '定型文に登録')
     expect(tileLabels(container)).toEqual(['戻る', '緊急'])
     expect(sentenceNote(container)).toBe(
-      '空きマスのある画面がありません。介助者に「フレーズ」タブで空きを作ってもらってください。',
+      '空きマスのある画面がありません。介助者に「パネル」タブで空きを作ってもらってください。',
     )
   })
 

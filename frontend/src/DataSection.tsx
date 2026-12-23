@@ -7,7 +7,7 @@
 
 import { For, Show, createEffect, createSignal } from 'solid-js'
 import { t, type Locale } from './lib/i18n'
-import { serializeMasumel, type MasumelDoc, type MasumelIssue } from './lib/masumel'
+import { serializeMasumel, type MasumelDoc, type MasumelIssue } from 'masumel'
 import {
   describeIssue,
   localeName,

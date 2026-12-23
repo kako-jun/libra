@@ -3,7 +3,21 @@ import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import App, { transmissionGuardFallbackMs } from '../App'
 import * as wakeLockModule from '../lib/wakeLock'
 import * as offlineReadyModule from '../lib/offlineReady'
-import { chooseRadio, radioByName } from './appTestKit'
+import {
+  chooseRadio,
+  editorAddPanel,
+  editorConfirm,
+  editorMakeRoom,
+  editorOpenPanel,
+  editorOpenScreen,
+  editorPanelLabels,
+  editorSave,
+  editorSetLabel,
+  editorSetText,
+  editorToScreens,
+  openPanelEditor,
+  radioByName,
+} from './appTestKit'
 import { savePanels, savedPhrases } from '../lib/__tests__/panelKit'
 import { resumeToneAudioContext } from '../lib/tone'
 import { HAPTIC_PATTERNS, feedbackPattern } from '../lib/feedback'
@@ -760,20 +774,20 @@ describe('App', () => {
     fireEvent.click(target)
   }
 
-  it('Issue #8: 介助者が追加したフレーズはスキャンで選べ、再読み込み後も保持される', () => {
+  it('Issue #8・#239 段 5: 介助者が足した定型文は、保存するとスキャンで選べ、再読み込み後も保持される', () => {
     const first = render(() => <App />)
     openCaregiverMenu(first.container)
-    selectCaregiverTab(first.container, 'フレーズ')
-    const editor = first.container.querySelector('.phrase-editor') as HTMLElement
-    chooseRadio(editor, '要望')
-    clickButton(editor, 'フレーズを追加')
-    const rows = editor.querySelectorAll('.phrase-row')
-    const inputs = rows[rows.length - 1].querySelectorAll('input')
-    fireEvent.input(inputs[0], { target: { value: 'テレビ' } })
-    fireEvent.input(inputs[1], { target: { value: 'テレビを見たいです' } })
+    const editor = openPanelEditor(first.container)
+    editorOpenScreen(editor, '要望')
+    editorMakeRoom(editor)
+    editorAddPanel(editor)
+    editorSetLabel(editor, 'テレビ')
+    editorSetText(editor, 'テレビを見たいです')
     // 入力欄での打鍵では介助者メニューが閉じない
-    fireEvent.keyDown(inputs[0], { key: 'a' })
+    fireEvent.keyDown(editor.querySelector('.mm-label') as HTMLElement, { key: 'a' })
     expect(first.container.querySelector('.caregiver-panel')).not.toBeNull()
+    editorSave(editor)
+    expect(savedPhrases('requests')?.map((p) => p.label)).toContain('テレビ')
     clickButton(first.container.querySelector('.caregiver-panel') as HTMLElement, '閉じる')
     first.unmount()
     cleanup()
@@ -800,18 +814,18 @@ describe('App', () => {
         path: ['返事', 'その他', 'その他'],
       },
     ]
+    // どの画面も標準ではいっぱいなので、最後の定型文を 1 つ消してから足す
     const first = render(() => <App />)
     openCaregiverMenu(first.container)
-    selectCaregiverTab(first.container, 'フレーズ')
-    const editor = first.container.querySelector('.phrase-editor') as HTMLElement
+    const editor = openPanelEditor(first.container)
     for (const { group, label, text } of additions) {
-      chooseRadio(editor, group)
-      clickButton(editor, 'フレーズを追加')
-      const rows = editor.querySelectorAll('.phrase-row')
-      const inputs = rows[rows.length - 1].querySelectorAll('input')
-      fireEvent.input(inputs[0], { target: { value: label } })
-      fireEvent.input(inputs[1], { target: { value: text } })
+      editorOpenScreen(editor, group)
+      editorMakeRoom(editor)
+      editorAddPanel(editor)
+      editorSetLabel(editor, label)
+      editorSetText(editor, text)
     }
+    editorSave(editor)
     clickButton(first.container.querySelector('.caregiver-panel') as HTMLElement, '閉じる')
     first.unmount()
     cleanup()
@@ -828,10 +842,10 @@ describe('App', () => {
   function openEditorWithFocusedInput() {
     const view = render(() => <App />)
     openCaregiverMenu(view.container)
-    selectCaregiverTab(view.container, 'フレーズ')
-    const editor = view.container.querySelector('.phrase-editor') as HTMLElement
-    chooseRadio(editor, '要望')
-    const input = editor.querySelector('.phrase-row input') as HTMLInputElement
+    const editor = openPanelEditor(view.container)
+    editorOpenScreen(editor, '要望')
+    editorOpenPanel(editor, 'トイレ')
+    const input = editor.querySelector('.mm-label') as HTMLInputElement
     input.focus()
     return { ...view, input }
   }
@@ -863,22 +877,25 @@ describe('App', () => {
     expect(container.querySelector('.caregiver-panel')).toBeNull() // 80秒後には閉じている
   })
 
-  it('Issue #8: 表示に使えない言葉は、編集画面に理由が出て、パネル定義には保存しない', () => {
+  it('Issue #8・#239 段 5: 固定マスと取り違える言葉は、編集画面に理由が出て、保存しない', () => {
     const { container } = render(() => <App />)
     openCaregiverMenu(container)
-    selectCaregiverTab(container, 'フレーズ')
-    const editor = container.querySelector('.phrase-editor') as HTMLElement
-    chooseRadio(editor, '要望')
-    const input = editor.querySelector('.phrase-row label:first-child input') as HTMLInputElement
-    fireEvent.input(input, { target: { value: 'はい' } })
-    expect(editor.querySelector('.caregiver-status[role="note"]')?.textContent).toContain(
-      '表示されません',
+    const editor = openPanelEditor(container)
+    editorOpenScreen(editor, '要望')
+    editorOpenPanel(editor, 'トイレ')
+    editorSetLabel(editor, 'はい')
+    // 理由はパネルの下と、保存の欄の「保存できない理由」に出る
+    expect(editor.querySelector('.mm-panel .mm-issues')?.textContent).toContain('取り違える')
+    editorSave(editor)
+    expect(editor.querySelector('.mm-savebar [role="alert"]')?.textContent).toContain(
+      '保存しませんでした',
     )
-    // 編集している間は一覧に残るが、保存したパネル定義には入らない(Issue #239 段 2)
-    expect(
-      (editor.querySelector('.phrase-row label:first-child input') as HTMLInputElement).value,
-    ).toBe('はい')
-    expect(savedPhrases('requests')?.map((p) => p.label)).not.toContain('はい')
+    expect(editor.querySelector('.mm-savebar .mm-issues-error')?.textContent).toContain(
+      '取り違える',
+    )
+    // 下書きには残るが、保存したパネル定義には入らない
+    expect((editor.querySelector('.mm-label') as HTMLInputElement).value).toBe('はい')
+    expect(window.localStorage.getItem('libra:panels')).toBeNull()
   })
 
   it('Issue #8/#40: 編集しても戻る・緊急の位置は固定される', () => {
@@ -889,7 +906,7 @@ describe('App', () => {
     expect(tileLabels(container).slice(0, 3)).toEqual(['戻る', '緊急', 'テレビ'])
   })
 
-  it('Issue #154: 分類ごとの初期化ボタンは無く、フレーズタブの「初期値に戻す」で全分類の編集が戻る', () => {
+  it('Issue #154・#239 段 5: 「全部の画面を標準に戻す」で全部の画面の編集が戻り、保存も消える', () => {
     const custom = (id: string) => [{ id, label: 'テレビ', text: 'テレビ' }]
     savePanels({
       discomfort: custom('c1'),
@@ -903,12 +920,7 @@ describe('App', () => {
     })
     const { container } = render(() => <App />)
     openCaregiverMenu(container)
-    selectCaregiverTab(container, 'フレーズ')
-    const editor = () => container.querySelector('.phrase-editor') as HTMLElement
-    const labels = () =>
-      Array.from(editor().querySelectorAll('.phrase-row label:first-child input')).map(
-        (i) => (i as HTMLInputElement).value,
-      )
+    const editor = openPanelEditor(container)
     const groups = [
       '返事',
       '返事 › その他',
@@ -920,20 +932,16 @@ describe('App', () => {
       '要望',
     ]
     for (const g of groups) {
-      chooseRadio(editor(), g)
-      expect(labels(), g).toEqual(['テレビ'])
-      expect(editor().textContent).not.toContain('この画面を初期値に戻す')
+      editorOpenScreen(editor, g)
+      expect(editorPanelLabels(editor), g).toContain('テレビ')
     }
-    const reset = () => container.querySelector('.caregiver-reset-button') as HTMLElement
-    fireEvent.click(reset())
-    fireEvent.click(reset())
-    // パネル定義の保存が消え、標準ツリーに戻る(Issue #239 段 2)
+    editorToScreens(editor)
+    editorConfirm(editor, '.mm-reset-all')
+    // パネル定義の保存が消え、標準ツリーに戻る
     expect(window.localStorage.getItem('libra:panels')).toBeNull()
     for (const g of groups) {
-      chooseRadio(editor(), g)
-      // 不快 › 痛い(painLocation)の既定は、段階 5 から胸の 1 件だけ(部位はまとまりごとのグループへ)
-      expect(labels().length, g).toBeGreaterThanOrEqual(g === '不快 › 痛い' ? 1 : 2)
-      expect(labels(), g).not.toContain('テレビ')
+      editorOpenScreen(editor, g)
+      expect(editorPanelLabels(editor), g).not.toContain('テレビ')
     }
   })
 
@@ -2710,7 +2718,7 @@ describe('App', () => {
       '選び方',
       '音と振動',
       '表示',
-      'フレーズ',
+      'パネル',
       'モールス',
       '入力テスト',
       'データ',
@@ -2882,10 +2890,10 @@ describe('App', () => {
 
     it('入力欄での ArrowLeft は閉じず、タブも動かない', () => {
       const { container, input } = openEditorWithFocusedInput()
-      expect(selectedLabel(container)).toBe('フレーズ')
+      expect(selectedLabel(container)).toBe('パネル')
       fireEvent.keyDown(input, { key: 'ArrowLeft' })
       expect(menuOpen(container)).toBe(true)
-      expect(selectedLabel(container)).toBe('フレーズ')
+      expect(selectedLabel(container)).toBe('パネル')
     })
 
     it('タブのキー移動では無操作タイマーを延ばさない(キー連打でも最後の pointerdown から 60 秒で閉じる)', () => {
@@ -2919,10 +2927,10 @@ describe('App', () => {
       expect(menuOpen(container)).toBe(false)
     })
 
-    it('フレーズタブで閉じて開き直すと「使用準備」タブから始まる', () => {
+    it('パネルタブで閉じて開き直すと「使用準備」タブから始まる', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
-      selectCaregiverTab(container, 'フレーズ')
+      selectCaregiverTab(container, 'パネル')
       fireEvent.click(buttonByText(container, '閉じる'))
       openCaregiverMenu(container)
       expect(selectedLabel(container)).toBe('使用準備')
@@ -2991,7 +2999,7 @@ describe('App', () => {
       expect(selectedLabel(container)).toBe('使用準備')
     })
 
-    it('他のタブへ移ると「使用準備」の内容は DOM から消え、フレーズ以外では .phrase-editor も無い', () => {
+    it('他のタブへ移ると「使用準備」の内容は DOM から消え、パネル以外では .mm-editor も無い', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
       expect(container.querySelector('.caregiver-panel')?.textContent).toContain(
@@ -3002,19 +3010,19 @@ describe('App', () => {
         expect(container.querySelector('.caregiver-panel')?.textContent).not.toContain(
           '画面を消さない設定',
         )
-        expect(container.querySelector('.phrase-editor')).toBeNull()
+        expect(container.querySelector('.mm-editor')).toBeNull()
       }
-      selectCaregiverTab(container, 'フレーズ')
-      expect(container.querySelector('.phrase-editor')).not.toBeNull()
+      selectCaregiverTab(container, 'パネル')
+      expect(container.querySelector('.mm-editor')).not.toBeNull()
       selectCaregiverTab(container, 'データ')
-      expect(container.querySelector('.phrase-editor')).toBeNull()
+      expect(container.querySelector('.mm-editor')).toBeNull()
       expect(container.querySelector('.data-section')).not.toBeNull()
     })
 
-    it('書き出し/取り込みはデータタブにあり、フレーズタブには無い。貼り付け欄は無い', () => {
+    it('書き出し/取り込みはデータタブにあり、パネルタブには無い。貼り付け欄は無い', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
-      selectCaregiverTab(container, 'フレーズ')
+      selectCaregiverTab(container, 'パネル')
       expect(buttonByText(container, 'ファイルに保存')).toBeUndefined()
       expect(buttonByText(container, 'ファイルを選んで取り込み')).toBeUndefined()
       selectCaregiverTab(container, 'データ')
@@ -3038,20 +3046,36 @@ describe('App', () => {
       ).toBe('2500')
     })
 
-    it('仕様固定: タブを切り替えるとフレーズのグループ選択は破棄される', () => {
-      const activeGroup = (c: HTMLElement) =>
-        c
-          .querySelector('.phrase-editor [role="radiogroup"] input:checked')
-          ?.getAttribute('aria-label')
+    it('仕様固定: タブを切り替えると編集画面は画面の一覧に戻るが、保存していない変更は残る', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
-      selectCaregiverTab(container, 'フレーズ')
-      const initialGroup = activeGroup(container)
-      chooseRadio(container.querySelector('.phrase-editor') as HTMLElement, '要望')
-      expect(activeGroup(container)).toBe('要望')
+      let editor = openPanelEditor(container)
+      editorOpenScreen(editor, '要望')
+      editorOpenPanel(editor, 'トイレ')
+      editorSetLabel(editor, 'お手洗い')
       selectCaregiverTab(container, '表示')
-      selectCaregiverTab(container, 'フレーズ')
-      expect(activeGroup(container)).toBe(initialGroup)
+      editor = openPanelEditor(container)
+      expect(editor.querySelector('.mm-screens')).not.toBeNull()
+      expect(editor.textContent).toContain('保存していない変更があります。')
+      editorOpenScreen(editor, '要望')
+      expect(editorPanelLabels(editor)).toContain('お手洗い')
+    })
+
+    it('#239 段 5: 介助者メニューを閉じても(60 秒で自動で閉じても)、保存していない変更は残る', () => {
+      const { container } = render(() => <App />)
+      openCaregiverMenu(container)
+      let editor = openPanelEditor(container)
+      editorOpenScreen(editor, '要望')
+      editorOpenPanel(editor, 'トイレ')
+      editorSetLabel(editor, 'お手洗い')
+      vi.advanceTimersByTime(IDLE_MS)
+      expect(menuOpen(container)).toBe(false)
+      expect(window.localStorage.getItem('libra:panels')).toBeNull()
+      openCaregiverMenu(container)
+      editor = openPanelEditor(container)
+      expect(editor.textContent).toContain('保存していない変更があります。')
+      editorSave(editor)
+      expect(savedPhrases('requests')?.map((p) => p.label)).toContain('お手洗い')
     })
 
     it('全 10 タブのクリック巡回と矢印巡回で console.error / console.warn が出ない', () => {
@@ -3234,24 +3258,6 @@ describe('App', () => {
       )
     })
 
-    it('編集済みのフレーズも、フレーズタブのリセットで既定のプリセットへ戻る', () => {
-      savePanels({ moodRequest: [{ id: 'c1', label: 'ユニーク印', text: 'x' }] })
-      const { container } = openTab('フレーズ', {})
-      const labels = () =>
-        Array.from(
-          container.querySelectorAll('.phrase-editor .phrase-row label:first-child input'),
-        ).map((i) => (i as HTMLInputElement).value)
-      chooseRadio(container.querySelector('.phrase-editor') as HTMLElement, '要望')
-      expect(labels()).toContain('ユニーク印')
-      const panel = container.querySelector('.caregiver-tabpanel') as HTMLElement
-      fireEvent.click(resetButton(panel))
-      fireEvent.click(resetButton(panel))
-      expect(window.localStorage.getItem('libra:panels') ?? '').not.toContain('ユニーク印')
-      chooseRadio(container.querySelector('.phrase-editor') as HTMLElement, '要望')
-      expect(labels().length).toBeGreaterThan(0)
-      expect(labels()).not.toContain('ユニーク印')
-    })
-
     it('実行後もメニューは開いたまま、同じタブに留まる', () => {
       const { container, panel } = openTab('選び方')
       fireEvent.click(resetButton(panel))
@@ -3328,10 +3334,14 @@ describe('App', () => {
         selectCaregiverTab(container, label)
         expect(container.querySelector('.caregiver-reset')).toBeNull()
       }
-      for (const label of ['選び方', 'モールス', '音と振動', '表示', 'フレーズ']) {
+      for (const label of ['選び方', 'モールス', '音と振動', '表示']) {
         selectCaregiverTab(container, label)
         expect(resetButton(container).textContent).toBe(RESET(label))
       }
+      // パネルタブは、タブごとの「初期値に戻す」の代わりに、編集画面の「全部の画面を標準に戻す」を持つ(#239 段 5)
+      selectCaregiverTab(container, 'パネル')
+      expect(container.querySelector('.caregiver-reset')).toBeNull()
+      expect(container.querySelector('.mm-reset-all')).not.toBeNull()
     })
 
     it('緊急中でもリセットで緊急表示は維持され、libra:emergency は消えない', () => {

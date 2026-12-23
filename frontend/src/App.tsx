@@ -62,7 +62,6 @@ import { fetchUsageCount } from './lib/appInfo'
 import { createSwitchInput } from './lib/switchInput'
 import { emergencyMessage } from './lib/phrases'
 import {
-  clearSavedPanels,
   loadSavedPanels,
   saveSavedPanel,
   findScreen,
@@ -71,7 +70,7 @@ import {
 } from './lib/panelTree'
 import { describeRefusal, registerSentence, registerTargets } from './lib/sentenceRegister'
 import { PATTERN_SCREENS, composePatternSentence, patternSlotOf } from './lib/pattern'
-import type { MasumelDoc } from './lib/masumel'
+import type { MasumelDoc } from 'masumel'
 import { EMERGENCY_REPEAT_MS, canVibrate, playFeedback, type FeedbackEvent } from './lib/feedback'
 import { MORSE_MAX_HOLD_MS, createMorseInput } from './lib/morseInput'
 import {
@@ -209,7 +208,7 @@ export default function App() {
   const [settings, setSettings] = createSignal<Settings>(loadSettings())
   // Issue #239 段 2: 利用者のパネル定義(言語ごと。保存キー `libra:panels`)。無い言語は標準ツリーを使う
   // 保存した値が検査を通らず、標準ツリーで開いている言語(rejectedPanels)は、介助者メニューの「使用準備」と
-  // 「データ」タブに、直すまで出し続ける(その言語を保存し直すか、フレーズタブで初期値に戻すと消える)
+  // 「データ」タブに、直すまで出し続ける(その言語を保存し直すか、「パネル」タブで標準に戻すと消える)
   const initialPanels = loadSavedPanels()
   const [savedPanels, setSavedPanels] = createSignal<SavedPanels>(initialPanels.saved)
   const [rejectedPanels, setRejectedPanels] = createSignal<readonly Locale[]>(
@@ -908,6 +907,19 @@ export default function App() {
   // Issue #239 段 2: 利用者のパネル定義を、言語ごとに保存して反映する。保存できなければ false(今の定義は変わらない)。
   // doc が null なら、その言語の保存を消す(標準ツリーに戻す)。保存は、保存キーの生の値のその言語だけを
   // 書き換える(検査を通らずに使っていない、ほかの言語の値を消さない)
+  // #239 段 5: 「パネル」タブの編集画面の、保存していない変更(言語ごと)。介助者メニューを閉じても
+  // (60 秒で自動で閉じても)残し、もう一度開くと続きから直せる。アプリを読み込み直すと消える
+  const [panelDrafts, setPanelDrafts] = createSignal<Partial<Record<Locale, MasumelDoc>>>({})
+  const panelDraftStore = {
+    get: () => panelDrafts()[localeSignal()] ?? null,
+    set: (doc: MasumelDoc | null) =>
+      setPanelDrafts((current) => {
+        const next = { ...current }
+        if (doc) next[localeSignal()] = doc
+        else delete next[localeSignal()]
+        return next
+      }),
+  }
   const replacePanels = (loc: Locale, doc: MasumelDoc | null): boolean => {
     if (!saveSavedPanel(loc, doc)) return false
     const next: SavedPanels = { ...savedPanels() }
@@ -940,11 +952,19 @@ export default function App() {
       if (!registered.ok) note = describeRefusal(registered.reason, screenName)
       else if (!replacePanels(loc, registered.doc))
         note = t('端末に保存できなかったので、登録できませんでした。')
-      else
+      else {
         note = t('「{label}」を{screen}に登録しました。', {
           label: registered.panel.label,
           screen: screenName,
         })
+        // 「パネル」タブに保存していない変更があれば、そこにも同じ定型文を足す(保存したときに、登録した定型文を
+        // 消さないため)。変更の中に置けない(空きが無い)ときは、変更をそのまま残す
+        const draft = panelDrafts()[loc]
+        if (draft) {
+          const again = registerSentence(draft, screenId, text)
+          if (again.ok) setPanelDrafts((current) => ({ ...current, [loc]: again.doc }))
+        }
+      }
     }
     setSentenceNote(note)
     announce(note)
@@ -952,20 +972,9 @@ export default function App() {
   // 登録する場所を選ぶ画面に、置ける画面が 1 つも無いとき(すべての画面に空きが無い)の案内
   const registerScreenNote = createMemo(() =>
     screen() === SENTENCE_REGISTER_SCREEN && registerTargets(activeTree()).length === 0
-      ? t(
-          '空きマスのある画面がありません。介助者に「フレーズ」タブで空きを作ってもらってください。',
-        )
+      ? t('空きマスのある画面がありません。介助者に「パネル」タブで空きを作ってもらってください。')
       : null,
   )
-
-  // フレーズタブの「初期値に戻す」: すべての言語のパネル定義を標準ツリーに戻す(旧: 設定の phrases・phrasesEn を戻した)。
-  // 保存キーを消せなければ false(今の定義は変わらない)
-  const resetPanels = (): boolean => {
-    if (!clearSavedPanels()) return false
-    setSavedPanels({})
-    setRejectedPanels([])
-    return true
-  }
 
   const updateSettings = (patch: Partial<Settings>) => {
     setSettings((current) => {
@@ -1828,7 +1837,7 @@ export default function App() {
           replaceSettings={replaceSettings}
           panelTree={activeTree}
           replacePanels={replacePanels}
-          resetPanels={resetPanels}
+          panelDraft={panelDraftStore}
           rejectedPanels={rejectedPanels}
           behaviorNotes={behaviorNotes}
           wakeLockStatus={wakeLockStatus}

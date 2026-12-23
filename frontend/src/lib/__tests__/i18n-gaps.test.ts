@@ -35,8 +35,9 @@ import {
   saveSettings,
   type Settings,
 } from '../settings'
-import { editablePhrases, treeFor } from '../panelTree'
-import { serializeMasumel, type MasumelDoc } from '../masumel'
+import { treeFor } from '../panelTree'
+import { editablePhrases } from './panelKit'
+import { serializeMasumel, type MasumelDoc } from 'masumel'
 import { parsePanelsYaml } from '../panelFile'
 import { LEGACY_GROUPS, standardPhrases, treeWith } from './panelKit'
 import indexHtml from '../../../index.html?raw'

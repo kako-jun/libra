@@ -29,14 +29,14 @@
 import { describe, expect, it } from 'vitest'
 import appSrc from '../../App.tsx?raw'
 import caregiverMenuSrc from '../../CaregiverMenu.tsx?raw'
-import phraseEditorSrc from '../../PhraseEditor.tsx?raw'
+import panelsTabSrc from '../../PanelsTab.tsx?raw'
 import dataSectionSrc from '../../DataSection.tsx?raw'
 import menusSrc from '../menus.ts?raw'
 import phrasesSrc from '../phrases.ts?raw'
 import guidanceSrc from '../guidance.ts?raw'
 import { EMERGENCY_MESSAGE, composePainText, phraseProblem, type PainIntensity } from '../phrases'
 import { PAIN_SCREENS, standardTree } from '../panelTree'
-import { phraseTargets } from '../../PhraseEditor'
+import { screenOutline } from 'masumel'
 import { DEFAULT_PHRASES, LEGACY_GROUPS as PHRASE_GROUPS, standardPhrases } from './panelKit'
 import {
   PATIENT_SCREEN_IDS,
@@ -58,7 +58,7 @@ import { DEFAULT_SETTINGS, parseSettingsJson } from '../settings'
 const SOURCES: Record<string, string> = {
   'App.tsx': appSrc,
   'CaregiverMenu.tsx': caregiverMenuSrc,
-  'PhraseEditor.tsx': phraseEditorSrc,
+  'PanelsTab.tsx': panelsTabSrc,
   'DataSection.tsx': dataSectionSrc,
   'lib/menus.ts': menusSrc,
   'lib/phrases.ts': phrasesSrc,
@@ -84,7 +84,7 @@ describe('Issue #46 EMERGENCY_MESSAGE は単一の正本', () => {
       /import\s*\{[^}]*\b(?:EMERGENCY_MESSAGE|emergencyMessage)\b[^}]*\}\s*from\s*'\.\/lib\/phrases'/,
     )
     // 「緊急です。来てください」の直書きはどこにも無い(phrases.ts の定義だけ)
-    for (const file of ['App.tsx', 'PhraseEditor.tsx', 'lib/menus.ts', 'lib/guidance.ts']) {
+    for (const file of ['App.tsx', 'PanelsTab.tsx', 'lib/menus.ts', 'lib/guidance.ts']) {
       expect(read(file), file).not.toContain('緊急です。来てください')
     }
     expect(read('lib/phrases.ts').match(/緊急です。来てください/g)?.length).toBe(1)
@@ -268,7 +268,9 @@ describe('Issue #46 文言の規則(静的検査)', () => {
       labels.push(screenTitle(screen), ...buildScreenBreadcrumb(screen).map((item) => item.title))
     }
     labels.push(
-      ...phraseTargets(standardTree('ja')).map((n) => n.path),
+      ...screenOutline(standardTree('ja'))
+        .filter((item) => item.path.length > 0)
+        .map((item) => item.path.join(' › ')),
       ...URGENT_DETAIL_ITEMS.map((i) => i.label),
     )
     // タブ名・アクションラベル(App.tsx の CAREGIVER_TABS)
@@ -301,7 +303,7 @@ describe('Issue #46 文言の規則(静的検査)', () => {
   it('ソース全体に半角「...」と「？。」「。。」の重複がない', () => {
     for (const file of [
       'App.tsx',
-      'PhraseEditor.tsx',
+      'PanelsTab.tsx',
       'lib/menus.ts',
       'lib/phrases.ts',
       'lib/guidance.ts',

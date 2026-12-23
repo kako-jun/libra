@@ -14,7 +14,7 @@ import choiceFieldSrc from '../../ChoiceField.tsx?raw'
 import dataSectionSrc from '../../DataSection.tsx?raw'
 import idleRingSrc from '../../IdleRing.tsx?raw'
 import installSectionSrc from '../../InstallSection.tsx?raw'
-import phraseEditorSrc from '../../PhraseEditor.tsx?raw'
+import panelsTabSrc from '../../PanelsTab.tsx?raw'
 import rangeFieldSrc from '../../RangeField.tsx?raw'
 import tileIconSrc from '../../TileIcon.tsx?raw'
 import tilePreviewSrc from '../../TilePreview.tsx?raw'
@@ -36,7 +36,6 @@ import guidanceSrc from '../guidance.ts?raw'
 import morseSrc from '../morse.ts?raw'
 import morseInputSrc from '../morseInput.ts?raw'
 import offlineReadySrc from '../offlineReady.ts?raw'
-import masumelSrc from '../masumel.ts?raw'
 import panelTreeSrc from '../panelTree.ts?raw'
 import sentenceRegisterSrc from '../sentenceRegister.ts?raw'
 import patternSrc from '../pattern.ts?raw'
@@ -303,8 +302,9 @@ const ALLOW: Record<string, string[]> = {
   ],
   'CaregiverMenu.tsx': [
     // CAREGIVER_TABS のラベル正本。描画時に tx(tab.label) を通す
-    // ('表示'・'フレーズ' は同じ文字列が t() の引数にも現れるため、走査上は辞書引き済みに数えられる)
+    // ('表示' は同じ文字列が t() の引数にも現れるため、走査上は辞書引き済みに数えられる)
     '使用準備',
+    'パネル',
     '入力テスト',
     'データ',
     'クレジット',
@@ -355,10 +355,7 @@ const ALLOW: Record<string, string[]> = {
     'ブラウザのメニューを開きます。',
     '「インストール」か「ホーム画面に追加」を選びます。',
   ],
-  'PhraseEditor.tsx': [
-    // 表示文ではなく、痛みの強さの目印(日本語文の「痛いです」)を含むかの判定に使う文字列
-    '痛いです',
-  ],
+  'PanelsTab.tsx': [],
   'RangeField.tsx': [],
   'lib/menus.ts': [
     // SCREEN_TITLES(中身をアプリが作る画面の題) / SCREEN_GUIDANCE の正本。screenTitle / screenGuidance が tx を通す。
@@ -533,8 +530,10 @@ const ALLOW: Record<string, string[]> = {
   ],
   'lib/morseInput.ts': [],
   'lib/offlineReady.ts': [],
-  'lib/masumel.ts': [],
-  'lib/panelTree.ts': [],
+  'lib/panelTree.ts': [
+    // 表示文ではなく、痛みの強さの目印(日本語文の「痛いです」)を含むかの判定に使う文字列(編集画面の説明。#239 段 5)
+    '痛いです',
+  ],
   'lib/sentenceRegister.ts': [],
   'lib/pattern.ts': [
     // 日本語のパターン作文の選択肢そのもの(PATTERN_OPTIONS.ja の名前と、文に入れる言葉・言い換え)。
@@ -616,7 +615,7 @@ const SOURCES: Record<string, string> = {
   'DataSection.tsx': dataSectionSrc,
   'IdleRing.tsx': idleRingSrc,
   'InstallSection.tsx': installSectionSrc,
-  'PhraseEditor.tsx': phraseEditorSrc,
+  'PanelsTab.tsx': panelsTabSrc,
   'RangeField.tsx': rangeFieldSrc,
   'TileIcon.tsx': tileIconSrc,
   'TilePreview.tsx': tilePreviewSrc,
@@ -638,7 +637,6 @@ const SOURCES: Record<string, string> = {
   'lib/morse.ts': morseSrc,
   'lib/morseInput.ts': morseInputSrc,
   'lib/offlineReady.ts': offlineReadySrc,
-  'lib/masumel.ts': masumelSrc,
   'lib/panelTree.ts': panelTreeSrc,
   'lib/sentenceRegister.ts': sentenceRegisterSrc,
   'lib/pattern.ts': patternSrc,

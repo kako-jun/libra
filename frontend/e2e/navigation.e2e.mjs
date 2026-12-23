@@ -1470,6 +1470,126 @@ async function checkPatternCompose(chromium, port) {
   return failures
 }
 
+/**
+ * Issue #239 段 5: 介助者メニューの「パネル」タブの編集画面の golden path。
+ * 画面の一覧 → 要望 → トイレ で、表示名を変え、赤フラグを付けて保存すると、本人の画面に新しい名前が出て、
+ * 押すと緊急になる。固定マス(戻る・緊急)は灰色の行で、押せない。保存しないで閉じた変更は、開き直しても残る。
+ * 幅 320px でも、どの段も横にはみ出さない
+ */
+async function checkPanelEditor(chromium, port) {
+  const server = await startServer('plain', port)
+  const browser = await launchBrowser(chromium)
+  const failures = []
+  const fail = (step, detail) => failures.push(`[panel-editor] ${step}: ${detail}`)
+  try {
+    for (const [width, height] of [
+      [1024, 768],
+      [320, 568],
+    ]) {
+      const size = `${width}x${height}`
+      const context = await browser.newContext({ viewport: { width, height } })
+      const page = await context.newPage()
+      await page.addInitScript(() => {
+        if (!localStorage.getItem('libra')) {
+          localStorage.setItem('libra', JSON.stringify({ intervalMs: 600000 }))
+        }
+      })
+      await page.goto(`http://localhost:${port}/`)
+      await page.evaluate(() => document.fonts.ready)
+      const overflow = () =>
+        page.evaluate(() => {
+          const panel = document.querySelector('.caregiver-tabpanel')
+          return panel ? panel.scrollWidth - panel.clientWidth : -1
+        })
+      const checkOverflow = async (step) => {
+        const value = await overflow()
+        if (value > 0) fail(size, `${step}が横に ${value}px はみ出す`)
+      }
+      const openPanel = async (label) =>
+        page
+          .locator('.mm-panel-button')
+          .filter({ has: page.locator('.mm-row-label', { hasText: new RegExp(`^${label}$`) }) })
+          .click()
+
+      await page.locator('.caregiver-button').click()
+      await page.locator('#caregiver-tab-panels').click()
+      await checkOverflow('画面の一覧')
+      await page.locator('.mm-screen-button[aria-label="要望"]').click()
+      await checkOverflow('要望のパネルの一覧')
+      // 固定マスは 戻る・緊急 の順で、押せる部品を持たない。見た目もパネルの行と違う(灰色の面・点線)
+      const fixed = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('.mm-fixed'), (row) => ({
+          label: row.querySelector('.mm-row-label')?.textContent,
+          buttons: row.querySelectorAll('button').length,
+          border: getComputedStyle(row.querySelector('.mm-row-static')).borderStyle,
+        })),
+      )
+      if (
+        JSON.stringify(fixed.map((f) => f.label)) !== JSON.stringify(['戻る', '緊急']) ||
+        fixed.some((f) => f.buttons > 0 || f.border !== 'dashed')
+      ) {
+        fail(size, `固定マスの行が違う: ${JSON.stringify(fixed)}`)
+      }
+      await openPanel('トイレ')
+      await checkOverflow('パネル 1 つの編集')
+      await page.locator('.mm-label').fill('お手洗い')
+      await page.locator('.mm-urgent-toggle').check()
+      if (!(await page.locator('.mm-urgent-note').isVisible())) {
+        fail(size, '赤フラグを付けても「押すと緊急になります。」が見えない')
+      }
+      // 保存しないで閉じ、開き直しても変更は残っている
+      await page.locator('.caregiver-close').click()
+      await page.locator('.caregiver-button').click()
+      await page.locator('#caregiver-tab-panels').click()
+      if (
+        !(await page
+          .locator('.mm-savebar', { hasText: '保存していない変更があります。' })
+          .isVisible())
+      ) {
+        fail(size, '閉じて開き直すと、保存していない変更が消えた')
+      }
+      const saveButton = page.locator('.mm-save')
+      const box = await saveButton.boundingBox()
+      if (!box || box.height < 44) fail(size, `「保存」の高さが 44px 未満: ${box?.height}`)
+      await saveButton.click()
+      if (!(await page.locator('.mm-savebar', { hasText: '保存しました。' }).isVisible())) {
+        fail(size, '保存しましたが出ない')
+      }
+      await page.locator('.caregiver-close').click()
+      await page.waitForTimeout(600)
+      await page
+        .locator('.grid-board .tile')
+        .filter({ has: page.locator('.tile-label', { hasText: /^要望$/ }) })
+        .click()
+      await page.waitForTimeout(600)
+      const toilet = page
+        .locator('.grid-board .tile')
+        .filter({ has: page.locator('.tile-label', { hasText: /^お手洗い$/ }) })
+      if ((await toilet.count()) !== 1) {
+        fail(
+          size,
+          `本人の画面に「お手洗い」が出ない: ${(await page.locator('.grid-board .tile-label').allTextContents()).join(',')}`,
+        )
+      } else {
+        if (!(await toilet.evaluate((el) => el.classList.contains('tile-urgent')))) {
+          fail(size, '赤フラグを付けたパネルが、赤みのある面になっていない')
+        }
+        await toilet.click()
+        if ((await page.locator('.emergency-status').count()) !== 1) {
+          fail(size, '赤フラグを付けたパネルを押しても緊急にならない')
+        }
+      }
+      await context.close()
+    }
+  } catch (error) {
+    failures.push(`[panel-editor] ${error.message.split('\n')[0]}`)
+  } finally {
+    await browser.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
+  return failures
+}
+
 await runChecks(
   [
     {
@@ -1484,6 +1604,7 @@ await runChecks(
     { name: 'no-periodic-audio', run: checkNoPeriodicAudio },
     { name: 'sentence-exit', fast: true, run: checkSentenceExit },
     { name: 'pattern-compose', fast: true, run: checkPatternCompose },
+    { name: 'panel-editor', fast: true, run: checkPanelEditor },
   ],
   { basePort: 4720 },
 )

@@ -251,3 +251,95 @@ export function clearByBandButton(c: HTMLElement): void {
   vi.advanceTimersByTime(PAST_DEBOUNCE_MS)
   fireEvent.click(button as HTMLElement)
 }
+
+// ---- 「パネル」タブの編集画面(Issue #239 段 5。masumel の共通の部品) ----
+
+/** 介助者メニューの「パネル」タブを開き、編集画面を返す(メニューは開いておく) */
+export function openPanelEditor(c: HTMLElement): HTMLElement {
+  selectCaregiverTab(c, 'パネル')
+  const editor = c.querySelector('.mm-editor') as HTMLElement
+  expect(editor, 'パネルの編集画面').toBeTruthy()
+  return editor
+}
+
+/** 編集画面の画面の一覧へ戻る(どの段にいても) */
+export function editorToScreens(editor: HTMLElement): void {
+  for (let i = 0; i < 4 && !editor.querySelector('.mm-screens'); i += 1) {
+    const back = editor.querySelector('.mm-back') as HTMLElement | null
+    if (!back) break
+    fireEvent.click(back)
+  }
+  expect(editor.querySelector('.mm-screens'), '画面の一覧').toBeTruthy()
+}
+
+/** 画面の一覧から、ホームからの道順(例「要望 › その他」。ホームは「ホーム」)の画面を開く */
+export function editorOpenScreen(editor: HTMLElement, path: string): void {
+  editorToScreens(editor)
+  const button = Array.from(editor.querySelectorAll<HTMLElement>('.mm-screen-button')).find(
+    (b) => b.getAttribute('aria-label') === path,
+  )
+  expect(button, `画面「${path}」`).toBeTruthy()
+  fireEvent.click(button as HTMLElement)
+}
+
+/** 開いている画面のパネルの表示名(固定マスを除く、並び順) */
+export function editorPanelLabels(editor: HTMLElement): string[] {
+  return Array.from(editor.querySelectorAll('.mm-panel-button .mm-row-label')).map(
+    (el) => el.textContent ?? '',
+  )
+}
+
+/** 開いている画面の、表示名が label のパネルを開く */
+export function editorOpenPanel(editor: HTMLElement, label: string): void {
+  const button = Array.from(editor.querySelectorAll<HTMLElement>('.mm-panel-button')).find(
+    (b) => b.querySelector('.mm-row-label')?.textContent === label,
+  )
+  expect(button, `パネル「${label}」`).toBeTruthy()
+  fireEvent.click(button as HTMLElement)
+}
+
+/** 開いている画面にパネルを足して、そのパネルを開く(種類は既定で定型文) */
+export function editorAddPanel(editor: HTMLElement, type = 'phrase'): void {
+  fireEvent.click(editor.querySelector('.mm-add') as HTMLElement)
+  const choice = editor.querySelector(`.mm-type-button[data-type="${type}"]`) as HTMLElement
+  expect(choice, `種類 ${type}`).toBeTruthy()
+  fireEvent.click(choice)
+}
+
+/** 開いているパネルの表示名を変える */
+export function editorSetLabel(editor: HTMLElement, value: string): void {
+  fireEvent.input(editor.querySelector('.mm-label') as HTMLElement, { target: { value } })
+}
+
+/** 開いているパネルの伝える文を変える */
+export function editorSetText(editor: HTMLElement, value: string): void {
+  fireEvent.input(editor.querySelector('.mm-text') as HTMLElement, { target: { value } })
+}
+
+/** 「保存」を押す */
+export function editorSave(editor: HTMLElement): void {
+  const save = editor.querySelector('.mm-save') as HTMLElement
+  expect(save, '「保存」').toBeTruthy()
+  fireEvent.click(save)
+}
+
+/** 2 回押しのボタン(消す・標準に戻す・捨てる)を 2 回押す。selector は .mm-remove など */
+export function editorConfirm(editor: HTMLElement, selector: string): void {
+  for (let i = 0; i < 2; i += 1) {
+    const button = editor.querySelector(`${selector} .mm-danger`) as HTMLElement
+    expect(button, selector).toBeTruthy()
+    fireEvent.click(button)
+  }
+}
+
+/** 開いている画面がいっぱいなら、最後の(変えられる)定型文を消して、空きを 1 つ作る */
+export function editorMakeRoom(editor: HTMLElement): void {
+  if (editor.querySelector('.mm-add')) return
+  const phrases = Array.from(editor.querySelectorAll<HTMLButtonElement>('.mm-panel-button')).filter(
+    (b) => !b.disabled && b.querySelector('.mm-row-meta')?.textContent?.startsWith('定型文'),
+  )
+  const last = phrases.at(-1)
+  expect(last, '消せる定型文').toBeTruthy()
+  fireEvent.click(last as HTMLElement)
+  editorConfirm(editor, '.mm-remove')
+}

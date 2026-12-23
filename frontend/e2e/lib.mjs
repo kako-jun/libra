@@ -282,7 +282,7 @@ export async function standardPanels(loc = 'ja') {
  * 標準ツリーの、指定した画面の定型文(phrase)だけを差し替えたパネル定義を、保存キー `libra:panels` に
  * 入れる値(JSON 文字列)で返す。edits は { 画面の id: [{ id, label, text, urgent? }] }。
  * 定型文でないパネル(下の画面へ進むパネルなど)の位置は変えず、定型文のあった場所に順に入れる
- * (アプリのフレーズ編集と同じ。lib/panelTree.ts の withEditablePhrases)。1 画面 8 マスを超えないこと
+ * (単体テストの準備の lib/__tests__/panelKit.ts の withEditablePhrases と同じ)。1 画面 8 マスを超えないこと
  */
 export async function panelsWith(edits, loc = 'ja') {
   const doc = await standardPanels(loc)

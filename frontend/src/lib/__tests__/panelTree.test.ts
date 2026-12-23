@@ -1,4 +1,4 @@
-// Issue #239 段 2: libra のパネル定義の置き場(標準ツリー・保存・読める文・フレーズ編集の差し替え)と、
+// Issue #239 段 2: libra のパネル定義の置き場(標準ツリー・保存・読める文・編集画面に渡す libra の決まり)と、
 // パネル定義のファイル(YAML)の読み込み。
 // 標準ツリー docs/masumel/libra-standard.{ja,en}.yaml が、画面の言葉と並びの正本である。
 import { afterEach, describe, expect, it } from 'vitest'
@@ -11,7 +11,7 @@ import {
   type MasumelIssue,
   type MasumelIssueCode,
   type PanelDef,
-} from '../masumel'
+} from 'masumel'
 import {
   LOCKED_PHRASES,
   PANELS_STORAGE_KEY,
@@ -20,10 +20,15 @@ import {
   checkPanels,
   checkStandardTree,
   describeIssue,
-  editablePhrases,
+  editorPanelNotes,
+  editorScreenNote,
   findScreen,
+  fixedPanelLabels,
+  isLockedPanel,
   clearSavedPanels,
   loadSavedPanels,
+  newPanelDefaults,
+  newPanelIndex,
   panelCapacity,
   panelsFileName,
   rejectedPanelsDataNotice,
@@ -31,9 +36,9 @@ import {
   saveSavedPanel,
   standardTree,
   treeFor,
-  withEditablePhrases,
 } from '../panelTree'
 import { parsePanelsYaml } from '../panelFile'
+import { editablePhrases, withEditablePhrases } from './panelKit'
 import { APP_SCREEN_IDS, PATIENT_SCREEN_IDS } from '../menus'
 
 const RAW: Record<Locale, string> = { ja: jaRaw, en: enRaw }
@@ -209,13 +214,13 @@ describe('保存(`libra:panels`)', () => {
   it('「データ」タブ版の注意は、そのタブへ送らず、2 つの文に分けて言う', () => {
     const ja = rejectedPanelsDataNotice(['en'])
     expect(ja).toBe(
-      '保存した英語のパネルに誤りがあるので、標準のパネルを出しています。下の「パネルのファイルを選ぶ」で正しいパネルのファイルを取り込むか、「フレーズ」タブで初期値に戻してください。',
+      '保存した英語のパネルに誤りがあるので、標準のパネルを出しています。下の「パネルのファイルを選ぶ」で正しいパネルのファイルを取り込むか、表示する言語を英語にして、「パネル」タブの「全部の画面を標準に戻す」で標準に戻してください。',
     )
     expect(ja).not.toContain('「データ」タブ')
     setLocale('en')
     const en = rejectedPanelsDataNotice(['en'])
     expect(en).toBe(
-      'The saved English panels have errors, so the standard panels are shown. Import a correct panels file with "Choose panels file" below, or reset in the "Phrases" tab.',
+      'The saved English panels have errors, so the standard panels are shown. Import a correct panels file with "Choose panels file" below, or switch the language to English and press "Reset all screens to standard" in the "Panels" tab.',
     )
     expect(en).not.toContain(' — ')
   })
@@ -482,9 +487,7 @@ describe('describeIssue: 読み上げられる 1 つの文(仕様 10.3)', () => 
   })
 })
 
-describe('withEditablePhrases(フレーズ編集の差し替え)', () => {
-  const labels = (doc: ReturnType<typeof standardTree>, id: string) =>
-    findScreen(doc, id)!.panels.map((p) => ('label' in p ? p.label : p.type))
+describe('編集画面に渡す libra の決まり(#239 段 5)', () => {
   const phrase = (id: string, label = id) => ({
     type: 'phrase' as const,
     id,
@@ -492,61 +495,44 @@ describe('withEditablePhrases(フレーズ編集の差し替え)', () => {
     text: `${label}。`,
   })
 
-  it('定型文の場所に新しい並びを入れ、定型文でないパネル(痛い・その他)の位置は変えない', () => {
-    const doc = withEditablePhrases(standardTree('ja'), 'discomfort', [phrase('a'), phrase('b')])
-    expect(labels(doc, 'discomfort')).toEqual(['痛い', 'a', 'b', 'その他'])
-    expect(labels(standardTree('ja'), 'discomfort')).toEqual([
-      '痛い',
-      '苦しい',
-      '息ができない',
-      '痰を取ってほしい',
-      '体の向きを変えたい',
-      'その他',
-    ])
-  })
-
-  it('余った分は、最後の定型文の後ろに足す', () => {
-    const base = withEditablePhrases(standardTree('ja'), 'requests', [phrase('a')])
-    const doc = withEditablePhrases(base, 'requests', [phrase('a'), phrase('b'), phrase('c')])
-    expect(labels(doc, 'requests')).toEqual(['a', 'b', 'c', 'その他'])
-  })
-
-  it('定型文が 1 つも無い画面では、最後の「その他」の前に足す', () => {
-    const empty = withEditablePhrases(standardTree('ja'), 'requests', [])
-    expect(labels(empty, 'requests')).toEqual(['その他'])
-    expect(labels(withEditablePhrases(empty, 'requests', [phrase('a')]), 'requests')).toEqual([
-      'a',
-      'その他',
-    ])
-  })
-
-  it('返事の 続けて・やめて・変えて は変えず、編集できる定型文はその後ろに置く', () => {
-    expect(LOCKED_PHRASES.reply).toEqual(['continue', 'stop', 'change'])
-    expect(editablePhrases(standardTree('ja'), 'reply').map((p) => p.id)).toEqual([
-      'wait',
-      'dont-know',
-    ])
-    const none = withEditablePhrases(standardTree('ja'), 'reply', [])
-    expect(labels(none, 'reply')).toEqual(['続けて', 'やめて', '変えて', 'その他'])
-    expect(labels(withEditablePhrases(none, 'reply', [phrase('a')]), 'reply')).toEqual([
-      '続けて',
-      'やめて',
-      '変えて',
-      'a',
-      'その他',
-    ])
-  })
-
-  it('もとの木は変えない', () => {
-    const before = JSON.stringify(standardTree('ja'))
-    withEditablePhrases(standardTree('ja'), 'discomfort', [])
-    expect(JSON.stringify(standardTree('ja'))).toBe(before)
-  })
-
   it('置けるパネルの数: ホーム 4、ほか 6(ホームの「その他」も 6。モールスの入口は #239 段 3 で文字盤へ移った)', () => {
     expect(panelCapacity('home')).toBe(4)
     expect(panelCapacity('homeOther')).toBe(6)
     expect(panelCapacity('requests')).toBe(6)
+  })
+
+  it('変えられないのは返事の 続けて・やめて・変えて だけ', () => {
+    expect(LOCKED_PHRASES.reply).toEqual(['continue', 'stop', 'change'])
+    const reply = findScreen(standardTree('ja'), 'reply')!
+    expect(reply.panels.filter((p) => isLockedPanel('reply', p)).map((p) => p.type)).toEqual([
+      'phrase',
+      'phrase',
+      'phrase',
+    ])
+    expect(isLockedPanel('requests', phrase('continue'))).toBe(false)
+  })
+
+  it('固定マスの名前は、ホームが 緊急・もう一度・はい・いいえ、ほかが 戻る・緊急', () => {
+    const home = findScreen(standardTree('ja'), 'home')!
+    expect(fixedPanelLabels(home, true)).toEqual(['緊急', 'もう一度', 'はい', 'いいえ'])
+    expect(fixedPanelLabels(home, false)).toEqual(['戻る', '緊急'])
+  })
+
+  it('新しい定型文は「その他」などの前に、ほかの種類は末尾に入れる', () => {
+    const requests = findScreen(standardTree('ja'), 'requests')!
+    expect(newPanelIndex(requests, phrase('a'))).toBe(5)
+    expect(newPanelIndex(requests, { type: 'keyboard', label: '文字盤' })).toBe(6)
+  })
+
+  it('痛い場所の画面の新しい定型文は、痛みの強さの段を通る。ほかの画面・種類は通らない', () => {
+    expect(newPanelDefaults('painLeg', 'phrase')).toEqual({ ask: 'painIntensity' })
+    expect(newPanelDefaults('painLeg', 'screen')).toEqual({})
+    expect(newPanelDefaults('requests', 'phrase')).toEqual({})
+    expect(editorScreenNote('painLeg')).toContain('強さ')
+    expect(editorScreenNote('requests')).toBeUndefined()
+    const noHurt = { ...phrase('x', 'ひざ'), ask: 'painIntensity' }
+    expect(editorPanelNotes('painLeg', noHurt)).toHaveLength(1)
+    expect(editorPanelNotes('painLeg', { ...noHurt, text: 'ひざが痛いです。' })).toEqual([])
   })
 })
 

@@ -2147,7 +2147,7 @@ async function openCaregiverTab(page, label) {
  * 名前の長さに合わせた列で、名前(と丸)の間が 8px 以上(#174 の決定)。丸が上の配置では間の空きがそろい、
  * 丸が左の配置ではいちばん長い名前以外の列が等幅で、1280px では全部の列が等幅(ほかの欄と丸がそろう)。
  * 文字は入る幅では 16px で、320px の 4 択(音声モード)だけが小さくなる。幅 240px と 280px は明るさの欄だけを確かめ、
- * 12px 以上。選択中は太字で丸が塗られる。フレーズの編集先は 44px 以上の字下げした一覧。
+ * 12px 以上。選択中は太字で丸が塗られる。パネルの編集画面の画面の一覧は 44px 以上の字下げした一覧(#239 段 5)。
  * Issue #220: 選択肢は項目名より 16px 字下げされていることも全欄で確かめる。幅 280px 以下で
  * 字下げが外れるのは、実測で下限を割る明るさ(.is-content-width)と積み欄(.is-stacked)だけ。
  * ほかの欄は幅 240px・280px でも字下げしたまま、はみ出し・折り返し・44px 未満が無いことを確かめる
@@ -2369,57 +2369,62 @@ async function checkCaregiverChoices(chromium, port) {
             continue
           }
 
-          await openCaregiverTab(page, 'フレーズ')
+          // Issue #239 段 5: パネルの編集画面の画面の一覧(ホームから字下げした一覧。押せる行は 44px 以上)
+          await openCaregiverTab(page, 'パネル')
           const targets = await page.evaluate(() =>
-            Array.from(
-              document.querySelectorAll('.phrase-target-option, .phrase-target-parent'),
-              (el) => ({
-                name: el.textContent,
-                height: el.getBoundingClientRect().height,
-                textLeft: el.querySelector('span')?.getBoundingClientRect().left ?? null,
-                left: el.getBoundingClientRect().left,
-              }),
-            ),
+            Array.from(document.querySelectorAll('.mm-screen-item'), (el) => {
+              const button = el.querySelector('.mm-screen-button')
+              return {
+                name: button?.querySelector('.mm-row-label')?.textContent ?? '',
+                depth: Number(el.style.getPropertyValue('--mm-depth')),
+                height: button?.getBoundingClientRect().height ?? 0,
+                left: button?.getBoundingClientRect().left ?? 0,
+              }
+            }),
           )
           const names = targets.map((t) => t.name).join(',')
-          // 編集先は段階 5 で 痛い の下に 5 つのまとまりが増え、段階 6 で「その他」の下に
-          // 気持ち・あいさつ・まわり・聞きたい(と、その下の その他)が付き、#239 段 3 で
-          // その他 › 私の言葉 が付いた 25 件(menu-tree.md §8 段階 5・6。PhraseEditor の phraseTargetTree)
+          // ホームと、その下の画面(段階 5 の痛い場所のまとまり、段階 6 のホームの「その他」の下、#239 段 3 の私の言葉)
           if (
             names !==
-            '返事,その他,その他,不快,痛い,頭・首,肩・背中・腰,おなか・お尻,腕・手,脚・足,その他,その他,要望,その他,その他,その他,気持ち,その他,あいさつ,その他,まわり,その他,聞きたい,その他,私の言葉'
+            'ホーム,返事,その他,その他,不快,痛い,頭・首,肩・背中・腰,おなか・お尻,腕・手,脚・足,その他,その他,要望,その他,その他,その他,気持ち,その他,あいさつ,その他,まわり,その他,聞きたい,その他,私の言葉'
           )
-            failures.push(`${name} 編集先 ${names}`)
+            failures.push(`${name} 画面の一覧 ${names}`)
           for (const t of targets) {
-            if (t.height < 44) failures.push(`${name} 編集先 ${t.name} の高さ ${t.height}px`)
+            if (t.height < 44) failures.push(`${name} 画面の一覧 ${t.name} の高さ ${t.height}px`)
           }
-          const indent = (index) => targets[index]?.left - targets[0]?.left
-          if (
-            ![1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24].every(
-              (i) => indent(i) >= 20,
-            ) ||
-            ![3, 12, 15].every((i) => indent(i) === 0) ||
-            !(indent(2) > indent(1)) ||
-            ![5, 6, 7, 8, 9].every((i) => indent(i) > indent(4)) ||
-            !(indent(11) > indent(10)) ||
-            !(indent(14) > indent(13)) ||
-            ![16, 18, 20, 22, 24].every((i) => indent(i) > indent(15)) ||
-            !(indent(17) > indent(16)) ||
-            !(indent(19) > indent(18)) ||
-            !(indent(21) > indent(20)) ||
-            !(indent(23) > indent(22)) ||
-            // 私の言葉 は 気持ち などと同じ段(その下に その他 を持たない)
-            indent(24) !== indent(22)
-          ) {
-            failures.push(`${name} 編集先の字下げが階層と違う`)
+          // 字下げは深さに比例する(同じ深さは同じ位置、深いほど右)
+          const leftByDepth = new Map()
+          for (const t of targets) {
+            const seen = leftByDepth.get(t.depth)
+            if (seen === undefined) leftByDepth.set(t.depth, t.left)
+            else if (Math.abs(seen - t.left) > 0.5)
+              failures.push(`${name} 画面の一覧 ${t.name} の字下げが同じ深さの行とずれる`)
           }
+          const depths = [...leftByDepth.keys()].sort((x, y) => x - y)
+          for (let i = 1; i < depths.length; i += 1) {
+            if (!(leftByDepth.get(depths[i]) >= leftByDepth.get(depths[i - 1]) + 20))
+              failures.push(`${name} 画面の一覧の字下げが階層と違う(深さ ${depths[i]})`)
+          }
+          // 画面のパネルの一覧と、パネル 1 つの編集も、横にはみ出さない(狭い画面で 1 つのことだけをさせる)
+          await page.locator('.mm-screen-button[aria-label="要望"]').click()
+          const tabOverflow = () =>
+            page.evaluate(() => {
+              const panel = document.querySelector('.caregiver-tabpanel')
+              return panel.scrollWidth - panel.clientWidth
+            })
+          if ((await tabOverflow()) > 0) failures.push(`${name} 画面のパネルの一覧が横にはみ出す`)
+          await page
+            .locator('.mm-panel-button')
+            .filter({ has: page.locator('.mm-row-label', { hasText: 'トイレ' }) })
+            .click()
+          if ((await tabOverflow()) > 0) failures.push(`${name} パネル 1 つの編集が横にはみ出す`)
 
           for (const tab of [
             '使用準備',
             '選び方',
             '音と振動',
             '表示',
-            'フレーズ',
+            'パネル',
             'モールス',
             '入力テスト',
             'データ',

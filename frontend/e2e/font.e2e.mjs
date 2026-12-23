@@ -31,11 +31,28 @@ const TABS = [
   'inputtest',
   'feedback',
   'display',
-  'phrases',
+  'panels',
   'backup',
   'credits',
   'about',
 ]
+
+/**
+ * 介助者メニューの「パネル」タブの編集画面で、画面(ホームからの道順)を選び、パネル(表示名。省くと先頭)を開いて、
+ * 入力欄(表示名・伝える文)を出す(Issue #239 段 5)
+ */
+async function openPanelFields(page, screenPath, panelLabel) {
+  await page.locator('#caregiver-tab-panels').click()
+  await page.locator(`.mm-screen-button[aria-label="${screenPath}"]`).click()
+  const buttons = page.locator('.mm-panel-button')
+  if (panelLabel === undefined) await buttons.first().click()
+  else
+    await buttons
+      .filter({ has: page.locator('.mm-row-label', { hasText: panelLabel }) })
+      .first()
+      .click()
+  await page.locator('.mm-label').waitFor()
+}
 
 /** selector の要素とその中(UA の shadow DOM を含む)の字を描いた書体の一覧 */
 async function fontsInside(cdp, selector) {
@@ -185,8 +202,8 @@ async function walkScreens(context, page, prefix) {
     await page.locator(`#caregiver-tab-${tab}`).click()
     await check(`メニュー ${tab}`)
   }
-  await page.locator('#caregiver-tab-phrases').click()
-  await check('メニュー phrases(入力欄)')
+  await openPanelFields(page, '不快')
+  await check('メニュー panels(入力欄)')
   await page.reload()
   await page.waitForTimeout(300)
   const after = await attach(context, page)
@@ -262,8 +279,8 @@ async function checkOfflineAllGlyphs(chromium, port) {
     await tap(page, RARE)
     failures.push(...(await foreignFonts(page, cdp, `${label} 伝達後(1)`)))
     await page.locator('.caregiver-button').click()
-    await page.locator('#caregiver-tab-phrases').click()
-    const input = page.locator('.phrase-row input').first()
+    await openPanelFields(page, '不快', RARE)
+    const input = page.locator('.mm-label')
     if ((await input.inputValue()) !== RARE) failures.push(`${label} 入力欄に値が出ていない`)
     failures.push(...(await foreignFonts(page, cdp, `${label} 入力欄`)))
 

@@ -1,28 +1,32 @@
-// Issue #144・#145・#148: 介助者メニューの値の選択(ラジオ)と、フレーズの編集先の一覧。
+// Issue #144・#145・#148: 介助者メニューの値の選択(ラジオ)と、パネルの編集画面の画面の一覧(#239 段 5)。
 // 1 段に並ぶこと・高さ・文字の大きさは実寸なので e2e(layout.e2e.mjs の caregiver-choices)で測る。
 //
 // 観点
 //   値の欄       | 値の欄すべてラジオ(ボタンではない)。名前と順番・今の値がチェックされる・選ぶと保存・グループ名
-//   打鍵         | ラジオ・チェックボックス(フレーズの編集先を含む)にフォーカスが残っていても、どのキーも
+//   打鍵         | ラジオ・チェックボックス(パネルの種類の選択肢を含む)にフォーカスが残っていても、どのキーも
 //                | 本人のスイッチ: 既定の動作を止めて閉じ、値は変わらない。スライダーは矢印だけ閉じない
 //   押しっぱなし | repeat: true の打鍵も同じ扱い(既定の動作を止めて閉じる)。2 回押しの確認を通さない。
 //                | 本人画面のリピートは何も実行せず、既定の動作も止める。例外の部品のリピートは保つ
 //   実行する操作 | 画像を選ぶ・消すはボタンのまま
-//   編集先       | パネルの階層と順・快は選べない・読み上げ名は道順・選ぶと一覧が替わる・警告と初期値に戻すも道順
+//   画面の一覧   | パネルの階層と順・読み上げ名は道順・選ぶとその画面のパネルが並ぶ
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fireEvent, render } from '@solidjs/testing-library'
 import App from '../App'
 import { DEFAULT_PHRASES, LEGACY_GROUPS, screenOf, savePanels } from '../lib/__tests__/panelKit'
-import { phraseTargets } from '../PhraseEditor'
+import { screenOutline } from 'masumel'
 import { standardTree } from '../lib/panelTree'
 
 const PHRASE_GROUPS = LEGACY_GROUPS
+/** 画面の id → 編集画面の画面の一覧での名前(ホームからの道順) */
 const PHRASE_GROUP_LABELS = Object.fromEntries(
-  phraseTargets(standardTree('ja')).map((n) => [n.screen, n.path]),
+  screenOutline(standardTree('ja')).map((item) => [item.screen.id, item.path.join(' › ')]),
 ) as Record<string, string>
 const groupLabel = (group: string) => PHRASE_GROUP_LABELS[screenOf(group)]
 import {
   chooseRadio,
+  editorOpenPanel,
+  editorOpenScreen,
+  editorPanelLabels,
   menuOpen,
   openCaregiverMenu,
   radioByName,
@@ -176,7 +180,7 @@ describe('Issue #220: 介助者メニューの文言(「本人」と書かない
       '選び方',
       '音と振動',
       '表示',
-      'フレーズ',
+      'パネル',
       'モールス',
       '入力テスト',
       'データ',
@@ -306,13 +310,18 @@ describe('Issue #148: 値を選ぶ欄はラジオボタン', () => {
     },
   )
 
-  it.each(SWITCH_KEYS)('フレーズの編集先にフォーカスが残っていて「%s」を押すと、閉じる', (key) => {
-    const { container, panel } = openTab('フレーズ')
-    const radio = radioByName(panel, '不快')
-    radio.focus()
-    expect(fireEvent.keyDown(radio, { key })).toBe(false)
-    expect(menuOpen(container)).toBe(false)
-  })
+  it.each(SWITCH_KEYS)(
+    'パネルの種類の選択肢にフォーカスが残っていて「%s」を押すと、閉じる',
+    (key) => {
+      const { container, panel } = openTab('パネル')
+      editorOpenScreen(panel, '要望')
+      editorOpenPanel(panel, 'トイレ')
+      const radio = radioByName(panel, '下の画面')
+      radio.focus()
+      expect(fireEvent.keyDown(radio, { key })).toBe(false)
+      expect(menuOpen(container)).toBe(false)
+    },
+  )
 
   it.each(SWITCH_KEYS)(
     'チェックボックスにフォーカスが残っていて「%s」を押すと、閉じて、値は変わらない',
@@ -349,10 +358,12 @@ describe('Issue #148: 値を選ぶ欄はラジオボタン', () => {
   )
 
   it.each(['a', 'Backspace', 'ArrowLeft', 'Home', 'End'])(
-    'フレーズ編集の入力欄の「%s」は、文字の入力・編集なので閉じない',
+    'パネルの編集画面の入力欄の「%s」は、文字の入力・編集なので閉じない',
     (key) => {
-      const { container, panel } = openTab('フレーズ')
-      const area = panel.querySelector('.phrase-row input') as HTMLInputElement
+      const { container, panel } = openTab('パネル')
+      editorOpenScreen(panel, '要望')
+      editorOpenPanel(panel, 'トイレ')
+      const area = panel.querySelector('.mm-label') as HTMLInputElement
       area.focus()
       expect(fireEvent.keyDown(area, { key })).toBe(true)
       expect(menuOpen(container)).toBe(true)
@@ -404,8 +415,10 @@ describe('Issue #148: 値を選ぶ欄はラジオボタン', () => {
   it.each(['a', 'Backspace', 'ArrowLeft'])(
     '文字を入力する欄の「%s」の押しっぱなしは、閉じず、入力を止めない',
     (key) => {
-      const { container, panel } = openTab('フレーズ')
-      const area = panel.querySelector('.phrase-row input') as HTMLInputElement
+      const { container, panel } = openTab('パネル')
+      editorOpenScreen(panel, '要望')
+      editorOpenPanel(panel, 'トイレ')
+      const area = panel.querySelector('.mm-label') as HTMLInputElement
       expect(pressRepeat(area, key)).toBe(true)
       expect(menuOpen(container)).toBe(true)
     },
@@ -443,134 +456,87 @@ describe('Issue #148: 値を選ぶ欄はラジオボタン', () => {
   })
 })
 
-describe('Issue #145: フレーズの編集先', () => {
-  const editor = (c: HTMLElement) => c.querySelector('.phrase-editor') as HTMLElement
-  const target = (c: HTMLElement) => editor(c).querySelector('[role="radiogroup"]') as HTMLElement
-  /** 一覧を [深さ, 名前, 選べるか] にする */
-  const rows = (list: Element, depth = 0): [number, string, boolean][] =>
-    Array.from(list.children).flatMap((li) => {
-      const own = li.firstElementChild as HTMLElement
-      const child = li.querySelector(':scope > ul')
+describe('Issue #145・#239 段 5: パネルの編集画面の画面の一覧', () => {
+  const editor = (c: HTMLElement) => c.querySelector('.mm-editor') as HTMLElement
+  /** 一覧を [深さ, 見える名前, 読み上げ名] にする */
+  const rows = (c: HTMLElement): [number, string, string][] =>
+    Array.from(editor(c).querySelectorAll<HTMLElement>('.mm-screen-item')).map((li) => {
+      const button = li.querySelector('.mm-screen-button') as HTMLElement
       return [
-        [depth, own.textContent ?? '', own.querySelector('input') !== null] as [
-          number,
-          string,
-          boolean,
-        ],
-        ...(child ? rows(child, depth + 1) : []),
+        Number(li.style.getPropertyValue('--mm-depth')),
+        button.querySelector('.mm-row-label')?.textContent ?? '',
+        button.getAttribute('aria-label') ?? '',
       ]
     })
 
-  it('ドロップダウンでもボタンでもなく、パネルの階層を字下げした一覧(順はパネルの並び)', () => {
-    const { container } = openTab('フレーズ')
+  it('ドロップダウンではなく、ホームからパネルの階層を字下げした一覧(順はパネルの並び。読み上げ名は道順)', () => {
+    const { container } = openTab('パネル')
     expect(editor(container).querySelector('select')).toBeNull()
-    expect(target(container).querySelector('button')).toBeNull()
-    expect(rows(target(container).querySelector('ul') as Element)).toEqual([
-      [0, '返事', true],
-      [1, 'その他', true],
-      [2, 'その他', true],
-      [0, '不快', true],
-      [1, '痛い', true],
+    expect(rows(container)).toEqual([
+      [0, 'ホーム', 'ホーム'],
+      [1, '返事', '返事'],
+      [2, 'その他', '返事 › その他'],
+      [3, 'その他', '返事 › その他 › その他'],
+      [1, '不快', '不快'],
+      [2, '痛い', '不快 › 痛い'],
       // 痛い場所の細かい部位は、まとまりごとに「痛い」の下に付く(#203 段階 5)
-      [2, '頭・首', true],
-      [2, '肩・背中・腰', true],
-      [2, 'おなか・お尻', true],
-      [2, '腕・手', true],
-      [2, '脚・足', true],
-      [1, 'その他', true],
-      [2, 'その他', true],
-      [0, '要望', true],
-      [1, 'その他', true],
-      [2, 'その他', true],
-      // 気持ち・あいさつ・まわり・聞きたいは、選べない親「その他」の下に付く(#203 段階 6)
-      [0, 'その他', false],
-      [1, '気持ち', true],
-      [2, 'その他', true],
-      [1, 'あいさつ', true],
-      [2, 'その他', true],
-      [1, 'まわり', true],
-      [2, 'その他', true],
-      [1, '聞きたい', true],
-      [2, 'その他', true],
-      // 私の言葉(#239 段 3。文字盤で作った文の、定型文の既定の置き場)
-      [1, '私の言葉', true],
+      [3, '頭・首', '不快 › 痛い › 頭・首'],
+      [3, '肩・背中・腰', '不快 › 痛い › 肩・背中・腰'],
+      [3, 'おなか・お尻', '不快 › 痛い › おなか・お尻'],
+      [3, '腕・手', '不快 › 痛い › 腕・手'],
+      [3, '脚・足', '不快 › 痛い › 脚・足'],
+      [2, 'その他', '不快 › その他'],
+      [3, 'その他', '不快 › その他 › その他'],
+      [1, '要望', '要望'],
+      [2, 'その他', '要望 › その他'],
+      [3, 'その他', '要望 › その他 › その他'],
+      // 気持ち・あいさつ・まわり・聞きたい・私の言葉は、ホームの「その他」の下に付く(#203 段階 6・#239 段 3)
+      [1, 'その他', 'その他'],
+      [2, '気持ち', 'その他 › 気持ち'],
+      [3, 'その他', 'その他 › 気持ち › その他'],
+      [2, 'あいさつ', 'その他 › あいさつ'],
+      [3, 'その他', 'その他 › あいさつ › その他'],
+      [2, 'まわり', 'その他 › まわり'],
+      [3, 'その他', 'その他 › まわり › その他'],
+      [2, '聞きたい', 'その他 › 聞きたい'],
+      [3, 'その他', 'その他 › 聞きたい › その他'],
+      [2, '私の言葉', 'その他 › 私の言葉'],
     ])
+    // 段 2 より前のまとまりの画面は、どれも一覧にある
+    for (const group of PHRASE_GROUPS) expect(groupLabel(group), group).toBeTruthy()
   })
 
-  it('読み上げ名はホームからの道順で、順番は PHRASE_GROUPS と同じ。見える名前を含む', () => {
-    const { container } = openTab('フレーズ')
-    const radios = Array.from(target(container).querySelectorAll<HTMLInputElement>('input'))
-    expect(radios.map((r) => r.getAttribute('aria-label'))).toEqual([
-      '返事',
-      '返事 › その他',
-      '返事 › その他 › その他',
-      '不快',
-      '不快 › 痛い',
-      '不快 › 痛い › 頭・首',
-      '不快 › 痛い › 肩・背中・腰',
-      '不快 › 痛い › おなか・お尻',
-      '不快 › 痛い › 腕・手',
-      '不快 › 痛い › 脚・足',
-      '不快 › その他',
-      '不快 › その他 › その他',
-      '要望',
-      '要望 › その他',
-      '要望 › その他 › その他',
-      'その他 › 気持ち',
-      'その他 › 気持ち › その他',
-      'その他 › あいさつ',
-      'その他 › あいさつ › その他',
-      'その他 › まわり',
-      'その他 › まわり › その他',
-      'その他 › 聞きたい',
-      'その他 › 聞きたい › その他',
-      'その他 › 私の言葉',
-    ])
-    // 私の言葉(#239 段 3)は段 2 より前のまとまりに無い、新しい画面
-    expect(radios.map((r) => r.value)).toEqual([...PHRASE_GROUPS.map(screenOf), 'myPhrases'])
-    for (const r of radios) {
-      expect(r.getAttribute('aria-label')).toContain(r.closest('label')?.textContent)
-    }
-  })
-
-  it('選ぶと、その画面のフレーズが並ぶ', () => {
-    const { container } = openTab('フレーズ')
+  it('選ぶと、その画面のパネルが並び順で並ぶ(定型文は標準の言葉)', () => {
+    const { container } = openTab('パネル')
     for (const group of PHRASE_GROUPS) {
-      chooseRadio(target(container), groupLabel(group))
+      editorOpenScreen(editor(container), groupLabel(group))
+      const labels = editorPanelLabels(editor(container))
+      const expected = DEFAULT_PHRASES[group].map((p) => p.label)
       expect(
-        Array.from(
-          editor(container).querySelectorAll<HTMLInputElement>(
-            '.phrase-row label:first-child input',
-          ),
-        ).map((i) => i.value),
+        labels.filter((l) => expected.includes(l)),
         group,
-      ).toEqual(DEFAULT_PHRASES[group].map((p) => p.label))
+      ).toEqual(expected)
     }
   })
 
-  it('初期値に戻すの確認も同じ名前を使い、取り込んだ画面の並びも標準に戻ると言う', () => {
-    const { container } = openTab('フレーズ')
-    const reset = container.querySelector('.caregiver-reset-button') as HTMLElement
-    fireEvent.click(reset)
-    expect(container.querySelector('.caregiver-reset')?.textContent).toContain(
-      '対象はすべての言語のパネル（返事、返事 › その他、返事 › その他 › その他、不快、不快 › 痛い、不快 › 痛い › 頭・首、不快 › 痛い › 肩・背中・腰、不快 › 痛い › おなか・お尻、不快 › 痛い › 腕・手、不快 › 痛い › 脚・足、不快 › その他、不快 › その他 › その他、要望、要望 › その他、要望 › その他 › その他、その他 › 気持ち、その他 › 気持ち › その他、その他 › あいさつ、その他 › あいさつ › その他、その他 › まわり、その他 › まわり › その他、その他 › 聞きたい、その他 › 聞きたい › その他、その他 › 私の言葉 のフレーズと、取り込んだファイルで変えた画面の並びやつながり。どれも標準のパネルに戻ります）です。',
+  it('「全部の画面を標準に戻す」は 2 回押しで、1 回目は何が戻るかを言う', () => {
+    const { container } = openTab('パネル')
+    const button = () => container.querySelector('.mm-reset-all .mm-danger') as HTMLButtonElement
+    fireEvent.click(button())
+    expect(container.querySelector('.mm-reset-all')?.textContent).toContain(
+      'この言語の全部の画面が、アプリの標準のパネルに戻ります。',
     )
+    expect(button().textContent).toBe('もう一度押すと全部の画面を標準に戻す')
   })
 })
 
-describe('TC-20 (#203 段階 3): 返事 3 画面のフレーズを足せる数の境界(Issue #239 段 2)', () => {
-  const editor = (c: HTMLElement) => c.querySelector('.phrase-editor') as HTMLElement
+describe('TC-20 (#203 段階 3): 返事 3 画面のパネルを足せる数の境界(Issue #239 段 2・段 5)', () => {
+  const editor = (c: HTMLElement) => c.querySelector('.mm-editor') as HTMLElement
   const phrases = (n: number) =>
     Array.from({ length: n }, (_, i) => ({ id: `c${i}`, label: `L${i}`, text: `T${i}` }))
-  const addDisabled = (c: HTMLElement) =>
-    (
-      Array.from(editor(c).querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('フレーズを追加'),
-      ) as HTMLButtonElement
-    ).disabled
 
   // 固定のマスと定型文でないパネル: reply=戻る・緊急・続けて・やめて・変えて・その他(6), replyMore=3, replyMore2=2。
-  // 8 マスちょうどで追加できなくなる
+  // 8 マスちょうどで足せなくなる
   it.each([
     ['reply', '返事', 1, false],
     ['reply', '返事', 2, true],
@@ -578,10 +544,10 @@ describe('TC-20 (#203 段階 3): 返事 3 画面のフレーズを足せる数�
     ['replyMore', '返事 › その他', 5, true],
     ['replyMore2', '返事 › その他 › その他', 5, false],
     ['replyMore2', '返事 › その他 › その他', 6, true],
-  ] as const)('%s(%s)に %d 件: 追加できない=%s', (group, path, count, full) => {
+  ] as const)('%s(%s)に %d 件: 足せない=%s', (group, path, count, full) => {
     savePanels({ [group]: phrases(count) })
-    const { container } = openTab('フレーズ')
-    chooseRadio(editor(container), path)
-    expect(addDisabled(container)).toBe(full)
+    const { container } = openTab('パネル')
+    editorOpenScreen(editor(container), path)
+    expect(editor(container).querySelector('.mm-add') === null).toBe(full)
   })
 })

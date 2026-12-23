@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest'
 import { PAIN_SCREENS, standardTree } from '../panelTree'
 import { buildMenu, transmissionTone, type ScreenId, type Tone } from '../menus'
-import { phraseTargets } from '../../PhraseEditor'
+import { screenOutline } from 'masumel'
 import { DEFAULT_PHRASES, treeWith } from './panelKit'
 
 const screenItemCount = (screen: string) => buildMenu(screen).length
@@ -171,7 +171,9 @@ describe('S5-4: 痛い画面の定型文(胸)の編集', () => {
 describe('S5-5: 編集先の名前とグループ構成', () => {
   it('部位グループの道順ラベルは 不快 › 痛い › まとまり', () => {
     const path = (screen: string) =>
-      phraseTargets(standardTree('ja')).find((n) => n.screen === screen)?.path
+      screenOutline(standardTree('ja'))
+        .find((item) => item.screen.id === screen)
+        ?.path.join(' › ')
     expect(path('painHead')).toBe('不快 › 痛い › 頭・首')
     expect(path('painBack')).toBe('不快 › 痛い › 肩・背中・腰')
     expect(path('painBelly')).toBe('不快 › 痛い › おなか・お尻')

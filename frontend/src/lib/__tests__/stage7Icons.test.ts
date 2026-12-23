@@ -1,7 +1,7 @@
 // #203 段階 7(アイコンの仕組み)の lib レベルの追加テスト。
 // 正本: docs/menu-tree.md §6.1(方針・赤には付けない)・§6.2(割り当て)・§6.4(ラスター方式)。
 // レジストリの中身・既定フレーズへの割り当て・phraseItems の受け渡し・取り込みの検証を固定する。
-// 描画(TileIcon)と編集規則(PhraseEditor)は AppStage7.test.tsx が見る。
+// 描画(TileIcon)と編集規則(パネルの編集画面)は AppStage7.test.tsx が見る。
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ICON_ASSETS } from '../../icons/registry'
 import { TILE_ICON_KEYS, isTileIconKey, type TileIconKey } from '../iconKeys'
