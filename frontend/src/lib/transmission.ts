@@ -7,7 +7,9 @@
 import type { BbsBoard } from 'masumel'
 import {
   BBS_BOARDS_SCREEN,
+  BBS_PHRASES_SCREEN,
   BBS_SCREEN,
+  BBS_WRITE_SCREEN,
   SENTENCE_SCREEN,
   parentScreen,
   transmissionTone,
@@ -87,6 +89,15 @@ export interface BbsState {
   board: BbsBoard | null
   /** 入口を押した画面。板を選ぶ画面(板が 1 つなら投稿を読む画面)の「戻る」とパンくずの行き先 */
   entry: ScreenId
+  /**
+   * 書く文(#239 段 8)。書く前に確かめる画面に出し、「書き込む」で送る。書いていないときは無い。
+   * できた文の「BBS に書く」から来たときは、板を選ぶ前から持つ(板を選ぶ画面は、選んだ板に書く)
+   */
+  draft?: string
+  /** 書く文を作った道(#239 段 8)。sentence はできた文、phrases は投稿を読む画面の「定型文から書く」 */
+  writeFrom?: 'sentence' | 'phrases'
+  /** 書く定型文を選ぶ画面でたどっている、パネル定義の画面(#239 段 8)。選び始めはホーム */
+  pickAt?: ScreenId
 }
 
 /** できた文を作った道(#239 段 4)。文字盤か、パターン作文か */
@@ -163,6 +174,8 @@ export interface TransmissionState {
  *   結果を知らせるのは App(パネル定義と保存を持つ側)。登録した後も文は残す(続けて「伝える」を選べる)
  * - bbsLoad: 掲示板の板を読む(#239 段 7)。通信は App が行い、結果を投稿を読む画面に出す。失敗しても
  *   伝達・緊急・スキャンには触らない
+ * - bbsPost: 掲示板の板に、書く文を書き込む(#239 段 8)。通信と、結果を知らせるのは App。結果は bbsPostDone で
+ *   状態に戻す。失敗しても伝達・緊急・スキャンには触らない
  */
 export type TransmissionEffect =
   | { type: 'feedback'; event: FeedbackEvent }
@@ -174,6 +187,7 @@ export type TransmissionEffect =
   | { type: 'readAloud'; text: string }
   | { type: 'registerSentence'; screen: ScreenId; text: string }
   | { type: 'bbsLoad'; board: BbsBoard }
+  | { type: 'bbsPost'; board: BbsBoard; text: string }
 
 export interface TransitionResult {
   state: TransmissionState
@@ -500,9 +514,42 @@ function emptyPattern(entry: ScreenId): PatternState {
 function bbsParent(state: TransmissionState): ScreenId | undefined {
   const bbs = state.bbs
   if (!bbs) return undefined
-  if (state.screen === BBS_BOARDS_SCREEN) return bbs.entry
+  // 板を選ぶ画面は、できた文を書くために来たなら(#239 段 8)できた文へ、そうでなければ入口を押した画面へ
+  if (state.screen === BBS_BOARDS_SCREEN)
+    return bbs.writeFrom === 'sentence' && bbs.draft !== undefined ? SENTENCE_SCREEN : bbs.entry
   if (state.screen === BBS_SCREEN) return bbs.boards.length > 1 ? BBS_BOARDS_SCREEN : bbs.entry
+  // 書く前に確かめる画面(#239 段 8): 定型文から来たら書く定型文を選ぶ画面へ、できた文から来たら、
+  // 板が 2 つ以上なら板を選ぶ画面へ、1 つならできた文へ
+  if (state.screen === BBS_WRITE_SCREEN) {
+    if (bbs.writeFrom === 'phrases') return BBS_PHRASES_SCREEN
+    if (bbs.writeFrom === 'sentence')
+      return bbs.boards.length > 1 ? BBS_BOARDS_SCREEN : SENTENCE_SCREEN
+  }
   return undefined
+}
+
+/** 書く文を作るのをやめた掲示板の状態(#239 段 8)。書いた後と、読む画面へ戻ったときに使う */
+function withoutDraft(bbs: BbsState): BbsState {
+  return { boards: bbs.boards, board: bbs.board, entry: bbs.entry }
+}
+
+/**
+ * 書き込んだ結果を状態に戻す(#239 段 8)。App が postBbs の結果を受けて呼ぶ。
+ * 書けたら書く文を捨て、できた文から書いたなら、伝えたときと同じくその文も消す(ただし、そのあと本人が
+ * 文を直していたら消さない)。書く前に確かめる画面にいれば、その板の投稿を読む画面へ移って読み直す
+ * (書いた投稿が見える)。ほかの画面へ移っていたら(戻った・緊急など)、画面は動かさない。
+ * 書けなかったら何も変えない(書く文は残り、もう一度「書き込む」を選べる)
+ */
+export function bbsPostDone(state: TransmissionState, ok: boolean): TransitionResult {
+  const bbs = state.bbs
+  if (!ok || !bbs || bbs.draft === undefined) return result(state)
+  let next: TransmissionState = { ...state, bbs: withoutDraft(bbs) }
+  if (bbs.writeFrom === 'sentence' && sentenceText(state) === bbs.draft) {
+    next =
+      state.sentenceSource === 'pattern' ? { ...next, pattern: null } : { ...next, letterText: '' }
+  }
+  if (state.screen !== BBS_WRITE_SCREEN || !bbs.board) return result(next)
+  return openBoard(next, withoutDraft(bbs), bbs.board)
 }
 
 /** 板を読む画面へ進み、板を読む(#239 段 7)。読み込みの結果を読み上げより後に出すため、bbsLoad は最後に置く */
@@ -544,6 +591,18 @@ export function runMenuAction(
     }
     case 'back': {
       const current = state.screen
+      // 書く定型文を選ぶ画面(#239 段 8): たどっている画面の木の親へ。ホームなら、読んでいた板の投稿を読む画面へ戻る
+      if (current === BBS_PHRASES_SCREEN && state.bbs) {
+        const at = state.bbs.pickAt ?? 'home'
+        if (at !== 'home') {
+          return goToScreen(
+            { ...state, bbs: { ...state.bbs, pickAt: parentOf(at) } },
+            BBS_PHRASES_SCREEN,
+          )
+        }
+        const back = withoutDraft(state.bbs)
+        return back.board ? openBoard(state, back, back.board) : goToScreen(state, BBS_SCREEN)
+      }
       // 痛みの強さは、場所を選んだ画面へ戻る(胸なら痛い場所、細かい部位ならまとまりの画面。
       // #203 段階 5)。選んだ画面が分からないときは静的な親へ戻る
       const painFrom = current === 'painIntensity' ? state.painChoice?.from : undefined
@@ -685,7 +744,61 @@ export function runMenuAction(
     }
     case 'bbsBoard': {
       const bbs: BbsState = state.bbs ?? { boards: [action.board], board: null, entry: 'home' }
-      return openBoard(state, bbs, action.board)
+      // できた文を書くために板を選んだ(#239 段 8)なら、その板に書く前に確かめる画面へ
+      if (bbs.writeFrom === 'sentence' && bbs.draft !== undefined)
+        return goToScreen({ ...state, bbs: { ...bbs, board: action.board } }, BBS_WRITE_SCREEN)
+      return openBoard(state, withoutDraft(bbs), action.board)
+    }
+    case 'bbsWriteSentence': {
+      // できた文を掲示板に書く(#239 段 8)。書く板は、ホームから最初にたどり着く掲示板の入口の板。
+      // 入口の画面(action.entry)を、書いた後に開く投稿を読む画面の「戻る」の行き先として覚える
+      const text = sentenceText(state)
+      if (!text) return goToScreen(state, sentenceRestart(state))
+      if (action.boards.length === 0) return result(state)
+      const bbs: BbsState = {
+        boards: action.boards,
+        board: action.boards.length === 1 ? action.boards[0] : null,
+        entry: action.entry,
+        draft: text,
+        writeFrom: 'sentence',
+      }
+      return goToScreen(
+        { ...state, bbs },
+        action.boards.length === 1 ? BBS_WRITE_SCREEN : BBS_BOARDS_SCREEN,
+      )
+    }
+    case 'bbsPickStart': {
+      // 読んでいる板に書く定型文を、ホームの画面から選び始める(#239 段 8)
+      if (!state.bbs?.board) return result(state)
+      return goToScreen(
+        { ...state, bbs: { ...withoutDraft(state.bbs), writeFrom: 'phrases', pickAt: 'home' } },
+        BBS_PHRASES_SCREEN,
+      )
+    }
+    case 'bbsPickScreen': {
+      if (!state.bbs) return result(state)
+      return goToScreen(
+        { ...state, bbs: { ...state.bbs, pickAt: action.screen } },
+        BBS_PHRASES_SCREEN,
+      )
+    }
+    case 'bbsPickPhrase': {
+      if (!state.bbs?.board) return result(state)
+      return goToScreen(
+        { ...state, bbs: { ...state.bbs, draft: action.text, writeFrom: 'phrases' } },
+        BBS_WRITE_SCREEN,
+      )
+    }
+    case 'bbsWriteRead': {
+      // 書く文を声で読む。伝達ではないので、伝達欄も履歴も変えない(画面は移らない)
+      const text = state.bbs?.draft
+      return result(state, text ? [{ type: 'readAloud', text }] : [])
+    }
+    case 'bbsPost': {
+      // 本人が「書き込む」を選んだ(確かめの 1 回)。送るのと結果を知らせるのは App(画面は移らない)
+      const bbs = state.bbs
+      if (!bbs?.board || !bbs.draft) return result(state)
+      return result(state, [{ type: 'bbsPost', board: bbs.board, text: bbs.draft }])
     }
     case 'bbsRead': {
       // 投稿を声で読む。伝達ではないので、伝達欄も履歴も変えない(できた文の「読み上げる」と同じ)

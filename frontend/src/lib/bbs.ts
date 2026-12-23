@@ -1,13 +1,23 @@
-// 掲示板を読む(#239 段 7。設計 §4.5)。板は esuna と共通の Nostalgic BBS で、読むだけ(書くのは段 8)。
-// 読み込みと読み上げの整形は、両アプリで共通の masumel の部品(readBbs・speakableBbsText)を使う。
-// ここでは、libra の画面に出す状態(BbsView)と、投稿のパネルの文を作る。
+// 掲示板を読む(#239 段 7)・書く(#239 段 8。設計 §4.5)。板は esuna と共通の Nostalgic BBS。
+// 読み込み・書き込みと読み上げの整形は、両アプリで共通の masumel の部品(readBbs・postBbs・speakableBbsText)を使う。
+// ここでは、libra の画面に出す状態(BbsView)と、投稿のパネルの文と、書いた結果を本人に伝える文を作る。
 // 通信の失敗も、板がまだ無いことも、例外にしない。緊急・伝達・スキャンには触らない(requirements.md §8)。
 
-import { readBbs, speakableBbsText, type BbsBoard, type BbsPost } from 'masumel'
+import {
+  postBbs,
+  readBbs,
+  speakableBbsText,
+  type BbsBoard,
+  type BbsPost,
+  type BbsPostResult,
+} from 'masumel'
 import { t, type Locale } from './i18n'
 
-/** 投稿を読む画面に出す投稿の数(戻る・緊急・投稿 5 つ・読み直す で 8 マス) */
-export const BBS_POST_SLOTS = 5
+/**
+ * 投稿を読む画面に出す投稿の数(戻る・緊急・投稿 4 つ・定型文から書く・読み直す で 8 マス)。
+ * #239 段 8 で、定型文から書く のマスを作るため 5 から 4 にした(読み直す の位置と時間は変わらない)
+ */
+export const BBS_POST_SLOTS = 4
 
 /** 読むのを待つ時間(ミリ秒)。利用回数の取得(appInfo.ts)と同じ 8 秒 */
 export const BBS_TIMEOUT_MS = 8000
@@ -78,5 +88,85 @@ export function bbsStatusText(view: BbsView): { label: string; speech: string } 
       return view.posts.length === 0
         ? { label: t('まだ投稿がありません'), speech: t('まだ投稿がありません。') }
         : null
+  }
+}
+
+// ---- 書く(#239 段 8) ----
+
+/** 書くのを待つ時間(ミリ秒)。読むのと同じ 8 秒 */
+export const BBS_POST_TIMEOUT_MS = 8000
+
+/**
+ * 板に書く。例外は投げない(masumel の postBbs)。投稿者の名前は送らない(サーバーの既定の Anonymous。
+ * 本名を板に出さないため)。1 回呼ぶと 1 回だけ送る
+ */
+export async function sendBbsPost(
+  board: BbsBoard,
+  text: string,
+  doFetch?: typeof fetch,
+): Promise<BbsPostResult> {
+  try {
+    return await postBbs(board.id, text, {
+      timeoutMs: BBS_POST_TIMEOUT_MS,
+      ...(doFetch ? { fetch: doFetch } : {}),
+    })
+  } catch {
+    return { status: 'failed', reason: 'offline' }
+  }
+}
+
+/** 書いた結果を本人に伝える文(画面の文の欄に出し、読み上げる)。止めた(aborted)ときは null */
+export function bbsPostNote(result: BbsPostResult): string | null {
+  if (result.status === 'ok') return t('書き込みました。')
+  switch (result.reason) {
+    case 'empty':
+      return t('書く文がありません。')
+    case 'tooLong':
+      return t('文が長すぎます。420 字までにしてください。')
+    case 'missing':
+      return t('この板はまだありません。書き込めませんでした。')
+    case 'rateLimited':
+      return result.waitSeconds
+        ? t(
+            '続けては書き込めません。{seconds} 秒待ってから、もう一度「書き込む」を選んでください。',
+            {
+              seconds: result.waitSeconds,
+            },
+          )
+        : t('続けては書き込めません。少し待ってから、もう一度「書き込む」を選んでください。')
+    case 'timeout':
+      return t('書き込めたか分かりません。掲示板を読んで確かめてから、もう一度書いてください。')
+    case 'offline':
+      return t('いまは書き込めません。通信できるときに、もう一度「書き込む」を選んでください。')
+    case 'aborted':
+      return null
+    default:
+      return t('いまは書き込めません。少し待ってから、もう一度「書き込む」を選んでください。')
+  }
+}
+
+/** 最初に書く前に 1 回だけ読み上げる注意(設計 §5 の 5) */
+export function bbsCautionText(): string {
+  return t('病院名・病室・本名は書かないでください。')
+}
+
+/** 注意を読み上げたことを覚える保存キー(端末ごと。設定のキー libra とは別) */
+export const BBS_CAUTION_STORAGE_KEY = 'libra:bbsCaution'
+
+/** この端末で、注意をもう読み上げたか。localStorage が使えないときは false(もう一度読むほうが安全) */
+export function bbsCautionHeard(): boolean {
+  try {
+    return window.localStorage.getItem(BBS_CAUTION_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** 注意を読み上げたことを覚える。保存できなくても例外にしない(次も読むだけ) */
+export function markBbsCautionHeard(): void {
+  try {
+    window.localStorage.setItem(BBS_CAUTION_STORAGE_KEY, '1')
+  } catch {
+    // 保存できなければ、次に書くときにもう一度読む
   }
 }

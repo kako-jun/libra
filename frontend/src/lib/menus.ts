@@ -47,6 +47,13 @@ export const SENTENCE_REGISTER_SCREEN = '@sentenceRegister'
  */
 export const BBS_BOARDS_SCREEN = '@bbsBoards'
 export const BBS_SCREEN = '@bbs'
+/**
+ * 掲示板に書く画面(#239 段 8。設計 §4.2・§4.5)。書く定型文を選ぶ画面は、投稿を読む画面の「定型文から書く」から入り、
+ * ホームからたどるいつもの画面の並びのまま定型文を選ぶ。書く前に確かめる画面は、選んだ定型文か、できた文の
+ * 「BBS に書く」から入り、書く文と「書き込む」を出す
+ */
+export const BBS_PHRASES_SCREEN = '@bbsPhrases'
+export const BBS_WRITE_SCREEN = '@bbsWrite'
 
 /** 中身をアプリが作る画面。パネル定義には画面として書かず、入口だけを書く(仕様 8.3) */
 export const APP_SCREEN_IDS = [
@@ -64,9 +71,11 @@ export const APP_SCREEN_IDS = [
   PATTERN_SCREENS.amount,
   PATTERN_SCREENS.when,
   PATTERN_SCREENS.where,
-  // 掲示板(#239 段 7)。入口はパネル定義の bbs パネル
+  // 掲示板(#239 段 7・段 8)。入口はパネル定義の bbs パネル
   BBS_BOARDS_SCREEN,
   BBS_SCREEN,
+  BBS_PHRASES_SCREEN,
+  BBS_WRITE_SCREEN,
 ] as const
 export type AppScreenId = (typeof APP_SCREEN_IDS)[number]
 
@@ -121,6 +130,8 @@ export const PATIENT_SCREEN_IDS: readonly ScreenId[] = [
   PATTERN_SCREENS.where,
   BBS_BOARDS_SCREEN,
   BBS_SCREEN,
+  BBS_PHRASES_SCREEN,
+  BBS_WRITE_SCREEN,
   'letters',
   'lettersRow',
   SENTENCE_SCREEN,
@@ -166,6 +177,22 @@ export type ActionId =
   | { type: 'bbsRead'; text: string }
   /** 板をもう一度読む(画面は移らない) */
   | { type: 'bbsReload' }
+  /**
+   * できた文を掲示板に書く(#239 段 8)。boards はホームから最初にたどり着く掲示板の入口の板。
+   * 板が 1 つなら書く前に確かめる画面へ、2 つ以上なら板を選ぶ画面へ進む。entry はその入口のある画面
+   * (書いた後に開く投稿を読む画面の「戻る」の行き先)
+   */
+  | { type: 'bbsWriteSentence'; boards: BbsBoard[]; entry: ScreenId }
+  /** 読んでいる板に書く定型文を選び始める(書く定型文を選ぶ画面へ。ホームの画面から) */
+  | { type: 'bbsPickStart' }
+  /** 書く定型文を選ぶ画面で、下の画面へ進む(画面の id は @bbsPhrases のまま、たどる画面だけが変わる) */
+  | { type: 'bbsPickScreen'; screen: ScreenId }
+  /** 書く定型文を選ぶ画面で、定型文を選ぶ(書く前に確かめる画面へ) */
+  | { type: 'bbsPickPhrase'; text: string }
+  /** 書く前に確かめる画面で、書く文を声で読む(伝達ではないので、伝達欄も履歴も変えない) */
+  | { type: 'bbsWriteRead' }
+  /** 書く前に確かめる画面で、書く文を板に書き込む(本人の確かめの 1 回) */
+  | { type: 'bbsPost' }
   /** パネル定義の空きマス(empty)。押しても何も起きず、スキャンの枠も止まらない(isScanStop) */
   | { type: 'empty' }
 
@@ -249,9 +276,20 @@ function patternEntryScreen(tree: MasumelDoc): ScreenId | undefined {
  * 実際の「戻る」は、入口を押した画面(状態の BbsState.entry)と、押したパネルの板の数で決まる。これは状態が無いときの行き先
  */
 function bbsEntry(tree: MasumelDoc): { screen: ScreenId; boards: number } | undefined {
+  const found = firstBbsPanel(tree)
+  return found ? { screen: found.screen, boards: found.boards.length } : undefined
+}
+
+/**
+ * ホームから最初にたどり着く掲示板の入口(bbs)の画面と板(#239 段 8)。できた文の「BBS に書く」は、この板に書く
+ * (読むときと同じ板。入口が無ければ書けない)
+ */
+export function firstBbsPanel(
+  tree: MasumelDoc,
+): { screen: ScreenId; boards: BbsBoard[] } | undefined {
   for (const id of ['home', ...treeParents(tree).keys()]) {
     const panel = findScreen(tree, id)?.panels.find((p) => p.type === 'bbs')
-    if (panel?.type === 'bbs') return { screen: id, boards: panel.boards.length }
+    if (panel?.type === 'bbs') return { screen: id, boards: panel.boards.map((b) => ({ ...b })) }
   }
   return undefined
 }
@@ -299,6 +337,9 @@ export function parentScreen(screen: ScreenId, tree?: MasumelDoc, loc?: Locale):
       if (!entry) return 'home'
       return entry.boards > 1 ? BBS_BOARDS_SCREEN : entry.screen
     }
+    case BBS_PHRASES_SCREEN:
+    case BBS_WRITE_SCREEN:
+      return BBS_SCREEN
   }
   const slot = patternSlotOf(screen)
   if (slot) return PATTERN_SCREENS[PATTERN_CHAIN[PATTERN_CHAIN.indexOf(slot) - 1]]
@@ -330,6 +371,8 @@ export const SCREEN_TITLES: Record<AppScreenId, string> = {
   [PATTERN_SCREENS.where]: 'どこ',
   [BBS_BOARDS_SCREEN]: '板を選ぶ',
   [BBS_SCREEN]: '掲示板',
+  [BBS_PHRASES_SCREEN]: '定型文を選ぶ',
+  [BBS_WRITE_SCREEN]: '書く前に確かめる',
 }
 
 /** 画面の題。中身をアプリが作る画面は現在の言語の辞書で、パネル定義の画面はファイルの title */
@@ -376,6 +419,11 @@ export function buildScreenBreadcrumb(
     bbsEntry?: ScreenId
     /** 押した掲示板の入口の板が 2 つ以上か(#239 段 7)。投稿を読む画面の親を、板を選ぶ画面にする */
     bbsChooseBoard?: boolean
+    /**
+     * 書く前に確かめる画面へ来た道(#239 段 8)。sentence はできた文の「BBS に書く」(親はできた文か、板が 2 つ以上なら
+     * 板を選ぶ画面)、phrases は投稿を読む画面の「定型文から書く」(親は書く定型文を選ぶ画面)
+     */
+    bbsWriteFrom?: 'sentence' | 'phrases'
   },
   tree?: MasumelDoc,
   loc?: Locale,
@@ -387,6 +435,9 @@ export function buildScreenBreadcrumb(
     if (id === BBS_BOARDS_SCREEN && dynamic?.bbsEntry) return dynamic.bbsEntry
     if (id === BBS_SCREEN && dynamic?.bbsEntry)
       return dynamic.bbsChooseBoard ? BBS_BOARDS_SCREEN : dynamic.bbsEntry
+    if (id === BBS_WRITE_SCREEN && dynamic?.bbsWriteFrom === 'phrases') return BBS_PHRASES_SCREEN
+    if (id === BBS_WRITE_SCREEN && dynamic?.bbsWriteFrom === 'sentence')
+      return dynamic.bbsChooseBoard ? BBS_BOARDS_SCREEN : SENTENCE_SCREEN
     return parentScreen(id, tree, loc)
   }
   const path: ScreenId[] = [screen]
@@ -456,8 +507,10 @@ export const SCREEN_GUIDANCE: Record<ScreenId, string> = {
   [PATTERN_SCREENS.amount]: 'どれくらいか選んでください。',
   [PATTERN_SCREENS.when]: 'いつか選んでください。',
   [PATTERN_SCREENS.where]: 'どこか選んでください。',
-  [BBS_BOARDS_SCREEN]: '読む板を選んでください。',
+  [BBS_BOARDS_SCREEN]: '板を選んでください。',
   [BBS_SCREEN]: '読みたい投稿を選んでください。',
+  [BBS_PHRASES_SCREEN]: '掲示板に書く定型文を選んでください。',
+  [BBS_WRITE_SCREEN]: '書く文を確かめて、「書き込む」を選んでください。',
   morse: '短押し・長押しで文字を入力します。',
 }
 
@@ -580,7 +633,16 @@ export interface MenuOptions {
    * 掲示板(#239 段 7)。boards は押した入口の板(板を選ぶ画面に並べる)、view は読んでいる板の投稿の状態
    * (投稿を読む画面に出す)
    */
-  bbs?: { boards?: readonly BbsBoard[]; view?: BbsView }
+  bbs?: {
+    boards?: readonly BbsBoard[]
+    view?: BbsView
+    /** 書く定型文を選ぶ画面でたどっている、パネル定義の画面(#239 段 8)。省略時はホーム */
+    pickAt?: ScreenId
+    /** 書く前に確かめる画面の、書く文(#239 段 8) */
+    draft?: string
+    /** 書き込んでいる途中か(#239 段 8)。「書き込む」を「書き込んでいます」にする */
+    sending?: boolean
+  }
 }
 
 /** 互換の名前(HomeMenuOptions)。中身は MenuOptions と同じ */
@@ -809,14 +871,15 @@ export function buildLettersMenu(options: MenuOptions = {}): MenuItem[] {
 }
 
 /**
- * できた文(#239 段 3。設計 §4.2): 戻る / 緊急 / 伝える / 定型文に登録 / 読み上げる。
+ * できた文(#239 段 3。設計 §4.2): 戻る / 緊急 / 伝える / 定型文に登録 / BBS に書く / 読み上げる。
  * 文字盤の「確定」の次に来る。伝えるのは今までの「確定」と同じ伝達で、いちばん先に置く。
  * 「戻る」は文字盤の行へ戻る(打った文は消さない。設計の「作り直す」)。
- * BBS に書く(段 8)は、定型文に登録 と 読み上げる の間に入る。
+ * BBS に書く(#239 段 8)は、定型文に登録 と 読み上げる の間。掲示板の入口の無いパネル定義では空きマス。
  * パターン作文から来たとき(#239 段 4)だけ、最後に いつを足す・どこを足す を出す(設計 §4.3 の「必要なら
  * 『いつ』『どこ』を足せる」)。伝える・定型文に登録・読み上げる の位置は変わらない
  */
 export function buildSentenceMenu(options: MenuOptions = {}): MenuItem[] {
+  const bbsWrite = firstBbsPanel(resolveTree(options.tree, options.locale))
   return subScreen([
     { id: 'sentence-tell', label: t('伝える'), action: { type: 'sentenceTell' } },
     {
@@ -824,6 +887,19 @@ export function buildSentenceMenu(options: MenuOptions = {}): MenuItem[] {
       label: t('定型文に登録'),
       action: { type: 'navigate', screen: SENTENCE_REGISTER_SCREEN },
     },
+    // BBS に書く(#239 段 8)。書く板は、ホームから最初にたどり着く掲示板の入口の板。入口が無いパネル定義では
+    // 空きマスにして、読み上げる・いつを足す・どこを足す の位置を動かさない
+    bbsWrite
+      ? {
+          id: 'sentence-bbs-write',
+          label: t('BBS に書く'),
+          action: {
+            type: 'bbsWriteSentence',
+            boards: bbsWrite.boards,
+            entry: bbsWrite.screen,
+          } as ActionId,
+        }
+      : { id: 'empty-sentence-bbs', label: '', action: { type: 'empty' } as ActionId },
     { id: 'sentence-read-aloud', label: t('読み上げる'), action: { type: 'sentenceReadAloud' } },
     ...(options.sentenceFromPattern
       ? [
@@ -911,7 +987,7 @@ export function buildBbsBoardsMenu(options: MenuOptions = {}): MenuItem[] {
 }
 
 /**
- * 投稿を読む(#239 段 7。設計 §4.5): 戻る / 緊急 / 新しい投稿 5 つ / 読み直す(いつも 8 マス)。
+ * 投稿を読む(#239 段 7・段 8。設計 §4.5): 戻る / 緊急 / 新しい投稿 4 つ / 定型文から書く / 読み直す(いつも 8 マス)。
  * 投稿のマスは新しい順で、押すと本文を声で読む(伝達欄も履歴も変えない)。投稿が 5 つに満たないマスは空きマスにし、
  * 読み直す の位置を動かさない。読み込み中・板がまだ無い・投稿が無い・読めないときは、最初のマスにその文を出し
  * (押すとその文を読む)、ほかは空きマス
@@ -937,7 +1013,60 @@ export function buildBbsMenu(options: MenuOptions = {}): MenuItem[] {
   return subScreen([
     ...filled,
     ...blanks,
+    // 定型文を書く入口(#239 段 8。設計 §4.2 の「定型文を BBS へ書きたいときは、BBS の画面の側から定型文を選ぶ」)
+    { id: 'bbs-pick', label: t('定型文から書く'), action: { type: 'bbsPickStart' } },
     { id: 'bbs-reload', label: t('読み直す'), action: { type: 'bbsReload' } },
+  ])
+}
+
+/**
+ * 書く定型文を選ぶ(#239 段 8): 戻る / 緊急 / たどっている画面(options.bbs.pickAt。省略時はホーム)のパネル。
+ * パネルの並びはいつもの画面と同じ(位置を覚え直さないため)。下の画面へ進むパネルは、この画面の中で下の画面をたどる。
+ * 定型文を選ぶと、書く前に確かめる画面へ進む。赤い定型文は、いつもどおり押すと緊急になる(書く文にはしない)。
+ * 文字盤・パターン作文・掲示板の入口は空きマスにする(ここでは書く定型文だけを選ぶ)。
+ * ホームの固定マス(もう一度・はい・いいえ)は出さない(パネル定義のパネルだけ)
+ */
+export function buildBbsPhrasesMenu(options: MenuOptions = {}): MenuItem[] {
+  const tree = resolveTree(options.tree, options.locale)
+  const at = options.bbs?.pickAt ?? 'home'
+  const def = findScreen(tree, at)
+  if (!def) return subScreen([])
+  return subScreen(
+    visiblePanels(def).map((panel, index): MenuItem => {
+      const icon = 'icon' in panel && isTileIconKey(panel.icon) ? panel.icon : undefined
+      if (panel.type === 'phrase' && panel.urgent) return panelItem(def, panel, index, options)
+      if (panel.type === 'phrase')
+        return {
+          id: `pick-${panel.id}`,
+          label: panel.label,
+          ...(icon ? { icon } : {}),
+          action: { type: 'bbsPickPhrase', text: panel.text },
+        }
+      if (panel.type === 'screen')
+        return {
+          id: `pick-${kebab(panel.to)}-nav`,
+          label: panel.label,
+          ...(icon ? { icon } : {}),
+          action: { type: 'bbsPickScreen', screen: panel.to },
+        }
+      return { id: `empty-pick-${def.id}-${index}`, label: '', action: { type: 'empty' } }
+    }),
+  )
+}
+
+/**
+ * 書く前に確かめる(#239 段 8。設計 §4.5): 戻る / 緊急 / 読み上げる / 書き込む。
+ * 書く文は画面の上の文の欄に出す(App)。読み上げる を先に置き、スキャンの枠が 書き込む より先に止まるようにする。
+ * 書き込んでいる間は「書き込む」を「書き込んでいます」にする(押しても、もう一度は送らない。App)
+ */
+export function buildBbsWriteMenu(options: MenuOptions = {}): MenuItem[] {
+  return subScreen([
+    { id: 'bbs-write-read', label: t('読み上げる'), action: { type: 'bbsWriteRead' } },
+    {
+      id: 'bbs-post',
+      label: options.bbs?.sending ? t('書き込んでいます') : t('書き込む'),
+      action: { type: 'bbsPost' },
+    },
   ])
 }
 
@@ -964,6 +1093,10 @@ export function buildMenu(screen: ScreenId, options: MenuOptions = {}): MenuItem
       return buildBbsBoardsMenu(options)
     case BBS_SCREEN:
       return buildBbsMenu(options)
+    case BBS_PHRASES_SCREEN:
+      return buildBbsPhrasesMenu(options)
+    case BBS_WRITE_SCREEN:
+      return buildBbsWriteMenu(options)
   }
   const slot = patternSlotOf(screen)
   if (slot) return buildPatternStepMenu(slot, options)
