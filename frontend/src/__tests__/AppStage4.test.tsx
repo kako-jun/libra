@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import App from '../App'
 import { HAPTIC_PATTERNS } from '../lib/feedback'
 import { buildMenu, type ScreenId } from '../lib/menus'
-import { DEFAULT_PHRASES } from '../lib/phrases'
+import { DEFAULT_PHRASES, savePanels } from '../lib/__tests__/panelKit'
 import {
   EMERGENCY_MESSAGE,
   breadcrumb,
@@ -89,12 +89,36 @@ describe('S4-10: 段階 4 の赤でない言葉は、§2 の文が伝わり、�
     { path: ['要望', 'その他'], label: '先生と話したい', text: '先生と話したいです。' },
     { path: ['要望', 'その他'], label: '薬がほしい', text: '薬がほしいです。' },
     // 要望 › その他 › その他
-    { path: ['要望', 'その他', 'その他'], label: '口を湿らせてほしい', text: '口を湿らせてほしいです。' },
-    { path: ['要望', 'その他', 'その他'], label: '体を拭いてほしい', text: '体を拭いてほしいです。' },
-    { path: ['要望', 'その他', 'その他'], label: 'そばにいてほしい', text: 'そばにいてほしいです。' },
-    { path: ['要望', 'その他', 'その他'], label: '一人にしてほしい', text: '一人にしてほしいです。' },
-    { path: ['要望', 'その他', 'その他'], label: '手を握ってほしい', text: '手を握ってほしいです。' },
-    { path: ['要望', 'その他', 'その他'], label: 'ベッドを起こしてほしい', text: 'ベッドを起こしてほしいです。' },
+    {
+      path: ['要望', 'その他', 'その他'],
+      label: '口を湿らせてほしい',
+      text: '口を湿らせてほしいです。',
+    },
+    {
+      path: ['要望', 'その他', 'その他'],
+      label: '体を拭いてほしい',
+      text: '体を拭いてほしいです。',
+    },
+    {
+      path: ['要望', 'その他', 'その他'],
+      label: 'そばにいてほしい',
+      text: 'そばにいてほしいです。',
+    },
+    {
+      path: ['要望', 'その他', 'その他'],
+      label: '一人にしてほしい',
+      text: '一人にしてほしいです。',
+    },
+    {
+      path: ['要望', 'その他', 'その他'],
+      label: '手を握ってほしい',
+      text: '手を握ってほしいです。',
+    },
+    {
+      path: ['要望', 'その他', 'その他'],
+      label: 'ベッドを起こしてほしい',
+      text: 'ベッドを起こしてほしいです。',
+    },
   ]
 
   it.each(cases)('$path › $label → $text', ({ path, label, text }) => {
@@ -194,25 +218,29 @@ describe('S4-15: 赤い経路を全部集めて押すと、帯の詳細は押し
     return routes
   }
 
-  it('どの経路でも帯の詳細は 1 件だけで、押した言葉(痛みは「です」を除いた形)と一致する', { timeout: 60_000 }, () => {
-    const routes = collectRedRoutes()
-    // 赤 9 語(段階 4 の 8 語 + 気持ちの助けて。#203 段階 6) + 胸の強さ 4 つ +
-    // 細かい部位 30 か所の「とても」(#203 段階 5)
-    const painSiteCount = (
-      ['painHead', 'painBack', 'painBelly', 'painArm', 'painLeg'] as const
-    ).reduce((n, g) => n + DEFAULT_PHRASES[g].length, 0)
-    expect(routes.length).toBe(9 + 4 + painSiteCount)
-    for (const { path, detail } of routes) {
-      window.localStorage.clear()
-      const view = render(() => <App />)
-      for (const label of path) tap(view.container, label)
-      expect(isEmergency(view.container), path.join(' → ')).toBe(true)
-      expect(bandDetails(view.container), path.join(' → ')).toEqual([detail])
-      expect(isHome(view.container), path.join(' → ')).toBe(true)
-      view.unmount()
-      cleanup()
-    }
-  })
+  it(
+    'どの経路でも帯の詳細は 1 件だけで、押した言葉(痛みは「です」を除いた形)と一致する',
+    { timeout: 60_000 },
+    () => {
+      const routes = collectRedRoutes()
+      // 赤 9 語(段階 4 の 8 語 + 気持ちの助けて。#203 段階 6) + 胸の強さ 4 つ +
+      // 細かい部位 30 か所の「とても」(#203 段階 5)
+      const painSiteCount = (
+        ['painHead', 'painBack', 'painBelly', 'painArm', 'painLeg'] as const
+      ).reduce((n, g) => n + DEFAULT_PHRASES[g].length, 0)
+      expect(routes.length).toBe(9 + 4 + painSiteCount)
+      for (const { path, detail } of routes) {
+        window.localStorage.clear()
+        const view = render(() => <App />)
+        for (const label of path) tap(view.container, label)
+        expect(isEmergency(view.container), path.join(' → ')).toBe(true)
+        expect(bandDetails(view.container), path.join(' → ')).toEqual([detail])
+        expect(isHome(view.container), path.join(' → ')).toBe(true)
+        view.unmount()
+        cleanup()
+      }
+    },
+  )
 })
 
 describe('S4-16/S4-17: 緊急の詳細と赤い定型文は、どちらから先に選んでも二重に積まない', () => {
@@ -281,98 +309,6 @@ describe('S4-19: 新しい赤い言葉の読み上げ(助けて)', () => {
     expect(bandDetails(container)).toEqual(['助けて'])
     expect(spoken()).toEqual([`${EMERGENCY_MESSAGE}助けて`])
     expect(vibrations()).toContainEqual(HAPTIC_PATTERNS.emergency)
-  })
-})
-
-describe('S4-23 (pin): 段階 4 以前に編集した不快にトイレが残っていると、そのまま読み込まれる', () => {
-  // menu-tree §4.4「編集済みのまとまりは自動で書き換えない」の帰結として固定する。
-  // 段階 4 以前に不快(discomfort)を編集し、トイレを含む端末では、保存した一覧がそのまま不快に出る。
-  // 要望(moodRequest)は未編集なので既定のトイレも出る。つまりトイレは両方の画面に出る。
-  // これは移行しない仕様の帰結であり、製品コードで「直す」ことはしない。
-  const legacyEdited = {
-    phrases: {
-      discomfort: [
-        { id: 'toilet', label: 'トイレ', text: 'トイレに行きたいです。' },
-        { id: 'suffering', label: '苦しい', text: '苦しいです。', tone: 'urgent' },
-      ],
-    },
-  }
-
-  it('不快は保存した一覧をそのまま(トイレ・苦しい)示す', () => {
-    setSettings(legacyEdited)
-    const { container } = render(() => <App />)
-    tap(container, '不快')
-    expect(tileLabels(container)).toEqual(['戻る', '緊急', '痛い', 'トイレ', '苦しい', 'その他'])
-  })
-
-  it('同じ端末で要望にも既定のトイレが出る(トイレが両画面に出ることを固定する)', () => {
-    setSettings(legacyEdited)
-    const { container } = render(() => <App />)
-    tap(container, '不快')
-    expect(tileLabels(container)).toContain('トイレ')
-    tap(container, '戻る')
-    tap(container, '要望')
-    expect(tileLabels(container)).toEqual([
-      '戻る',
-      '緊急',
-      ...DEFAULT_PHRASES.moodRequest.map((p) => p.label),
-      'その他',
-    ])
-    expect(tileLabels(container)).toContain('トイレ')
-  })
-})
-
-describe('S4-24 (pin): 編集済みの discomfortOther には、新しい赤い言葉は出ない', () => {
-  // menu-tree §4.4「編集済みのまとまりは自動で書き換えない」の帰結として固定する(段階 8 で注意が出る)。
-  // 段階 4 以前に discomfortOther を編集した端末(旧既定 5 語。暑いは文を書き換えてある)では、
-  // 不快 › その他 は保存した一覧 + 末尾の「その他」だけになり、新しい赤い 4 語と熱っぽいは出ない。
-  // 一方 discomfortMore は未編集なので既定の 暑い を含み、暑い は両方の画面に出る(道順の重なりを固定する)。
-  const legacyEdited = {
-    phrases: {
-      discomfortOther: [
-        { id: 'hot', label: '暑い', text: '暑いです。とても暑いです。' },
-        { id: 'cold', label: '寒い', text: '寒いです。' },
-        { id: 'thirsty', label: '喉が渇いた', text: '喉が渇きました。' },
-        { id: 'itchy', label: 'かゆい', text: 'かゆいです。' },
-        { id: 'cant-sleep', label: '眠れない', text: '眠れません。' },
-      ],
-    },
-  }
-
-  it('不快 › その他 は保存した 5 語 + その他 だけで、新しい赤(気分が悪い・吐きそう・管が抜けた・落ちそう)と熱っぽいは出ない', () => {
-    setSettings(legacyEdited)
-    const { container } = render(() => <App />)
-    tap(container, '不快')
-    tap(container, 'その他')
-    expect(breadcrumb(container)).toEqual(['ホーム', '不快', '不快・その他'])
-    expect(tileLabels(container)).toEqual([
-      '戻る',
-      '緊急',
-      '暑い',
-      '寒い',
-      '喉が渇いた',
-      'かゆい',
-      '眠れない',
-      'その他',
-    ])
-    for (const absent of ['気分が悪い', '吐きそう', '管が抜けた', '落ちそう', '熱っぽい']) {
-      expect(tileLabels(container)).not.toContain(absent)
-    }
-  })
-
-  it('その下(discomfortMore)は未編集の既定のまま 暑い を含む(暑いが両画面に出ることを固定する)', () => {
-    setSettings(legacyEdited)
-    const { container } = render(() => <App />)
-    tap(container, '不快')
-    tap(container, 'その他')
-    expect(tileLabels(container)).toContain('暑い')
-    tap(container, 'その他')
-    expect(tileLabels(container)).toEqual([
-      '戻る',
-      '緊急',
-      ...DEFAULT_PHRASES.discomfortMore.map((p) => p.label),
-    ])
-    expect(tileLabels(container)).toContain('暑い')
   })
 })
 
@@ -486,35 +422,33 @@ describe('S4-29: あいさつ(greetings)の編集は保存され、再読み込�
   })
 })
 
-describe('S4-37: 編集画面の項目数の警告(段階 4 グループの境界と道順の名前)', () => {
+describe('S4-37: 画面がいっぱい(8 マス)になると、フレーズを足せない(Issue #239 段 2)', () => {
   const make = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
       id: `c${i}`,
       label: `言葉${i}`,
       text: `言葉${i}です。`,
     }))
+  const addButton = (editor: HTMLElement) =>
+    Array.from(editor.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('フレーズを追加'),
+    ) as HTMLButtonElement
 
-  it('discomfortOther が 6 件(合計 9 件)だと「不快 › その他は9件」と警告し、5 件(合計 8 件)では警告しない', () => {
-    setSettings({ phrases: { discomfortOther: make(6) } })
-    const over = render(() => <App />)
-    const editorOver = openEditor(over.container)
-    expect(editorOver.querySelector('[role="alert"]')?.textContent).toContain('不快 › その他は9件')
-    over.unmount()
+  it('不快 › その他(既定 5 語 + その他 = 6 パネル)はいっぱいで追加できず、4 語なら追加できる', () => {
+    const full = render(() => <App />)
+    const editorFull = openEditor(full.container)
+    chooseRadio(editorFull, '不快 › その他')
+    expect(addButton(editorFull).disabled).toBe(true)
+    expect(editorFull.textContent).toContain('この画面はいっぱいです。')
+    full.unmount()
     cleanup()
 
     window.localStorage.clear()
-    setSettings({ phrases: { discomfortOther: make(5) } })
-    const atLimit = render(() => <App />)
-    const editorAt = openEditor(atLimit.container)
-    expect(editorAt.querySelector('[role="alert"]')).toBeNull()
-  })
-
-  it('requestsMore2 が 7 件(合計 9 件)だと「要望 › その他 › その他は9件」と警告する', () => {
-    setSettings({ phrases: { requestsMore2: make(7) } })
-    const { container } = render(() => <App />)
-    const editor = openEditor(container)
-    expect(editor.querySelector('[role="alert"]')?.textContent).toContain(
-      '要望 › その他 › その他は9件',
-    )
+    savePanels({ discomfortOther: make(4) })
+    const room = render(() => <App />)
+    const editorRoom = openEditor(room.container)
+    chooseRadio(editorRoom, '不快 › その他')
+    expect(addButton(editorRoom).disabled).toBe(false)
+    expect(editorRoom.textContent).not.toContain('この画面はいっぱいです。')
   })
 })

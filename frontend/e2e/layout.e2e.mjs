@@ -13,7 +13,15 @@
 // - home-grid: ホームは 8 項目で空きマス無し(モールス使用でも同じ)。はい と いいえ は同じ段で隣り合う(#126/#127)
 
 import { pathToFileURL } from 'node:url'
-import { launchBrowser, mapLimit, pressLabel, pressLabels, runChecks, startServer } from './lib.mjs'
+import {
+  launchBrowser,
+  mapLimit,
+  panelsWith,
+  pressLabel,
+  pressLabels,
+  runChecks,
+  startServer,
+} from './lib.mjs'
 
 /**
  * 文字盤の行段階(14 項目)は、スクロールさせず 15 セルの固定格子(縦長 3x5 / 横長 5x3)に全項目を
@@ -3427,17 +3435,16 @@ async function checkWrapping(chromium, port) {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
       const page = await context.newPage()
       const label = 'あいうえおかきくけこさしすせそ'
+      // 不快の定型文を長いもの 1 つに差し替えたパネル定義(保存キー libra:panels。Issue #239 段 2)
+      const panels = await panelsWith({
+        discomfort: [{ id: 'suffering', label, text: '苦しいです。' }],
+      })
       await page.addInitScript(
-        (custom) =>
-          window.localStorage.setItem(
-            'libra',
-            JSON.stringify({
-              intervalMs: 60000,
-              phrasesVersion: 1,
-              phrases: { discomfort: [{ id: 'suffering', label: custom, text: '苦しいです。' }] },
-            }),
-          ),
-        label,
+        (value) => {
+          window.localStorage.setItem('libra', JSON.stringify({ intervalMs: 60000 }))
+          window.localStorage.setItem('libra:panels', value)
+        },
+        panels,
       )
       await page.goto(`http://localhost:${port}/`)
       await page.evaluate(() => document.fonts.ready)

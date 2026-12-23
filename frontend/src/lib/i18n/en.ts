@@ -629,4 +629,110 @@ export const EN: Record<keyof typeof JA, string> = {
   長押しの境目: 'Long press starts at',
   文字が決まるまでの間隔: 'Time to decide a letter',
   語の区切りまでの間隔: 'Time to split words',
+  // Issue #239 段 2: パネル定義(masumel/1)の検査の結果と、データタブの「パネル」
+  '画面『{title}』（{id}）': 'Screen "{title}" ({id})',
+  '画面 {id}': 'Screen {id}',
+  '{index} 番目の画面': 'Screen number {index}',
+  '{screen}の {n} 番目のパネル: ': '{screen}, panel {n}: ',
+  '{screen}: ': '{screen}: ',
+  'ファイルの中身が、パネル定義の形になっていません。最初の行が format: masumel/1 のファイルを選んでください。':
+    'The file is not a panel definition. Choose a file whose first line is format: masumel/1.',
+  'ファイルの形式が {value} です。このアプリが読める形式は masumel/1 です。':
+    'The file format is {value}. This app can read masumel/1.',
+  'アプリの名前（app）が {value} です。libra のパネル定義を選んでください。':
+    'The app name (app) is {value}. Choose a panel definition for libra.',
+  'このファイルは {value} のパネル定義です。libra のパネル定義を選んでください。':
+    'This file is a panel definition for {value}. Choose a panel definition for libra.',
+  '{place}{key} がありません。{key} は必ず書きます。':
+    '{place}{key} is missing. {key} is required.',
+  '{place}{key} は、このパネル定義では使えないキーです。消してください。':
+    '{place}{key} cannot be used in this panel definition. Remove it.',
+  '{place}{key} には、文字を書いてください。': '{place}{key} must be text.',
+  '{place}{key} には、空でない文字を書いてください。':
+    '{place}{key} must be text that is not empty.',
+  '{place}{key} は、- で始まる行の並びにしてください。':
+    '{place}{key} must be a list of lines that start with -.',
+  '{place}{key} の中身は、「キー: 値」の形にしてください。':
+    '{place}{key} must use the form "key: value".',
+  '{place}{key} には true だけを書けます。付けないときは、{key} を消してください。':
+    '{place}{key} can only be true. To leave it off, remove {key}.',
+  'base の値 {value} は正しくありません。libra のパネル定義では、libra-standard/1 のように、libra-standard/ と版の番号で書きます。':
+    'The base value {value} is not valid. For libra, write libra-standard/ and a version number, like libra-standard/1.',
+  '言語（locale）が {value} です。このアプリが持っている言語は {locales} です。':
+    'The language (locale) is {value}. This app has these languages: {locales}.',
+  'base の標準ツリー {value} を、このアプリは知りません。標準ツリーに増えたパネルを示せません。':
+    'This app does not know the standard tree {value} in base. It cannot show panels added to the standard tree.',
+  '画面（screens）が 1 つもありません。': 'There are no screens (screens).',
+  '{place}{key} の値 {value} は使えません。英数字で始め、英数字・-・_・. だけで書いてください。':
+    '{place}The value {value} of {key} cannot be used. Start with a letter or digit, and use only letters, digits, -, _ and .',
+  '{place}画面の id {value} が、ほかの画面と重なっています。画面の id は重ならないようにしてください。':
+    '{place}The screen id {value} is the same as another screen. Each screen needs its own id.',
+  '{place}パネルの種類 {value} は、ありません。phrase・screen・keyboard・builtin・empty のどれかにしてください。':
+    '{place}There is no panel type {value}. Use phrase, screen, keyboard, builtin or empty.',
+  '{place}絵の名前（icon）{value} は使えません。小文字の英数字と - だけで書いてください。':
+    '{place}The picture name (icon) {value} cannot be used. Use only lowercase letters, digits and -.',
+  '{place}ask の値 {value} は、ありません。libra で使えるのは painIntensity だけです。':
+    '{place}There is no ask value {value}. libra can only use painIntensity.',
+  '{place}builtin の名前 {value} は、ありません。{names} のどれかにしてください。':
+    '{place}There is no builtin name {value}. Use one of {names}.',
+  '{place}パネルが {count} 個あります。この画面に置けるパネルは {max} 個までです。固定の {fixed} マスと合わせて 8 マスまでです。':
+    '{place}There are {count} panels. This screen can have up to {max} panels: 8 cells including the {fixed} fixed cells.',
+  '{place}パネルが {count} 個あります。この画面にはモールスの入口のマスも入るので、置けるパネルは {max} 個までです。':
+    '{place}There are {count} panels. This screen also holds the cell for Morse, so it can have up to {max} panels.',
+  'ホームの画面（id が home の画面）がありません。ホームは必ず書きます。':
+    'There is no home screen (the screen with id home). The home screen is required.',
+  '{place}行き先の画面 {to} が、このファイルにありません。':
+    '{place}The screen {to} to go to is not in this file.',
+  '{place}ホームの画面は行き先にできません。ホームへは「戻る」で戻ります。':
+    '{place}The home screen cannot be a place to go to. "Back" returns to home.',
+  '{place}画面 {to} へ進むパネルが、ほかにもあります。1 つの画面へ進むパネルは 1 つだけにしてください。':
+    '{place}Another panel also goes to screen {to}. Only one panel can go to each screen.',
+  '{place}ホームからたどり着けないので、この画面は使いません。':
+    '{place}This screen cannot be reached from home, so it is not used.',
+  '{place}定型文の id {id} が、同じ画面のほかの定型文と重なっています。':
+    '{place}The phrase id {id} is the same as another phrase on this screen.',
+  '{place}{name} は固定のマスの役割なので、このパネルは使いません。':
+    '{place}{name} is the job of a fixed cell, so this panel is not used.',
+  '{place}絵の名前 {value} を、このアプリは知りません。絵を付けずに出します。':
+    '{place}This app does not know the picture {value}. The panel is shown without a picture.',
+  '{place}builtin の {name} は、この版の libra ではまだ使えないので、このパネルは出しません。':
+    '{place}The builtin {name} cannot be used in this version of libra yet, so this panel is not shown.',
+  'この端末の設定と、パネル（言葉と画面）を、別々のファイルに保存します。端末を替えるときや、データを消す前に使います。':
+    "Save this device's settings and its panels (words and screens) to separate files. Use this when you change devices or before you clear data.",
+  端末を替えるとき: 'When you change devices',
+  '前の端末で、設定のファイルとパネルのファイルを、2 つとも保存します。':
+    'On the old device, save both files: the settings file and the panels file.',
+  '新しい端末で、2 つのファイルを 1 つずつ取り込みます。':
+    'On the new device, import the two files one at a time.',
+  'パネル（言葉と画面）。下の「パネル」で、別のファイルに保存します':
+    'Panels (words and screens). Save them to a separate file under "Panels" below',
+  'ファイルには、この端末の設定や言葉が入ります。':
+    "The files contain this device's settings and words.",
+  日本語: 'Japanese',
+  'パネルのファイルの保存を始めました。ファイル名は {name} です。ダウンロードの一覧で確認してください。':
+    'Saving of the panels file has started. The file name is {name}. Check your downloads.',
+  'ファイルを YAML として読めませんでした。{line} 行目のあたりを確かめてください。':
+    'The file could not be read as YAML. Check around line {line}.',
+  'ファイルを YAML として読めませんでした。このアプリで保存したパネルのファイルを選んでください。':
+    'The file could not be read as YAML. Choose a panels file saved by this app.',
+  'このファイルは取り込めません。今のパネルは変わっていません。理由は次のとおりです。':
+    'This file cannot be imported. Your panels have not changed. The reasons are below.',
+  '「{name}」（{language}のパネル）を取り込みます。今の{language}のパネルは、ファイルの内容に置き換わります。よろしいですか。':
+    'Import "{name}" ({language} panels)? Your current {language} panels will be replaced by the file.',
+  '保存できませんでした。今のパネルは変わっていません。':
+    'Could not save. Your panels have not changed.',
+  '取り込みをやめました。今のパネルは変わっていません。':
+    'Import cancelled. Your panels have not changed.',
+  'パネル（言葉と画面）': 'Panels (words and screens)',
+  '今の言語のパネル（画面に並ぶ言葉と、画面のつながり）を、YAML のファイルに保存します。言語ごとに 1 つのファイルです。ファイル名は {name} のようになります。':
+    'Save the panels for the current language (the words on the screens and how the screens connect) to a YAML file. There is one file for each language. The file name looks like {name}.',
+  '取り込めるのは、このアプリのパネルの形（masumel/1）に合っているファイルだけです。合っていないときは、今のパネルを変えずに、どこが違うかを出します。':
+    "Only files that match this app's panel format (masumel/1) can be imported. If a file does not match, your panels stay the same and the app shows what is wrong.",
+  パネルのファイルを保存: 'Save panels file',
+  パネルのファイルを選ぶ: 'Choose panels file',
+  '取り込む前に、次のことを確かめてください。': 'Before you import, check the following.',
+  'ほかに {count} 件あります。': 'There are {count} more.',
+  'この画面はいっぱいです。固定のマスと合わせて {limit} マスまでなので、フレーズを足すには、どれかを削除してください。':
+    'This screen is full. It can have up to {limit} cells including the fixed cells, so remove a phrase before you add one.',
+  設定: 'Settings',
 }

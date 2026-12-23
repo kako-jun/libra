@@ -5,19 +5,14 @@
 //   まとまり画面    | どれも 戻る・緊急 + 部位 6 か所 = 8 項目。部位は全て「○○が痛いです。」で強さへ進む
 //   胸の経路        | 痛い › 胸 › 強さ(4 回押し)。強さ 4 つ全部が赤
 //   部位の経路      | 痛い › まとまり › 部位 › 強さ(5 回押し)。赤は「とても」だけ
-//   painLocation    | 保存キーは変えない。画面に出るのは胸(id 'chest')だけ。段階 5 より前の
-//                     保存一覧でも壊れず、胸の編集内容はそのまま使われ、胸以外は画面に出ない
+//   painLocation    | 画面の定型文は胸(id 'chest')だけ。言葉と並びの正本は標準ツリー(Issue #239 段 2)
 import { describe, expect, it } from 'vitest'
-import {
-  DEFAULT_PHRASES,
-  PAIN_PHRASE_GROUPS,
-  PHRASE_GROUP_LABELS,
-  normalizePhraseSets,
-  phrasesFor,
-  screenItemCount,
-  type PhraseGroup,
-} from '../phrases'
+import { PAIN_SCREENS, standardTree } from '../panelTree'
 import { buildMenu, transmissionTone, type ScreenId, type Tone } from '../menus'
+import { phraseTargets } from '../../PhraseEditor'
+import { DEFAULT_PHRASES, treeWith } from './panelKit'
+
+const screenItemCount = (screen: string) => buildMenu(screen).length
 
 const SITE_GROUPS = ['painHead', 'painBack', 'painBelly', 'painArm', 'painLeg'] as const
 const GROUP_SCREENS: Record<(typeof SITE_GROUPS)[number], ScreenId> = {
@@ -62,7 +57,9 @@ describe('S5-1: 痛い画面は 頭・首・胸・肩・背中・腰・おなか
         // 遷移先の予告は、まとまりの部位を並べたもの(既存の preview の仕組み)
         expect(item.preview, item.label).toBe(
           DEFAULT_PHRASES[
-            SITE_GROUPS.find((g) => GROUP_SCREENS[g] === (item.action as { screen: ScreenId }).screen)!
+            SITE_GROUPS.find(
+              (g) => GROUP_SCREENS[g] === (item.action as { screen: ScreenId }).screen,
+            )!
           ]
             .map((p) => p.label)
             .join('・'),
@@ -136,40 +133,14 @@ describe('S5-3: 赤の規則(胸は強さ全部、部位は「とても」だけ
   })
 })
 
-describe('S5-4: painLocation の互換(保存キーは変えず、胸だけが画面に出る)', () => {
-  // 段階 5 より前の既定そのままの保存一覧(頭・胸・おなか・背中腰・手足・その他)
-  const legacyList = [
-    { id: 'head', label: '頭', text: '頭が痛いです。' },
-    { id: 'chest', label: '胸', text: '胸が痛いです。', tone: 'urgent' as const },
-    { id: 'stomach', label: 'おなか', text: 'おなかが痛いです。' },
-    { id: 'back', label: '背中腰', text: '背中・腰が痛いです。' },
-    { id: 'limbs', label: '手足', text: '手足が痛いです。' },
-    { id: 'other', label: 'その他', text: 'その他の場所が痛いです。' },
-  ]
-
-  it('旧一覧でも壊れず、痛い画面は 8 項目のまま。胸以外は画面に出ない', () => {
-    const sets = normalizePhraseSets({ painLocation: legacyList })
-    expect(sets.painLocation).toHaveLength(6) // 保存値は書き換えない
-    const items = buildMenu('painLocation', { phrases: sets })
-    expect(items.map((i) => i.label)).toEqual([
-      '戻る',
-      '緊急',
-      '頭・首',
-      '胸',
-      '肩・背中・腰',
-      'おなか・お尻',
-      '腕・手',
-      '脚・足',
-    ])
-    expect(screenItemCount('painLocation', sets)).toBe(8)
-  })
-
-  it('旧一覧で胸を編集していれば、その内容(ラベル・文・赤フラグ)がそのまま使われる', () => {
-    const edited = legacyList.map((p) =>
-      p.id === 'chest' ? { ...p, label: '胸のあたり', text: '胸のあたりが痛いです。' } : p,
-    )
-    const sets = normalizePhraseSets({ painLocation: edited })
-    const chest = buildMenu('painLocation', { phrases: sets }).find((i) => i.id === 'chest')
+describe('S5-4: 痛い画面の定型文(胸)の編集', () => {
+  it('胸を編集すると、その内容(ラベル・文・赤フラグ)が使われ、強さの段を通る', () => {
+    const tree = treeWith({
+      painLocation: [
+        { id: 'chest', label: '胸のあたり', text: '胸のあたりが痛いです。', tone: 'urgent' },
+      ],
+    })
+    const chest = buildMenu('painLocation', { tree }).find((i) => i.id === 'chest')
     expect(chest?.action).toEqual({
       type: 'painLocation',
       label: '胸のあたり',
@@ -178,40 +149,38 @@ describe('S5-4: painLocation の互換(保存キーは変えず、胸だけが�
     })
   })
 
-  it('胸が保存一覧に無ければ、胸の項目は出ない(画面は 7 項目。壊れない)', () => {
-    const sets = normalizePhraseSets({
-      painLocation: [{ id: 'custom-1', label: '首', text: '首が痛いです。' }],
-    })
-    const items = buildMenu('painLocation', { phrases: sets })
+  it('胸を消すと、胸の項目は出ない(画面は 7 項目。壊れない)', () => {
+    const items = buildMenu('painLocation', { tree: treeWith({ painLocation: [] }) })
     expect(items).toHaveLength(7)
-    expect(items.map((i) => i.label)).not.toContain('首')
-    expect(screenItemCount('painLocation', sets)).toBe(7)
+    expect(items.map((i) => i.label)).not.toContain('胸')
   })
 
-  it('新しい部位グループの保存値も正規化で受け入れ、編集した部位が画面に出る', () => {
-    const sets = normalizePhraseSets({
+  it('部位を差し替えると、その部位が画面に出る(強さの段を通る)', () => {
+    const tree = treeWith({
       painLeg: [
-        ...DEFAULT_PHRASES.painLeg,
+        ...DEFAULT_PHRASES.painLeg.slice(0, 5),
         { id: 'custom-1', label: 'かかと', text: 'かかとが痛いです。' },
       ],
     })
-    expect(phrasesFor('painLeg', sets).at(-1)?.label).toBe('かかと')
-    const labels = buildMenu('painLeg', { phrases: sets }).map((i) => i.label)
-    expect(labels).toContain('かかと')
+    const items = buildMenu('painLeg', { tree })
+    expect(items.at(-1)?.label).toBe('かかと')
+    expect(items.at(-1)?.action.type).toBe('painLocation')
   })
 })
 
 describe('S5-5: 編集先の名前とグループ構成', () => {
   it('部位グループの道順ラベルは 不快 › 痛い › まとまり', () => {
-    expect(PHRASE_GROUP_LABELS.painHead).toBe('不快 › 痛い › 頭・首')
-    expect(PHRASE_GROUP_LABELS.painBack).toBe('不快 › 痛い › 肩・背中・腰')
-    expect(PHRASE_GROUP_LABELS.painBelly).toBe('不快 › 痛い › おなか・お尻')
-    expect(PHRASE_GROUP_LABELS.painArm).toBe('不快 › 痛い › 腕・手')
-    expect(PHRASE_GROUP_LABELS.painLeg).toBe('不快 › 痛い › 脚・足')
+    const path = (screen: string) =>
+      phraseTargets(standardTree('ja')).find((n) => n.screen === screen)?.path
+    expect(path('painHead')).toBe('不快 › 痛い › 頭・首')
+    expect(path('painBack')).toBe('不快 › 痛い › 肩・背中・腰')
+    expect(path('painBelly')).toBe('不快 › 痛い › おなか・お尻')
+    expect(path('painArm')).toBe('不快 › 痛い › 腕・手')
+    expect(path('painLeg')).toBe('不快 › 痛い › 脚・足')
   })
 
-  it('PAIN_PHRASE_GROUPS は胸と部位 5 グループ', () => {
-    const expected: PhraseGroup[] = [
+  it('痛い場所の画面(PAIN_SCREENS)は胸と部位 5 グループ', () => {
+    const expected: string[] = [
       'painLocation',
       'painHead',
       'painBack',
@@ -219,6 +188,6 @@ describe('S5-5: 編集先の名前とグループ構成', () => {
       'painArm',
       'painLeg',
     ]
-    expect(PAIN_PHRASE_GROUPS).toEqual(expected)
+    expect(PAIN_SCREENS).toEqual(expected)
   })
 })

@@ -12,7 +12,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fireEvent, render } from '@solidjs/testing-library'
 import App from '../App'
-import { DEFAULT_PHRASES, PHRASE_GROUPS, PHRASE_GROUP_LABELS } from '../lib/phrases'
+import { DEFAULT_PHRASES, LEGACY_GROUPS, screenOf, savePanels } from '../lib/__tests__/panelKit'
+import { phraseTargets } from '../PhraseEditor'
+import { standardTree } from '../lib/panelTree'
+
+const PHRASE_GROUPS = LEGACY_GROUPS
+const PHRASE_GROUP_LABELS = Object.fromEntries(
+  phraseTargets(standardTree('ja')).map((n) => [n.screen, n.path]),
+) as Record<string, string>
+const groupLabel = (group: string) => PHRASE_GROUP_LABELS[screenOf(group)]
 import {
   chooseRadio,
   menuOpen,
@@ -133,9 +141,11 @@ describe('音と振動タブの3グループ(声・振動・知らせ方)', () =
   it('見出しは「声で知らせる」「振動で知らせる」「知らせ方」の順で、各グループに担当の欄が入る', () => {
     const { panel } = openTab('音と振動')
     const groups = Array.from(panel.querySelectorAll('.caregiver-group'))
-    expect(
-      groups.map((g) => g.querySelector('.caregiver-group-title')?.textContent),
-    ).toEqual(['声で知らせる', '振動で知らせる', '知らせ方'])
+    expect(groups.map((g) => g.querySelector('.caregiver-group-title')?.textContent)).toEqual([
+      '声で知らせる',
+      '振動で知らせる',
+      '知らせ方',
+    ])
     // 声のグループには音声モードのラジオ
     expect(radioGroup(groups[0], '音声モード')).toBeTruthy()
     // 振動のグループには「振動を使う」チェックボックス(見出し「振動で知らせる」とは別の文言にする。Issue #220)
@@ -233,9 +243,9 @@ describe('Issue #148: 値を選ぶ欄はラジオボタン', () => {
     const { panel } = openTab('音と振動')
     expect(panel.querySelectorAll('[role="radiogroup"]')).toHaveLength(3)
     const checkedIn = (label: string) =>
-      Array.from(
-        radioGroup(panel, label).querySelectorAll<HTMLInputElement>('input[type="radio"]'),
-      ).find((r) => r.checked)?.closest('label')?.textContent
+      Array.from(radioGroup(panel, label).querySelectorAll<HTMLInputElement>('input[type="radio"]'))
+        .find((r) => r.checked)
+        ?.closest('label')?.textContent
     chooseRadio(radioGroup(panel, '音声モード'), '全部読む')
     chooseRadio(radioGroup(panel, '振動の強さ'), '弱')
     // 知らせ方の組は、ほかを選んでも既定のまま外れない
@@ -513,7 +523,7 @@ describe('Issue #145: フレーズの編集先', () => {
       'その他 › 聞きたい',
       'その他 › 聞きたい › その他',
     ])
-    expect(radios.map((r) => r.value)).toEqual(PHRASE_GROUPS)
+    expect(radios.map((r) => r.value)).toEqual(PHRASE_GROUPS.map(screenOf))
     for (const r of radios) {
       expect(r.getAttribute('aria-label')).toContain(r.closest('label')?.textContent)
     }
@@ -522,7 +532,7 @@ describe('Issue #145: フレーズの編集先', () => {
   it('選ぶと、その画面のフレーズが並ぶ', () => {
     const { container } = openTab('フレーズ')
     for (const group of PHRASE_GROUPS) {
-      chooseRadio(target(container), PHRASE_GROUP_LABELS[group])
+      chooseRadio(target(container), groupLabel(group))
       expect(
         Array.from(
           editor(container).querySelectorAll<HTMLInputElement>(
@@ -534,13 +544,8 @@ describe('Issue #145: フレーズの編集先', () => {
     }
   })
 
-  it('項目数の警告と、初期値に戻すの確認も同じ名前を使う', () => {
-    const many = Array.from({ length: 9 }, (_, i) => ({ id: `c${i}`, label: `L${i}`, text: 'x' }))
-    setSettings({ phrases: { feelings: many, painHead: many } })
+  it('初期値に戻すの確認も同じ名前を使う', () => {
     const { container } = openTab('フレーズ')
-    const warning = editor(container).querySelector('[role="alert"]')?.textContent ?? ''
-    expect(warning).toContain('その他 › 気持ちは12件')
-    expect(warning).toContain('不快 › 痛い › 頭・首は11件')
     const reset = container.querySelector('.caregiver-reset-button') as HTMLElement
     fireEvent.click(reset)
     expect(container.querySelector('.caregiver-reset')?.textContent).toContain(
@@ -549,29 +554,30 @@ describe('Issue #145: フレーズの編集先', () => {
   })
 })
 
-describe('TC-20 (#203 段階 3): 返事 3 グループの項目数警告の境界', () => {
+describe('TC-20 (#203 段階 3): 返事 3 画面のフレーズを足せる数の境界(Issue #239 段 2)', () => {
   const editor = (c: HTMLElement) => c.querySelector('.phrase-editor') as HTMLElement
   const phrases = (n: number) =>
     Array.from({ length: n }, (_, i) => ({ id: `c${i}`, label: `L${i}`, text: `T${i}` }))
-  const alertText = (c: HTMLElement) =>
-    editor(c).querySelector('[role="alert"]')?.textContent ?? null
+  const addDisabled = (c: HTMLElement) =>
+    (
+      Array.from(editor(c).querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('フレーズを追加'),
+      ) as HTMLButtonElement
+    ).disabled
 
-  // 固定項目数: reply=6(緊急・戻る・続けて・やめて・変えて・その他), replyMore=3, replyMore2=2。
-  // 目安 8 件ちょうどでは警告なし、9 件で警告に道順の名前と件数が出る
+  // 固定のマスと定型文でないパネル: reply=戻る・緊急・続けて・やめて・変えて・その他(6), replyMore=3, replyMore2=2。
+  // 8 マスちょうどで追加できなくなる
   it.each([
-    ['reply', 2, null],
-    ['reply', 3, '返事は9件'],
-    ['replyMore', 5, null],
-    ['replyMore', 6, '返事 › その他は9件'],
-    ['replyMore2', 6, null],
-    ['replyMore2', 7, '返事 › その他 › その他は9件'],
-  ] as const)('%s に %d 件: 警告は %s', (group, count, expected) => {
-    setSettings({ phrases: { [group]: phrases(count) } })
+    ['reply', '返事', 1, false],
+    ['reply', '返事', 2, true],
+    ['replyMore', '返事 › その他', 4, false],
+    ['replyMore', '返事 › その他', 5, true],
+    ['replyMore2', '返事 › その他 › その他', 5, false],
+    ['replyMore2', '返事 › その他 › その他', 6, true],
+  ] as const)('%s(%s)に %d 件: 追加できない=%s', (group, path, count, full) => {
+    savePanels({ [group]: phrases(count) })
     const { container } = openTab('フレーズ')
-    if (expected === null) {
-      expect(alertText(container)).toBeNull()
-    } else {
-      expect(alertText(container)).toContain(expected)
-    }
+    chooseRadio(editor(container), path)
+    expect(addDisabled(container)).toBe(full)
   })
 })

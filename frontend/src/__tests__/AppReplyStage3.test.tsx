@@ -3,7 +3,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@solidjs/testing-library'
 import App from '../App'
-import { DEFAULT_PHRASES } from '../lib/phrases'
 import {
   breadcrumb,
   isEmergency,
@@ -43,48 +42,6 @@ describe('TC-14: ホームの不変条件(先頭 4 項目)', () => {
       elapsed = at
       expect(scanningLabel(container), `${at}ms`).toBe(label)
     }
-  })
-})
-
-describe('TC-26/TC-27 (pin): 段階 3 以前に編集した要望は、そのまま残る(移行しない)', () => {
-  // menu-tree §4.4「編集済みのまとまりは自動で書き換えない」の帰結として固定する。
-  // 段階 3 以前に要望(moodRequest)を編集し、大丈夫(fine)を含む端末では、保存した一覧がそのまま
-  // 要望に出る一方、返事 › その他 は(未編集なので)既定の大丈夫を含む。つまり大丈夫は両方の画面に出る。
-  // これは移行しない仕様の帰結であり、製品コードで「直す」ことはしない。
-  const legacyEdited = {
-    phrases: {
-      moodRequest: [
-        { id: 'fine', label: '大丈夫', text: '大丈夫です。' },
-        { id: 'x', label: 'テレビ', text: 'テレビを見たいです。' },
-      ],
-    },
-  }
-
-  it('要望は保存した一覧をそのまま(大丈夫・テレビ)示す', () => {
-    setSettings(legacyEdited)
-    const { container } = render(() => <App />)
-    tap(container, '要望')
-    expect(breadcrumb(container)).toEqual(['ホーム', '要望'])
-    // 段階 4 で要望の末尾に「その他」への遷移項目が付いた。保存した一覧そのものは変わらない
-    expect(tileLabels(container)).toEqual(['戻る', '緊急', '大丈夫', 'テレビ', 'その他'])
-  })
-
-  it('同じ端末で 返事 › その他 にも既定の大丈夫が出る(大丈夫が両画面に出ることを固定する)', () => {
-    setSettings(legacyEdited)
-    const { container } = render(() => <App />)
-    tap(container, '要望')
-    expect(tileLabels(container)).toContain('大丈夫')
-    tap(container, '戻る')
-    tap(container, '返事')
-    tap(container, 'その他')
-    expect(breadcrumb(container)).toEqual(['ホーム', '返事', 'その他'])
-    expect(tileLabels(container)).toEqual([
-      '戻る',
-      '緊急',
-      ...DEFAULT_PHRASES.replyMore.map((p) => p.label),
-      'その他',
-    ])
-    expect(tileLabels(container)).toContain('大丈夫')
   })
 })
 

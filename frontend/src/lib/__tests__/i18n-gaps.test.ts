@@ -25,31 +25,20 @@ import {
   screenTitle,
 } from '../menus'
 import { MORSE_TABLE_INTL, decodeMorse, pushSymbol, startMorse, type MorseState } from '../morse'
-import {
-  DEFAULT_PHRASES,
-  EMERGENCY_MESSAGE,
-  PHRASE_GROUPS,
-  composePainText,
-  emergencyMessage,
-  isOverItemLimit,
-  normalizePhraseSets,
-  phraseProblem,
-  phrasesFor,
-  screenItemCount,
-  type Phrase,
-  type PhraseSets,
-} from '../phrases'
+import { EMERGENCY_MESSAGE, composePainText, emergencyMessage, phraseProblem } from '../phrases'
 import {
   DEFAULT_SETTINGS,
   exportSettingsJson,
   loadSettings,
   normalizeSettings,
   parseBackup,
-  phraseSetsForLocale,
   saveSettings,
-  withPhraseSetsForLocale,
   type Settings,
 } from '../settings'
+import { editablePhrases, treeFor } from '../panelTree'
+import { serializeMasumel, type MasumelDoc } from '../masumel'
+import { parsePanelsYaml } from '../panelFile'
+import { LEGACY_GROUPS, standardPhrases, treeWith } from './panelKit'
 import indexHtml from '../../../index.html?raw'
 
 afterEach(() => {
@@ -180,8 +169,7 @@ describe('B7: index.html の事前スクリプトとの一致', () => {
     }
     // 実際の文書順を再現する: スクリプトより後ろに meta があれば、その時点ではまだ
     // 解析されていないので querySelector は見つけられない(round 2 N1 の回帰防止)
-    const metaBeforeScript =
-      indexHtml.indexOf('name="description"') < indexHtml.indexOf('<script>')
+    const metaBeforeScript = indexHtml.indexOf('name="description"') < indexHtml.indexOf('<script>')
     const doc = {
       documentElement,
       title: 'Libra - ベッドサイドコミュニケーション',
@@ -372,19 +360,22 @@ describe('E15-E19: 辞書の健全性', () => {
 })
 
 describe('E20: 英語で組み立てた画面に日本語が漏れない', () => {
-  const populatedSets: PhraseSets = Object.fromEntries(
-    PHRASE_GROUPS.map((group) => [
-      group,
-      [{ id: 'custom-1', label: 'Custom label', text: 'Custom text.' } satisfies Phrase],
-    ]),
+  const populatedTree = treeWith(
+    Object.fromEntries(
+      LEGACY_GROUPS.map((group) => [
+        group,
+        [{ id: 'custom-1', label: 'Custom label', text: 'Custom text.' }],
+      ]),
+    ),
+    'en',
   )
 
-  function collectVisibleText(phrases?: PhraseSets): string[] {
+  function collectVisibleText(tree?: MasumelDoc): string[] {
     const texts: string[] = []
     for (const id of PATIENT_SCREEN_IDS) {
-      texts.push(screenTitle(id), screenGuidance(id))
+      texts.push(screenTitle(id, tree), screenGuidance(id, tree))
       const items = buildMenu(id, {
-        phrases,
+        tree,
         morseEnabled: true,
         pain: { label: 'Chest', text: 'My chest hurts.' },
         letterRow: 0,
@@ -406,8 +397,8 @@ describe('E20: 英語で組み立てた画面に日本語が漏れない', () =>
 
   it('既定フレーズでも、介助者が英語で編集したフレーズでも漏れない', () => {
     setLocale('en')
-    for (const sets of [undefined, populatedSets]) {
-      const offenders = collectVisibleText(sets).filter((text) => JP_CHAR.test(text))
+    for (const tree of [undefined, populatedTree]) {
+      const offenders = collectVisibleText(tree).filter((text) => JP_CHAR.test(text))
       expect(offenders).toEqual([])
     }
   })
@@ -421,122 +412,47 @@ describe('E20: 英語で組み立てた画面に日本語が漏れない', () =>
 
 // ---- F. 言語別のフレーズ ----
 
-describe('F22: withPhraseSetsForLocale の鏡像', () => {
-  it('日本語を差し替えても phrasesEn は変わらない', () => {
-    const enSets: PhraseSets = { reply: [{ id: 'e', label: 'Wait', text: 'Wait.' }] }
-    const base: Settings = { ...DEFAULT_SETTINGS, phrases: {}, phrasesEn: enSets }
-    const next = withPhraseSetsForLocale(base, 'ja', {
-      reply: [{ id: 'j', label: 'まって', text: 'まって。' }],
-    })
-    expect(next.phrasesEn).toEqual(enSets)
-    expect(phraseSetsForLocale(next, 'ja').reply?.[0].label).toBe('まって')
-  })
-})
-
-describe('F23: phrasesFor の既定フレーズ(全グループ)', () => {
-  it('英語: id・順・tone・icon は既定のまま、label/text だけ辞書訳になる', () => {
-    setLocale('en')
-    for (const group of PHRASE_GROUPS) {
-      const actual = phrasesFor(group)
-      const expected = DEFAULT_PHRASES[group]
+describe('F23: 英語の標準ツリー(全画面)', () => {
+  it('英語: id・順・赤・icon は日本語と同じで、label/text だけ英語の辞書の訳になる', () => {
+    for (const group of LEGACY_GROUPS) {
+      const actual = standardPhrases(group, 'en')
+      const expected = standardPhrases(group, 'ja')
       expect(
         actual.map((p) => p.id),
         group,
       ).toEqual(expected.map((p) => p.id))
       actual.forEach((phrase, i) => {
-        expect(phrase.tone, `${group}/${phrase.id}`).toBe(expected[i].tone)
+        expect(phrase.urgent, `${group}/${phrase.id}`).toBe(expected[i].urgent)
         expect(phrase.icon, `${group}/${phrase.id}`).toBe(expected[i].icon)
-        // 期待値は tx()(検証対象)ではなく EN 辞書そのものから取る。英語の項目が欠けて
-        // tx が日本語へフォールバックしたら、この比較で落ちる
+        // 期待値は EN 辞書そのものから取る(英語の木と辞書の訳が食い違ったら落ちる)
         expect(phrase.label, `${group}/${phrase.id}`).toBe(EN[expected[i].label as keyof typeof EN])
         expect(phrase.text, `${group}/${phrase.id}`).toBe(EN[expected[i].text as keyof typeof EN])
       })
     }
   })
-
-  it('日本語: DEFAULT_PHRASES がそのまま返る', () => {
-    setLocale('ja')
-    for (const group of PHRASE_GROUPS) {
-      expect(phrasesFor(group), group).toBe(DEFAULT_PHRASES[group])
-    }
-  })
 })
 
-describe('F24: 編集済みフレーズの言語ごとの分離', () => {
+describe('F24: 保存したパネル定義の言語ごとの分離', () => {
   it('英語の編集は英語でだけ、日本語の編集は日本語でだけ見える', () => {
-    const settings: Settings = {
-      ...DEFAULT_SETTINGS,
-      phrases: { reply: [{ id: 'j', label: 'まって', text: 'まって。' }] },
-      phrasesEn: { reply: [{ id: 'e', label: 'Hold on', text: 'Hold on.' }] },
+    const saved = {
+      ja: treeWith({ reply: [{ id: 'j', label: 'まって', text: 'まって。' }] }, 'ja'),
+      en: treeWith({ reply: [{ id: 'e', label: 'Hold on', text: 'Hold on.' }] }, 'en'),
     }
-    expect(phrasesFor('reply', phraseSetsForLocale(settings, 'en'))).toEqual([
-      { id: 'e', label: 'Hold on', text: 'Hold on.' },
-    ])
-    expect(phrasesFor('reply', phraseSetsForLocale(settings, 'ja'))).toEqual([
-      { id: 'j', label: 'まって', text: 'まって。' },
-    ])
+    expect(editablePhrases(treeFor(saved, 'en'), 'reply').map((p) => p.label)).toEqual(['Hold on'])
+    expect(editablePhrases(treeFor(saved, 'ja'), 'reply').map((p) => p.label)).toEqual(['まって'])
   })
-})
 
-describe('F24b: screenItemCount / isOverItemLimit / メニュー構築への言語の引き回し(round 2 S1)', () => {
-  // 「はい」は日本語では予約語(使えない)だが、英語のまとまりでは通常の言葉として使える。
-  // 画面の言語(ambient)が日本語でも、英語の sets は英語の規則で数え・組まなければならない
-  const enSets: PhraseSets = {
-    reply: [
-      { id: 'a', label: 'はい', text: 'Yes, that is fine.' },
-      { id: 'b', label: 'Hold on', text: 'Hold on.' },
-      { id: 'c', label: 'Not sure', text: 'I am not sure.' },
-    ],
-  }
-
-  it('screenItemCount / isOverItemLimit は、渡された loc の規則で数える(ambient に引きずられない)', () => {
+  it('buildMenu は MenuOptions.locale と対になった木で組む(画面の言語に引きずられない)', () => {
     setLocale('ja')
-    // reply の固定項目は 6。英語では 3 件とも使えるので 9 件で目安(8)超過、日本語では
-    // 「はい」が落ちて 8 件で超過しない
-    expect(screenItemCount('reply', enSets, 'en')).toBe(9)
-    expect(isOverItemLimit('reply', enSets, 'en')).toBe(true)
-    expect(screenItemCount('reply', enSets, 'ja')).toBe(8)
-    expect(isOverItemLimit('reply', enSets, 'ja')).toBe(false)
-  })
-
-  it('buildMenu は HomeMenuOptions.locale と対になった sets で組む', () => {
-    setLocale('ja')
-    const enLabels = buildMenu('reply', { phrases: enSets, locale: 'en' }).map((i) => i.label)
-    expect(enLabels).toContain('はい')
-    const jaLabels = buildMenu('reply', { phrases: enSets, locale: 'ja' }).map((i) => i.label)
-    expect(jaLabels).not.toContain('はい')
-  })
-})
-
-describe('F25: phrasesEn の壊れた値の丸め(phrases と同じ規則)', () => {
-  it('id の重複は後ろが落ち、label/text の無い項目は落ちる', () => {
-    const normalized = normalizeSettings({
-      phrasesEn: {
-        reply: [
-          { id: 'a', label: 'One', text: 'One.' },
-          { id: 'a', label: 'Dupe', text: 'Dupe.' },
-          { id: 'b', text: 'label が無い' },
-          { id: 'c', label: 'text が無い' },
-          'not-an-object',
-        ],
-      },
-    })
-    expect(normalized.phrasesEn.reply).toEqual([{ id: 'a', label: 'One', text: 'One.' }])
-  })
-
-  it('オブジェクトでない値は {} になり、未知のグループは落ちる', () => {
-    expect(normalizeSettings({ phrasesEn: 42 }).phrasesEn).toEqual({})
-    expect(normalizeSettings({ phrasesEn: 'x' }).phrasesEn).toEqual({})
-    const normalized = normalizePhraseSets({
-      unknownGroup: [{ id: 'a', label: 'One', text: 'One.' }],
-      reply: [{ id: 'a', label: 'One', text: 'One.' }],
-    })
-    expect(Object.keys(normalized)).toEqual(['reply'])
+    const enLabels = buildMenu('reply', { locale: 'en' }).map((i) => i.label)
+    expect(enLabels).toContain('Wait')
+    const jaLabels = buildMenu('reply', { locale: 'ja' }).map((i) => i.label)
+    expect(jaLabels).toContain('待って')
   })
 })
 
 describe('F26: phraseProblem の言語ごとの予約語', () => {
-  const phrase = (label: string): Phrase => ({ id: 'x', label, text: 'Some text.' })
+  const phrase = (label: string) => ({ label, text: 'Some text.' })
 
   it('英語のまとまり: Back / Yes / No と emergency を含むラベルは作れない', () => {
     setLocale('en')
@@ -551,24 +467,22 @@ describe('F26: phraseProblem の言語ごとの予約語', () => {
   it('日本語のまとまり: 英語の予約語は通るが、日本語の予約語は従来どおり作れない', () => {
     setLocale('ja')
     expect(phraseProblem(phrase('Back'), 'ja')).toBeNull()
-    expect(phraseProblem({ id: 'x', label: '戻る', text: 'もどります。' }, 'ja')).not.toBeNull()
-    expect(phraseProblem({ id: 'x', label: 'はい', text: 'はい。' }, 'ja')).not.toBeNull()
-    expect(phraseProblem({ id: 'x', label: 'いいえ', text: 'いいえ。' }, 'ja')).not.toBeNull()
+    expect(phraseProblem({ label: '戻る', text: 'もどります。' }, 'ja')).not.toBeNull()
+    expect(phraseProblem({ label: 'はい', text: 'はい。' }, 'ja')).not.toBeNull()
+    expect(phraseProblem({ label: 'いいえ', text: 'いいえ。' }, 'ja')).not.toBeNull()
   })
 
   it('判定は画面の言語ではなく、まとまりの言語で決まる', () => {
     // 画面が英語でも、日本語のまとまりの 'Back' は有効なまま
     setLocale('en')
     expect(phraseProblem(phrase('Back'), 'ja')).toBeNull()
-    expect(phraseProblem({ id: 'x', label: 'はい', text: 'はい。' }, 'ja')).not.toBeNull()
+    expect(phraseProblem({ label: 'はい', text: 'はい。' }, 'ja')).not.toBeNull()
     // 画面が日本語でも、英語のまとまりの「はい」は日本の予約語で弾かれない
     setLocale('ja')
-    expect(phraseProblem({ id: 'x', label: 'はい', text: 'はい。' }, 'en')).toBeNull()
+    expect(phraseProblem({ label: 'はい', text: 'はい。' }, 'en')).toBeNull()
     expect(phraseProblem(phrase('Back'), 'en')).not.toBeNull()
     // 英語のまとまりでは、英語の緊急文と同じ文も弾く
-    expect(
-      phraseProblem({ id: 'x', label: 'Call', text: 'Emergency. Please come.' }, 'en'),
-    ).not.toBeNull()
+    expect(phraseProblem({ label: 'Call', text: 'Emergency. Please come.' }, 'en')).not.toBeNull()
   })
 })
 
@@ -624,23 +538,20 @@ describe('G28: バックアップに紛れた locale', () => {
   })
 })
 
-describe('G29: phrasesEn の書き出しと往復', () => {
-  it('書き出しに phrasesEn がそのまま入り、取り込みで英語の編集が戻り、言語は取り込み側のまま', () => {
-    const phrasesEn: PhraseSets = {
-      reply: [{ id: 'e', label: 'Hold on', text: 'Hold on.' }],
-      greetings: [{ id: 'g', label: 'Thanks', text: 'Thank you.' }],
-    }
-    const exporter: Settings = { ...DEFAULT_SETTINGS, locale: 'ja', phrasesEn }
-    const json = exportSettingsJson(exporter)
-    expect(JSON.parse(json).phrasesEn).toEqual(phrasesEn)
-
-    const importer: Settings = { ...DEFAULT_SETTINGS, locale: 'en' }
-    const result = parseBackup(json, importer)
+describe('G29: 英語のパネル定義の書き出しと往復(Issue #239 段 2)', () => {
+  it('英語のパネル定義は YAML に書き出して読み戻すと同じになり、設定の書き出しには入らない', async () => {
+    const doc = treeWith(
+      {
+        reply: [{ id: 'e', label: 'Hold on', text: 'Hold on.' }],
+        greetings: [{ id: 'g', label: 'Thanks', text: 'Thank you.' }],
+      },
+      'en',
+    )
+    const result = await parsePanelsYaml(serializeMasumel(doc))
     expect(result.ok).toBe(true)
-    if (result.ok) {
-      expect(result.settings.phrasesEn).toEqual(phrasesEn)
-      expect(result.settings.locale).toBe('en')
-    }
+    if (result.ok) expect(result.check.doc).toEqual(doc)
+    const json = JSON.parse(exportSettingsJson({ ...DEFAULT_SETTINGS, locale: 'ja' }))
+    expect(json).not.toHaveProperty('phrasesEn')
   })
 })
 

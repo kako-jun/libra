@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library'
 import { createSignal } from 'solid-js'
 import { DataSection, RELOAD_DELAY_MS } from '../DataSection'
+import { serializeMasumel, type MasumelDoc } from '../lib/masumel'
+import { standardTree, withEditablePhrases } from '../lib/panelTree'
 import {
   BACKUP_MAX_BYTES,
   DEFAULT_SETTINGS,
@@ -75,7 +77,9 @@ describe('DataSection: 画面', () => {
   it('貼り付け欄が無く、含まれる・含まれないもの、手順、プライバシーの注意が出る', () => {
     const { container } = setup()
     expect(container.querySelector('textarea')).toBeNull()
-    expect(container.querySelector('.data-included')?.textContent).toContain('定型文')
+    // 言葉(パネル定義)は設定のファイルに入らない。別のファイル(Issue #239 段 2)
+    expect(container.querySelector('.data-included')?.textContent).not.toContain('定型文')
+    expect(container.querySelector('.data-excluded')?.textContent).toContain('パネル（言葉と画面）')
     expect(container.querySelector('.data-included')?.textContent).toContain('スキャンの速さ')
     expect(container.querySelector('.data-included')?.textContent).toContain('モールス')
     expect(container.querySelector('.data-excluded')?.textContent).toContain('好きな画像')
@@ -98,7 +102,9 @@ describe('DataSection: 書き出し', () => {
     })
     URL.revokeObjectURL = vi.fn()
     let downloadName = ''
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
       downloadName = this.download
     })
     const { button, status } = setup()
@@ -231,27 +237,191 @@ describe('DataSection: 取り込み', () => {
   const failures: [string, string | Blob, string][] = [
     ['空のファイル', '', '空です'],
     ['JSONでない', '{not json', '読めませんでした'],
-    ['別アプリ形式', JSON.stringify({ app: 'esuna', version: 1, data: {} }), 'このアプリで保存したファイルではありません'],
+    [
+      '別アプリ形式',
+      JSON.stringify({ app: 'esuna', version: 1, data: {} }),
+      'このアプリで保存したファイルではありません',
+    ],
     ['版違い', json({ version: 2 }).replace('"version":1', '"version":2'), '対応していません'],
     ['範囲外の値', json({ intervalMs: 99999 }), '正しくありません'],
     ['型違いの値', json({ theme: 5 }), '正しくありません'],
   ]
-  it.each(failures)('失敗(%s)は理由別の文を出し、確認を出さず何も変えない', async (_name, content, message) => {
-    const { choose, status, container, applied } = setup()
-    await choose(content)
-    expect(status().textContent).toContain(message)
-    expect(status().classList.contains('warn')).toBe(true)
-    // 失敗の文へフォーカスを移す(固定フッターの下に隠れない位置へ寄せる)
-    await Promise.resolve()
-    expect(document.activeElement).toBe(status())
-    expect(container.querySelector('.data-confirm')).toBeNull()
-    expect(applied.length).toBe(0)
-  })
+  it.each(failures)(
+    '失敗(%s)は理由別の文を出し、確認を出さず何も変えない',
+    async (_name, content, message) => {
+      const { choose, status, container, applied } = setup()
+      await choose(content)
+      expect(status().textContent).toContain(message)
+      expect(status().classList.contains('warn')).toBe(true)
+      // 失敗の文へフォーカスを移す(固定フッターの下に隠れない位置へ寄せる)
+      await Promise.resolve()
+      expect(document.activeElement).toBe(status())
+      expect(container.querySelector('.data-confirm')).toBeNull()
+      expect(applied.length).toBe(0)
+    },
+  )
 
   it('大きすぎるファイルは読まずに断る', async () => {
     const { choose, status, applied } = setup()
     await choose(new Blob([new Uint8Array(BACKUP_MAX_BYTES + 1)]))
     expect(status().textContent).toContain('大きすぎます')
     expect(applied.length).toBe(0)
+  })
+})
+
+// ---- パネル(言葉と画面。Issue #239 段 2) ----
+
+function setupPanels(options: { applyOk?: boolean } = {}) {
+  const reload = vi.fn()
+  const applied: { loc: string; doc: MasumelDoc }[] = []
+  const utils = render(() => (
+    <DataSection
+      settings={NOW}
+      applySettings={() => true}
+      panelTree={standardTree('ja')}
+      panelLocale="ja"
+      applyPanels={(loc, doc) => {
+        if (options.applyOk === false) return false
+        applied.push({ loc, doc })
+        return true
+      }}
+      reload={reload}
+    />
+  ))
+  const input = utils.container.querySelector('.panels-file-input') as HTMLInputElement
+  const button = (text: string) =>
+    [...utils.container.querySelectorAll('.panels-data button')].find((b) =>
+      b.textContent?.includes(text),
+    ) as HTMLButtonElement | undefined
+  const status = () => utils.container.querySelector('#panels-status') as HTMLElement
+  const issues = () =>
+    [...utils.container.querySelectorAll('.panels-issues li')].map((li) => li.textContent ?? '')
+  const choose = async (content: string, name = 'libra-panels-ja-2026-12-23.yaml') => {
+    const blob = new Blob([content])
+    const file = new File([blob], name, { type: 'application/yaml' })
+    if (typeof file.text !== 'function') {
+      Object.defineProperty(file, 'text', {
+        value: () =>
+          new Promise<string>((resolve) => {
+            const reader = new FileReader()
+            reader.onload = () => resolve(String(reader.result))
+            reader.readAsText(blob)
+          }),
+      })
+    }
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    fireEvent.change(input)
+    await waitFor(() => expect(status().textContent).not.toBe(''))
+  }
+  return { ...utils, input, button, status, issues, choose, reload, applied }
+}
+
+describe('DataSection: パネル', () => {
+  it('設定とは別の欄に、パネルの保存・取り込みのボタンと、2 つのファイルの手順が出る', () => {
+    const { container, button } = setupPanels()
+    expect(container.querySelector('.panels-data')).not.toBeNull()
+    expect(button('パネルのファイルを保存')).toBeDefined()
+    expect(button('パネルのファイルを選ぶ')).toBeDefined()
+    expect(container.querySelector('.data-steps-move')?.textContent).toContain('2 つとも保存')
+  })
+
+  it('今の言語のパネル定義を、YAML のファイルとして保存する', async () => {
+    let blob: Blob | undefined
+    URL.createObjectURL = vi.fn((b: Blob) => {
+      blob = b
+      return 'blob:x'
+    })
+    URL.revokeObjectURL = vi.fn()
+    let downloadName = ''
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloadName = this.download
+    })
+    const { button, status } = setupPanels()
+    fireEvent.click(button('パネルのファイルを保存') as HTMLButtonElement)
+    expect(downloadName).toMatch(/^libra-panels-ja-\d{4}-\d{2}-\d{2}\.yaml$/)
+    expect(status().textContent).toContain(downloadName)
+    const text = await new Promise<string>((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.readAsText(blob as Blob)
+    })
+    expect(text).toBe(serializeMasumel(standardTree('ja')))
+  })
+
+  it('正しいファイルは確認を出し、「はい」でその言語の分として保存して 1.5 秒後に読み直す', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const doc = withEditablePhrases(standardTree('ja'), 'requestsMore2', [
+      { type: 'phrase', id: 'water', label: '水', text: '水がほしいです。' },
+    ])
+    const { choose, button, status, applied, reload, container } = setupPanels()
+    await choose(serializeMasumel(doc))
+    expect(container.querySelector('.panels-confirm')).not.toBeNull()
+    expect(status().textContent).toContain('日本語のパネル')
+    expect(applied).toEqual([])
+    fireEvent.click(button('はい、取り込む') as HTMLButtonElement)
+    expect(applied).toEqual([{ loc: 'ja', doc }])
+    expect(status().textContent).toContain('取り込みました')
+    vi.advanceTimersByTime(RELOAD_DELAY_MS)
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('検査でエラーのあるファイルは、確認を出さず、どこがなぜ駄目かを並べ、今のパネルを変えない', async () => {
+    const broken = serializeMasumel(standardTree('ja'))
+      .replace('to: requestsMore,', 'to: nowhere,')
+      .replace('type: phrase, id: quiet,', 'type: phrse, id: quiet,')
+    const { choose, status, issues, applied, container } = setupPanels()
+    await choose(broken)
+    expect(container.querySelector('.panels-confirm')).toBeNull()
+    expect(status().textContent).toContain('このファイルは取り込めません')
+    expect(issues()).toEqual(
+      expect.arrayContaining([
+        '画面『要望』（requests）の 6 番目のパネル: 行き先の画面 nowhere が、このファイルにありません。',
+        expect.stringContaining('パネルの種類 phrse は、ありません。'),
+      ]),
+    )
+    expect(applied).toEqual([])
+  })
+
+  it('YAML として読めないファイルは、行番号を出して断る。空・別のアプリのファイルも断る', async () => {
+    const { choose, status, applied } = setupPanels()
+    await choose('format: masumel/1\nscreens:\n  - id: home\n   title: x\n')
+    expect(status().textContent).toMatch(/YAML として読めませんでした。\d+ 行目/)
+    await choose('   ')
+    await waitFor(() => expect(status().textContent).toContain('空です'))
+    await choose(
+      serializeMasumel({ ...standardTree('ja'), app: 'esuna', base: 'esuna-standard/1' }),
+    )
+    await waitFor(() => expect(status().textContent).toContain('取り込めません'))
+    expect(applied).toEqual([])
+  })
+
+  it('警告だけのファイルは、確認の前に警告を並べ、「いいえ」なら何も変えない', async () => {
+    const text = serializeMasumel(standardTree('ja')).replace('icon: toilet', 'icon: toilet-big')
+    const { choose, issues, button, applied, status } = setupPanels()
+    await choose(text)
+    expect(issues()).toEqual([
+      '画面『要望』（requests）の 3 番目のパネル: 絵の名前 toilet-big を、このアプリは知りません。絵を付けずに出します。',
+    ])
+    fireEvent.click(button('いいえ、やめる') as HTMLButtonElement)
+    expect(applied).toEqual([])
+    expect(status().textContent).toContain('今のパネルは変わっていません')
+  })
+
+  it('英語のパネルのファイルは、英語の分として取り込む', async () => {
+    const { choose, button, applied, status } = setupPanels()
+    await choose(serializeMasumel(standardTree('en')))
+    expect(status().textContent).toContain('Englishのパネル')
+    fireEvent.click(button('はい、取り込む') as HTMLButtonElement)
+    expect(applied.map((a) => a.loc)).toEqual(['en'])
+  })
+
+  it('保存できなければ、今のパネルは変わらず、読み直さない', async () => {
+    const { choose, button, status, reload } = setupPanels({ applyOk: false })
+    await choose(serializeMasumel(standardTree('ja')))
+    fireEvent.click(button('はい、取り込む') as HTMLButtonElement)
+    expect(status().textContent).toContain('保存できませんでした')
+    expect(reload).not.toHaveBeenCalled()
   })
 })

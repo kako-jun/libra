@@ -24,7 +24,8 @@ import phraseEditorSrc from '../PhraseEditor.tsx?raw'
 import { chooseRadio } from './appTestKit'
 import PhraseEditor from '../PhraseEditor'
 import { OFFLINE_READY_LABELS, WAKE_LOCK_LABELS } from '../App'
-import { DEFAULT_SETTINGS, type Settings } from '../lib/settings'
+import { createSignal } from 'solid-js'
+import { DEFAULT_PHRASES, treeWith } from '../lib/__tests__/panelKit'
 
 const KUTEN_END = /。$/
 const PUNCT_END = /[。、．，.,！!？?]$/
@@ -139,41 +140,40 @@ export function jsxViolations(findings: JsxFinding[]): string[] {
     .map((f) => `${f.file} <${f.tag}> ${f.kind}: 「${f.text}」`)
 }
 
-const editorSettings = (phrases: Settings['phrases']): Settings => ({
-  ...DEFAULT_SETTINGS,
-  phrases,
-})
-
 describe('Issue #46 PhraseEditor の注意書きは全て句点で終わる(描画)', () => {
-  const seven = Array.from({ length: 7 }, (_, i) => ({
-    id: `c${i}`,
-    label: `項目${i}`,
-    text: `項目${i}です。`,
-  }))
-
-  it('痛い場所: 説明・「痛いです」なしの注意・項目数超過の警告・表示されない理由が全て「。」', () => {
+  it('痛い場所: 説明・「痛いです」なしの注意・いっぱいの注意・表示されない理由が全て「。」', () => {
+    const [tree, setTree] = createSignal(
+      treeWith({
+        painLeg: [
+          ...DEFAULT_PHRASES.painLeg.slice(0, 4),
+          { id: 'nopain', label: '手', text: 'その他の場所です。' }, // 「痛いです」なし → 注意
+          { id: 'reserved', label: 'はい。', text: 'x。' }, // 予約ラベル → 理由
+        ],
+      }),
+    )
     const { container } = render(() => (
       <PhraseEditor
-        settings={editorSettings({
-          painLocation: [
-            ...seven,
-            { id: 'nopain', label: '手', text: 'その他の場所です。' }, // 「痛いです」なし → 注意
-            { id: 'empty', label: '', text: '' }, // 空 → 表示されない理由
-            { id: 'reserved', label: 'はい。', text: 'x。' }, // 予約ラベル → 理由
-          ],
-        })}
-        updateSettings={() => {}}
+        tree={tree()}
+        locale="ja"
+        replaceTree={(doc) => {
+          setTree(doc)
+          return true
+        }}
       />
     ))
-    chooseRadio(container, '不快 › 痛い')
+    chooseRadio(container, '不快 › 痛い › 脚・足')
+    // 1 行目のラベルを空にする → 表示されない理由(編集している間だけ一覧に残る)
+    const first = container.querySelector('.phrase-row label:first-child input') as HTMLInputElement
+    fireEvent.input(first, { target: { value: '' } })
     const lines = Array.from(container.querySelectorAll('.phrase-note, .caregiver-status')).map(
       (e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim(),
     )
-    // 説明 + 注意 + 警告 + 理由2件
+    // 説明 + 注意 + いっぱい + 理由2件
     expect(lines.length).toBeGreaterThanOrEqual(5)
     for (const l of lines) expect(KUTEN_END.test(l), l).toBe(true)
     // 新しい composePainText の挙動(句点の前に入る)と注意書きが矛盾しない
     expect(lines.join('\n')).toContain('句点で終わる')
+    expect(lines.join('\n')).toContain('この画面はいっぱいです。')
     cleanup()
   })
 })

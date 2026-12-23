@@ -16,7 +16,6 @@ import {
   type Settings,
   type SettingsSection,
 } from '../settings'
-import { PHRASES_VERSION } from '../phrases'
 
 describe('normalizeSettings', () => {
   it('すべて正常値なら変更せず通過する', () => {
@@ -32,9 +31,6 @@ describe('normalizeSettings', () => {
       fontSize: 'large',
       highContrast: true,
       theme: 'dark',
-      phrases: {},
-      phrasesEn: {},
-      phrasesVersion: 1,
       hapticsEnabled: false,
       hapticsStrength: 'strong',
       scanSignalMode: 'vibration',
@@ -286,21 +282,32 @@ describe('saveSettings', () => {
     })
   })
 
-  describe('Issue #8: フレーズの保存と書き出し・取り込み', () => {
-    it('フレーズを保存して再読み込みで保持する', () => {
-      const phrases = {
-        moodRequest: [{ id: 'custom-1', label: 'テレビ', text: 'テレビを見たいです' }],
-      }
-      saveSettings({ ...DEFAULT_SETTINGS, phrases })
-      expect(loadSettings().phrases).toEqual(phrases)
+  describe('Issue #8: 設定の書き出し・取り込み', () => {
+    it('段 2 より前の言葉(phrases・phrasesEn・phrasesVersion)は、設定に読み込まない(Issue #239 段 2)', () => {
+      window.localStorage.setItem(
+        'libra',
+        JSON.stringify({
+          intervalMs: 2500,
+          phrases: {
+            moodRequest: [{ id: 'custom-1', label: 'テレビ', text: 'テレビを見たいです' }],
+          },
+          phrasesEn: {},
+          phrasesVersion: 1,
+        }),
+      )
+      const loaded = loadSettings() as unknown as Record<string, unknown>
+      expect(loaded.intervalMs).toBe(2500)
+      expect(loaded).not.toHaveProperty('phrases')
+      expect(loaded).not.toHaveProperty('phrasesEn')
+      expect(loaded).not.toHaveProperty('phrasesVersion')
+      // 書き出しにも入らない(言葉はパネル定義の別のファイル)
+      const exported = JSON.parse(exportSettingsJson(loadSettings()))
+      expect(exported).not.toHaveProperty('phrases')
+      expect(exported).not.toHaveProperty('phrasesVersion')
     })
 
     it('書き出した JSON を取り込むと同じ設定に戻る', () => {
-      const settings = {
-        ...DEFAULT_SETTINGS,
-        intervalMs: 2500,
-        phrases: { painLocation: [{ id: 'custom-1', label: '首', text: '首が痛いです' }] },
-      }
+      const settings = { ...DEFAULT_SETTINGS, intervalMs: 2500 }
       expect(parseSettingsJson(exportSettingsJson(settings))).toEqual(settings)
     })
 
@@ -358,7 +365,6 @@ describe('saveSettings', () => {
         ...DEFAULT_SETTINGS,
         intervalMs: 3000,
         debounceMs: 1200,
-        phrases: { painLocation: [{ id: 'c1', label: '首', text: '首が痛いです' }] },
       }
       const next = parseSettingsJson(
         JSON.stringify({ app: 'libra', version: 1, headHoldMultiplier: 4 }),
@@ -367,7 +373,6 @@ describe('saveSettings', () => {
       expect(next?.headHoldMultiplier).toBe(4) // 取り込んだ値
       expect(next?.intervalMs).toBe(3000) // 無い項目は今の値
       expect(next?.debounceMs).toBe(1200)
-      expect(next?.phrases).toEqual(current.phrases) // フレーズが無ければ今のフレーズを残す
     })
 
     it('範囲外・型違いの項目が 1 つでもあれば、全体を取り込まない(invalid)', () => {
@@ -379,10 +384,6 @@ describe('saveSettings', () => {
         { scanSignalMode: true },
         { theme: 'neon' },
         { morseDashMs: 10 },
-        { phrases: [] },
-        { phrases: { painLocation: 'x' } },
-        { phrases: { painLocation: [{ id: 'a' }] } },
-        { phrasesVersion: 'x' },
       ]
       for (const extra of bad) {
         const text = JSON.stringify({ app: 'libra', version: 1, headHoldMultiplier: 4, ...extra })
@@ -499,97 +500,20 @@ describe('saveSettings', () => {
       expect(back.ok && back.settings.morseWordGapMs).toBe(3500)
     })
 
-    describe('M2: 編集途中のフレーズを書き出しても、同じファイルを取り込める', () => {
-      const long = 'あ'.repeat(200)
-      const cases: [string, unknown[]][] = [
-        ['空ラベル(text あり)', [{ id: 'a', label: '', text: '水がほしい' }]],
-        ['ラベルも text も空', [{ id: 'a', label: '', text: '' }]],
-        ['ラベル 200 文字', [{ id: 'a', label: long, text: 'x' }]],
-        ['空白だけ', [{ id: 'a', label: '   ', text: '  ' }]],
-        [
-          '60 件超',
-          Array.from({ length: 70 }, (_, i) => ({ id: `p${i}`, label: `l${i}`, text: `t${i}` })),
-        ],
-        [
-          '同一内容の重複',
-          [
-            { id: 'a', label: '水', text: '水がほしい' },
-            { id: 'a', label: '水', text: '水がほしい' },
-          ],
-        ],
-        ['空配列', []],
-      ]
-      it.each(cases)('%s', (_name, list) => {
-        const settings = {
-          ...DEFAULT_SETTINGS,
-          phrases: { painLocation: list },
-        } as unknown as Settings
-        const result = parseBackup(exportSettingsJson(settings))
-        expect(result.ok).toBe(true)
-        // ファイルの中身は、リロード後にアプリが実際に使う内容(正規化後)と一致する
-        const exported = JSON.parse(exportSettingsJson(settings))
-        expect(exported.phrases).toEqual(normalizeSettings(settings).phrases)
-        if (result.ok) expect(result.settings.phrases).toEqual(normalizeSettings(settings).phrases)
+    it('段 2 より前の書き出しファイル(phrases を含む)は、設定だけを取り込み、言葉は読まない', () => {
+      const text = JSON.stringify({
+        app: 'libra',
+        version: 1,
+        intervalMs: 2500,
+        phrases: { moodRequest: [{ id: 'c2', label: 'テレビ', text: 'テレビ' }] },
+        phrasesVersion: 1,
       })
-
-      it('未知のグループは invalid。アプリが書き出す全グループ名は受け入れる', () => {
-        const unknown = JSON.stringify({ app: 'libra', version: 1, phrases: { foo: [1] } })
-        expect(parseBackup(unknown)).toEqual({ ok: false, reason: 'invalid' })
-        // 全グループ = PHRASE_GROUPS の 8 件(#203 段階 3 で reply / replyMore / replyMore2 が増えた)
-        const all = {
-          reply: [],
-          replyMore: [],
-          replyMore2: [],
-          feelings: [],
-          discomfort: [],
-          painLocation: [],
-          discomfortOther: [],
-          moodRequest: [],
-        }
-        const text = JSON.stringify({ app: 'libra', version: 1, phrases: all })
-        expect(parseBackup(text).ok).toBe(true)
-      })
-
-      it('TC-11: parseBackup は全 8 グループのバックアップを受け入れる(#203 段階 3)', () => {
-        const one = (id: string) => [{ id, label: 'x', text: 'x。' }]
-        const phrases = {
-          reply: one('r1'),
-          replyMore: one('r2'),
-          replyMore2: one('r3'),
-          feelings: one('f1'),
-          discomfort: one('d1'),
-          painLocation: one('p1'),
-          discomfortOther: one('d2'),
-          moodRequest: one('m1'),
-        }
-        const text = JSON.stringify({ app: 'libra', version: 1, phrases })
-        const result = parseBackup(text)
-        expect(result.ok).toBe(true)
-        if (result.ok) {
-          expect(Object.keys(result.settings.phrases).sort()).toEqual(Object.keys(phrases).sort())
-        }
-      })
-
-      it('TC-11: 段階 3 以前のバックアップ(旧 5 グループだけ)も受け入れる', () => {
-        const all = {
-          feelings: [],
-          discomfort: [],
-          painLocation: [],
-          discomfortOther: [],
-          moodRequest: [],
-        }
-        const text = JSON.stringify({ app: 'libra', version: 1, phrases: all })
-        expect(parseBackup(text).ok).toBe(true)
-      })
-
-      it('TC-11: 旧グループ名 comfort を含むバックアップは invalid', () => {
-        const text = JSON.stringify({
-          app: 'libra',
-          version: 1,
-          phrases: { comfort: [] },
-        })
-        expect(parseBackup(text)).toEqual({ ok: false, reason: 'invalid' })
-      })
+      const result = parseBackup(text)
+      expect(result.ok).toBe(true)
+      if (result.ok) {
+        expect(result.settings.intervalMs).toBe(2500)
+        expect(result.settings).not.toHaveProperty('phrases')
+      }
     })
 
     it('ファイル名は libra-年-月-日.json', () => {
@@ -603,22 +527,6 @@ describe('saveSettings', () => {
       expect(saveSettings(DEFAULT_SETTINGS)).toBe(false)
       spy.mockRestore()
       expect(saveSettings(DEFAULT_SETTINGS)).toBe(true)
-    })
-
-    it('書き出しの phrases があればそれで置き換える', () => {
-      const current = {
-        ...DEFAULT_SETTINGS,
-        phrases: { painLocation: [{ id: 'c1', label: '首', text: '首が痛いです' }] },
-      }
-      const next = parseSettingsJson(
-        JSON.stringify({
-          app: 'libra',
-          version: 1,
-          phrases: { moodRequest: [{ id: 'c2', label: 'テレビ', text: 'テレビ' }] },
-        }),
-        current,
-      )
-      expect(Object.keys(next?.phrases ?? {})).toEqual(['moodRequest'])
     })
   })
 
@@ -713,34 +621,12 @@ describe('saveSettings', () => {
   })
 })
 
-describe('#77: 旧い tone(positive / calm)を含む設定', () => {
-  const legacy = {
-    moodRequest: [
-      { id: 'a', label: 'あ', text: 'あ。', tone: 'positive' },
-      { id: 'b', label: 'い', text: 'い。', tone: 'calm' },
-    ],
-  }
-
-  it('書き出し JSON の取り込みは失敗せず、tone は neutral(なし)になる', () => {
-    const text = JSON.stringify({ app: 'libra', version: 1, phrases: legacy })
-    const result = parseSettingsJson(text)
-    expect(result).not.toBeNull()
-    expect(result?.phrases.moodRequest?.map((p) => p.tone)).toEqual([undefined, undefined])
-  })
-
-  it('localStorage の旧い保存値も読み込めて neutral になる', () => {
-    localStorage.setItem('libra', JSON.stringify({ phrases: legacy }))
-    const loaded = loadSettings()
-    expect(loaded.phrases.moodRequest).toHaveLength(2)
-    expect(loaded.phrases.moodRequest?.every((p) => p.tone === undefined)).toBe(true)
-  })
-})
-
 // Issue #117: タブごとの「初期値に戻す」。戻す対象は SETTINGS_SECTION_KEYS が正本。
 //
 // 観点
 //   分割性     | 全ての設定キーが、ちょうど 1 つのまとまりに属する(漏れると「どのタブでも戻せない設定」、重複すると「別のタブの設定まで戻る」)
-//   まとまり   | 介助者メニューのタブと同じ 5 つ(scan / input / feedback / display / phrases)。使用準備・データ・このアプリは持たない
+//   まとまり   | 介助者メニューのタブのうち設定を持つ 4 つ(scan / input / feedback / display)。フレーズタブの初期値に戻すは
+//               パネル定義を標準ツリーに戻す(Issue #239 段 2。設定のまとまりではない)。使用準備・データ・このアプリは持たない
 //   戻す範囲   | 指定したまとまりのキーだけが初期値になり、ほかは 1 つも変わらない
 //   副作用なし | 渡した設定オブジェクトを書き換えない・保存しない
 describe('Issue #117: resetSettingsSection(タブごとに初期値へ戻す)', () => {
@@ -764,9 +650,6 @@ describe('Issue #117: resetSettingsSection(タブごとに初期値へ戻す)', 
     fontSize: 'xlarge',
     theme: 'dark',
     highContrast: true,
-    phrases: { moodRequest: [{ id: 'x', label: 'えっくす', text: 'えっくす。' }] },
-    phrasesEn: { moodRequest: [{ id: 'x', label: 'ecks', text: 'ecks.' }] },
-    phrasesVersion: 0,
     locale: 'en',
   }
   const SECTIONS = Object.keys(SETTINGS_SECTION_KEYS) as SettingsSection[]
@@ -778,8 +661,8 @@ describe('Issue #117: resetSettingsSection(タブごとに初期値へ戻す)', 
     }
   })
 
-  it('まとまりは、初期値に戻せる 5 つのタブと同じ', () => {
-    expect(SECTIONS).toEqual(['scan', 'input', 'feedback', 'display', 'phrases'])
+  it('まとまりは、設定を初期値に戻せる 4 つのタブと同じ', () => {
+    expect(SECTIONS).toEqual(['scan', 'input', 'feedback', 'display'])
   })
 
   it('全ての設定キーが、ちょうど 1 つのまとまりに属する(漏れ・重複なし)', () => {
@@ -809,12 +692,9 @@ describe('Issue #117: resetSettingsSection(タブごとに初期値へ戻す)', 
     expect([...SETTINGS_SECTION_KEYS.display].sort()).toEqual(
       ['fontSize', 'theme', 'highContrast', 'locale'].sort(),
     )
-    expect([...SETTINGS_SECTION_KEYS.phrases].sort()).toEqual(
-      ['phrases', 'phrasesEn', 'phrasesVersion'].sort(),
-    )
   })
 
-  it.each(['scan', 'input', 'feedback', 'display', 'phrases'] as const)(
+  it.each(['scan', 'input', 'feedback', 'display'] as const)(
     '%s: そのまとまりのキーだけが初期値に戻り、ほかのキーは 1 つも変わらない',
     (section) => {
       const result = resetSettingsSection(customized, section)
@@ -857,10 +737,7 @@ describe('Issue #117: resetSettingsSection(タブごとに初期値へ戻す)', 
   it('戻したあとの設定は、正規化しても変わらない(範囲・不変条件を満たす)', () => {
     for (const section of SECTIONS) {
       const result = resetSettingsSection(customized, section)
-      // phrasesVersion が古い保存値は読み込み時に昇格されるので、フレーズ以外のまとまりでは対象外にする
-      const { phrases: _p, phrasesVersion: _v, ...rest } = normalizeSettings(result)
-      const { phrases: _p2, phrasesVersion: _v2, ...expected } = result
-      expect(rest, section).toEqual(expected)
+      expect(normalizeSettings(result), section).toEqual(result)
     }
   })
 

@@ -20,3 +20,10 @@ declare module '*.webp?inline' {
   const src: string
   export default src
 }
+
+/** Issue #239 段 2: 標準ツリーの YAML を、ビルドのときにデータへ変えて埋め込む(scripts/masumel-yaml-plugin.mjs)。
+ *  中身は検査(lib/masumel.ts)を通すまで信用しない */
+declare module '*.yaml' {
+  const data: unknown
+  export default data
+}

@@ -2951,11 +2951,27 @@ h1[data-fit='wrap'] {
 }
 
 .data-actions > .caregiver-action,
-.data-confirm > .caregiver-action {
+.data-confirm > .caregiver-action,
+.panels-confirm > .caregiver-action {
   flex: 1 1 14rem;
   min-height: 48px;
 }
 
-.data-file-input {
+.data-file-input,
+.panels-file-input {
   display: none;
+}
+
+/* Issue #239 段 2: データタブの「設定」と「パネル」の見出し。2 つのファイルを分けて保存することを示す */
+.data-heading {
+  margin: 8px 0 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.panels-data {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
 }

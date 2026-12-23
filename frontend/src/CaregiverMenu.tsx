@@ -10,7 +10,7 @@ import {
 } from './lib/settings'
 import { HAPTIC_STRENGTHS, SCAN_SIGNAL_MODES } from './lib/feedback'
 import { effectiveDashMs } from './lib/morse'
-import { PHRASE_GROUPS, phraseGroupLabel } from './lib/phrases'
+import type { MasumelDoc } from './lib/masumel'
 import { detectLocale, formatNumber, locale as localeSignal, t, tx, type Locale } from './lib/i18n'
 import {
   APP_RELEASE_DATE,
@@ -24,7 +24,7 @@ import type { OfflineReadyStatus } from './lib/offlineReady'
 import type { BehaviorNoteMap } from './lib/guidance'
 import type { InputTestState, PointerTestState } from './lib/inputTest'
 import { isCaregiverTabNavKey } from './lib/inputDispatch'
-import PhraseEditor from './PhraseEditor'
+import PhraseEditor, { phraseTargets } from './PhraseEditor'
 import { DataSection } from './DataSection'
 import RangeField from './RangeField'
 import ChoiceField from './ChoiceField'
@@ -139,6 +139,12 @@ export interface CaregiverMenuProps {
   updateSettings: (patch: Partial<Settings>) => void
   resetSection: (section: SettingsSection) => void
   replaceSettings: (next: Settings) => boolean
+  /** 表示言語のパネル定義(Issue #239 段 2。保存したものか標準ツリー) */
+  panelTree: Accessor<MasumelDoc>
+  /** その言語のパネル定義を保存して反映する。doc が null なら標準ツリーに戻す。保存できなければ false */
+  replacePanels: (loc: Locale, doc: MasumelDoc | null) => boolean
+  /** すべての言語のパネル定義を標準ツリーに戻す(フレーズタブの「初期値に戻す」) */
+  resetPanels: () => void
   behaviorNotes: Accessor<BehaviorNoteMap>
   wakeLockStatus: Accessor<WakeLockStatus>
   offlineReadyStatus: Accessor<OfflineReadyStatus>
@@ -769,14 +775,20 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
             aria-labelledby="caregiver-tab-phrases"
             tabindex="0"
           >
-            <PhraseEditor settings={props.settings()} updateSettings={props.updateSettings} />
+            <PhraseEditor
+              tree={props.panelTree()}
+              locale={localeSignal()}
+              replaceTree={(doc) => props.replacePanels(localeSignal(), doc)}
+            />
 
             <TabReset
               tabLabel={t('フレーズ')}
               targets={t('{groups} のフレーズ', {
-                groups: PHRASE_GROUPS.map((g) => phraseGroupLabel(g)).join(tx('、')),
+                groups: phraseTargets(props.panelTree())
+                  .map((node) => node.path)
+                  .join(tx('、')),
               })}
-              onReset={() => props.resetSection('phrases')}
+              onReset={props.resetPanels}
             />
           </div>
         </Show>
@@ -789,7 +801,13 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
             aria-labelledby="caregiver-tab-backup"
             tabindex="0"
           >
-            <DataSection settings={props.settings()} applySettings={props.replaceSettings} />
+            <DataSection
+              settings={props.settings()}
+              applySettings={props.replaceSettings}
+              panelTree={props.panelTree()}
+              panelLocale={localeSignal()}
+              applyPanels={props.replacePanels}
+            />
           </div>
         </Show>
 

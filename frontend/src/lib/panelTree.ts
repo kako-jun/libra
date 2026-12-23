@@ -1,0 +1,443 @@
+// libra のパネル定義(形式 masumel/1)の置き場(Issue #239 段 2)。
+// - 標準ツリー: docs/masumel/libra-standard.{ja,en}.yaml を同梱する(ビルドのときにデータへ変えて埋め込む。
+//   scripts/masumel-yaml-plugin.mjs)。画面の言葉と並びの正本はこの 2 つのファイルである
+// - 利用者のパネル定義: 設定(`libra`)とは別のキー `libra:panels` に、言語ごとに保存する。
+//   あればそれを使い、無ければ標準ツリーを使う。起動のたびに検査し、エラーがあれば標準ツリーで開く
+// - 検査の結果を、読める文にする(describeIssue)
+// - 今のフレーズ編集(PhraseEditor。段 5 で消す)が、画面の定型文だけを書き換えるための関数
+//
+// 画面の組み立て(固定マス・差し込む項目)は lib/menus.ts が行う。このモジュールは menus.ts を import しない。
+
+import standardJaData from '../../../docs/masumel/libra-standard.ja.yaml'
+import standardEnData from '../../../docs/masumel/libra-standard.en.yaml'
+import { LOCALES, t, type Locale } from './i18n'
+import { isTileIconKey } from './iconKeys'
+import {
+  LIBRA_RESERVED_NAMES,
+  checkMasumel,
+  type MasumelCheckOptions,
+  type MasumelCheckResult,
+  type MasumelDoc,
+  type MasumelIssue,
+  type PhrasePanel,
+  type ScreenDef,
+} from './masumel'
+
+/**
+ * 標準ツリー自身の名前と版。標準ツリーの base は自分の名前を書く。
+ * 版の上げ方: masumel の仕様 §12.2 のとおり、標準ツリーの中身(画面・パネル・文言・アイコン)を
+ * 変えたら版を上げる。上げないと、利用者のファイルの base と新しい標準ツリーの違いをアプリが
+ * 見分けられず、「標準に増えたパネル」(段 5)を示せない
+ */
+export const STANDARD_TREE_BASE = 'libra-standard/1'
+
+/** 利用者のパネル定義の保存キー(設定 `libra` とは別。設計 §4.8) */
+export const PANELS_STORAGE_KEY = 'libra:panels'
+
+/** ホームの「その他」の id。モールスの入口(設定で出る項目。仕様 7.2)を差し込む画面 */
+export const HOME_OTHER_SCREEN = 'homeOther'
+
+/**
+ * アプリが差し込む項目の数(8 マスの上限に数える)。ホームの「その他」には、モールスを使う設定のときだけ
+ * 入口が出る。設定を変えたあとも 8 マスを超えないよう、設定に依らず、いつも 1 マスを数える
+ * (仕様 §14 の未決「設定で差し込む項目と 8 マスの上限」への libra の扱い)
+ */
+export function insertedCells(screenId: string): number {
+  return screenId === HOME_OTHER_SCREEN ? 1 : 0
+}
+
+/**
+ * この版の libra が描く builtin の名前。`letters` は文字盤の入口(keyboard と同じ)として描く。
+ * ほかの名前は役割が固定マスやほかの入口と重なり、扱いが仕様 §14 で未決なので、警告して描かない(段 5 で決める)
+ */
+export const SUPPORTED_BUILTINS: readonly string[] = ['letters']
+
+/** 痛い場所の画面(標準ツリーの id)。フレーズ編集で足した言葉は、ここでは痛みの強さの段を通る */
+export const PAIN_SCREENS: readonly string[] = [
+  'painLocation',
+  'painHead',
+  'painBack',
+  'painBelly',
+  'painArm',
+  'painLeg',
+]
+
+/**
+ * フレーズ編集で変えられない定型文(画面 id → 定型文の id)。返事の 続けて・やめて・変えて は、
+ * はい・いいえ と同じく編集できない(#203 段階 3)。ファイルの上では普通の phrase で、
+ * 見分け方は仕様 §14 の未決(段 5 で決める)
+ */
+export const LOCKED_PHRASES: Readonly<Record<string, readonly string[]>> = {
+  reply: ['continue', 'stop', 'change'],
+}
+
+export const LIBRA_CHECK_OPTIONS: MasumelCheckOptions = {
+  app: 'libra',
+  locales: LOCALES,
+  standardBases: [STANDARD_TREE_BASE],
+  isKnownIcon: isTileIconKey,
+  insertedCells,
+}
+
+/** libra の検査。masumel の検査に、この版の libra だけの警告(描かない builtin)を足す */
+export function checkPanels(data: unknown): MasumelCheckResult {
+  const result = checkMasumel(data, LIBRA_CHECK_OPTIONS)
+  if (!result.doc) return result
+  const warnings = [...result.warnings]
+  result.doc.screens.forEach((screen, i) => {
+    screen.panels.forEach((panel, j) => {
+      if (panel.type !== 'builtin') return
+      if ((LIBRA_RESERVED_NAMES as readonly string[]).includes(panel.name)) return
+      if (SUPPORTED_BUILTINS.includes(panel.name)) return
+      warnings.push({
+        code: 'builtinUnsupported',
+        screen: { index: i + 1, id: screen.id, title: screen.title },
+        panel: j + 1,
+        detail: { name: panel.name },
+      })
+    })
+  })
+  return { ...result, warnings }
+}
+
+const standardData: Record<Locale, unknown> = { ja: standardJaData, en: standardEnData }
+const standardCache: Partial<Record<Locale, MasumelDoc>> = {}
+
+/** 言語ごとの標準ツリー。同梱のファイルも、ほかのファイルと同じ検査を通す(仕様 10.1) */
+export function standardTree(loc: Locale): MasumelDoc {
+  const cached = standardCache[loc]
+  if (cached) return cached
+  const result = checkPanels(standardData[loc])
+  if (!result.doc || result.doc.locale !== loc) {
+    // 同梱のファイルが壊れているのは作る側の誤り。単体テスト(panelTree.test.ts)で止める
+    throw new Error(`libra: standard tree (${loc}) is invalid`)
+  }
+  standardCache[loc] = result.doc
+  return result.doc
+}
+
+/** 端末に保存した、言語ごとの利用者のパネル定義 */
+export type SavedPanels = Partial<Record<Locale, MasumelDoc>>
+
+/**
+ * 保存したパネル定義を読む。言語ごとに検査し、エラーがあるもの・言語が合わないものは捨てる
+ * (その言語は標準ツリーで開く。仕様 10.2)。読めない・例外が出るときは空(全部標準ツリー)
+ */
+export function loadSavedPanels(): SavedPanels {
+  try {
+    const raw = window.localStorage.getItem(PANELS_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed: unknown = JSON.parse(raw)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
+    const saved: SavedPanels = {}
+    for (const loc of LOCALES) {
+      const data = (parsed as Record<string, unknown>)[loc]
+      if (data === undefined) continue
+      const result = checkPanels(data)
+      if (result.doc && result.doc.locale === loc) saved[loc] = result.doc
+    }
+    return saved
+  } catch {
+    return {}
+  }
+}
+
+/** 利用者のパネル定義を保存する。空なら保存キーを消す。保存できたら true(例外は握りつぶす) */
+export function saveSavedPanels(saved: SavedPanels): boolean {
+  try {
+    if (Object.keys(saved).length === 0) window.localStorage.removeItem(PANELS_STORAGE_KEY)
+    else window.localStorage.setItem(PANELS_STORAGE_KEY, JSON.stringify(saved))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** その言語で使うパネル定義。保存したものがあればそれ、無ければ標準ツリー */
+export function treeFor(saved: SavedPanels, loc: Locale): MasumelDoc {
+  return saved[loc] ?? standardTree(loc)
+}
+
+/** 画面を id で引く */
+export function findScreen(tree: MasumelDoc, id: string): ScreenDef | undefined {
+  return tree.screens.find((s) => s.id === id)
+}
+
+/**
+ * 画面の木の親(画面 id → その画面へ進む screen パネルを持つ画面の id)。
+ * ルートからたどり着ける画面だけを持つ(たどり着けない画面は使わない。仕様 10.4)
+ */
+export function treeParents(tree: MasumelDoc): Map<string, string> {
+  const parents = new Map<string, string>()
+  const queue = ['home']
+  const seen = new Set(queue)
+  while (queue.length > 0) {
+    const current = queue.shift() as string
+    const screen = findScreen(tree, current)
+    if (!screen) continue
+    for (const panel of screen.panels) {
+      if (panel.type === 'screen' && !seen.has(panel.to)) {
+        seen.add(panel.to)
+        parents.set(panel.to, current)
+        queue.push(panel.to)
+      }
+    }
+  }
+  return parents
+}
+
+// ---- フレーズ編集(PhraseEditor。段 5 で共通の編集画面に置き換える)のための関数 ----
+
+/** その画面の、編集できる定型文(変えられない定型文を除く)を並び順で返す */
+export function editablePhrases(tree: MasumelDoc, screenId: string): PhrasePanel[] {
+  const locked = LOCKED_PHRASES[screenId] ?? []
+  return (findScreen(tree, screenId)?.panels ?? []).filter(
+    (p): p is PhrasePanel => p.type === 'phrase' && !locked.includes(p.id),
+  )
+}
+
+/** その画面に置けるパネルの数(固定マスとアプリが差し込む項目を除いた数) */
+export function panelCapacity(screenId: string): number {
+  return (screenId === 'home' ? 4 : 6) - insertedCells(screenId)
+}
+
+/**
+ * その画面の編集できる定型文を phrases に入れ替えたパネル定義を返す(もとの tree は変えない)。
+ * 定型文でないパネル(下の画面へ進むパネル・文字盤など)と、変えられない定型文の位置は変えない。
+ * 編集できる定型文があった場所に、新しい並びを先頭から順に入れる。余った分は、最後の編集できる
+ * 定型文の場所の後ろに足す。編集できる定型文が 1 つも無かった画面では、変えられない定型文の後ろ、
+ * それも無ければ、最後のパネルが下の画面へ進むパネル(「その他」)ならその前、そうでなければ最後に足す
+ */
+export function withEditablePhrases(
+  tree: MasumelDoc,
+  screenId: string,
+  phrases: readonly PhrasePanel[],
+): MasumelDoc {
+  const screen = findScreen(tree, screenId)
+  if (!screen) return tree
+  const locked = LOCKED_PHRASES[screenId] ?? []
+  const isEditable = (p: (typeof screen.panels)[number]) =>
+    p.type === 'phrase' && !locked.includes(p.id)
+  const queue = [...phrases]
+  const next: typeof screen.panels = []
+  let lastEditable = -1
+  for (const panel of screen.panels) {
+    if (!isEditable(panel)) {
+      next.push(panel)
+      continue
+    }
+    const replacement = queue.shift()
+    if (replacement) {
+      next.push(replacement)
+      lastEditable = next.length - 1
+    }
+  }
+  if (queue.length > 0) {
+    let at: number
+    if (lastEditable >= 0) at = lastEditable + 1
+    else {
+      const lastLocked = next.reduce(
+        (found, p, i) => (p.type === 'phrase' && locked.includes(p.id) ? i : found),
+        -1,
+      )
+      if (lastLocked >= 0) at = lastLocked + 1
+      else if (next.length > 0 && next[next.length - 1].type === 'screen') at = next.length - 1
+      else at = next.length
+    }
+    next.splice(at, 0, ...queue)
+  }
+  return {
+    ...tree,
+    screens: tree.screens.map((s) => (s.id === screenId ? { ...s, panels: next } : s)),
+  }
+}
+
+// ---- 検査の結果を読める文にする(仕様 10.3) ----
+
+/** 場所の前置き(画面とパネル)。画面の id・題が読めないときは、何番目の画面かで言う */
+function placeOf(issue: MasumelIssue): string {
+  const screen = issue.screen
+  if (!screen) return ''
+  const name =
+    screen.id !== undefined && screen.title !== undefined
+      ? t('画面『{title}』（{id}）', { title: screen.title, id: screen.id })
+      : screen.id !== undefined
+        ? t('画面 {id}', { id: screen.id })
+        : t('{index} 番目の画面', { index: screen.index })
+  if (issue.panel !== undefined)
+    return t('{screen}の {n} 番目のパネル: ', { screen: name, n: issue.panel })
+  return t('{screen}: ', { screen: name })
+}
+
+/** 検査で見つけたこと 1 つを、どこが・なぜ駄目かを書いた 1 つの文にする */
+export function describeIssue(issue: MasumelIssue): string {
+  const place = placeOf(issue)
+  const d = issue.detail ?? {}
+  const key = String(d.key ?? '')
+  const value = String(d.value ?? '')
+  switch (issue.code) {
+    case 'notObject':
+      return t(
+        'ファイルの中身が、パネル定義の形になっていません。最初の行が format: masumel/1 のファイルを選んでください。',
+      )
+    case 'format':
+      return t('ファイルの形式が {value} です。このアプリが読める形式は masumel/1 です。', {
+        value,
+      })
+    case 'app':
+      return t('アプリの名前（app）が {value} です。libra のパネル定義を選んでください。', {
+        value,
+      })
+    case 'appMismatch':
+      return t('このファイルは {value} のパネル定義です。libra のパネル定義を選んでください。', {
+        value,
+      })
+    case 'missingKey':
+      return t('{place}{key} がありません。{key} は必ず書きます。', { place, key })
+    case 'unknownKey':
+      return t('{place}{key} は、このパネル定義では使えないキーです。消してください。', {
+        place,
+        key,
+      })
+    case 'notString':
+      return t('{place}{key} には、文字を書いてください。', { place, key })
+    case 'notText':
+      return t('{place}{key} には、空でない文字を書いてください。', { place, key })
+    case 'notArray':
+      return t('{place}{key} は、- で始まる行の並びにしてください。', { place, key })
+    case 'notObjectValue':
+      return t('{place}{key} の中身は、「キー: 値」の形にしてください。', { place, key })
+    case 'notTrue':
+      return t('{place}{key} には true だけを書けます。付けないときは、{key} を消してください。', {
+        place,
+        key,
+      })
+    case 'base':
+      return t(
+        'base の値 {value} は正しくありません。libra のパネル定義では、libra-standard/1 のように、libra-standard/ と版の番号で書きます。',
+        { value },
+      )
+    case 'locale':
+      return t('言語（locale）が {value} です。このアプリが持っている言語は {locales} です。', {
+        value,
+        locales: String(d.locales ?? ''),
+      })
+    case 'baseUnknown':
+      return t(
+        'base の標準ツリー {value} を、このアプリは知りません。標準ツリーに増えたパネルを示せません。',
+        { value },
+      )
+    case 'screensEmpty':
+      return t('画面（screens）が 1 つもありません。')
+    case 'idPattern':
+      return t(
+        '{place}{key} の値 {value} は使えません。英数字で始め、英数字・-・_・. だけで書いてください。',
+        { place, key, value },
+      )
+    case 'duplicateScreen':
+      return t(
+        '{place}画面の id {value} が、ほかの画面と重なっています。画面の id は重ならないようにしてください。',
+        {
+          place,
+          value: String(d.id ?? ''),
+        },
+      )
+    case 'panelType':
+      return t(
+        '{place}パネルの種類 {value} は、ありません。phrase・screen・keyboard・builtin・empty のどれかにしてください。',
+        { place, value },
+      )
+    case 'iconPattern':
+      return t(
+        '{place}絵の名前（icon）{value} は使えません。小文字の英数字と - だけで書いてください。',
+        {
+          place,
+          value,
+        },
+      )
+    case 'askValue':
+      return t(
+        '{place}ask の値 {value} は、ありません。libra で使えるのは painIntensity だけです。',
+        {
+          place,
+          value,
+        },
+      )
+    case 'builtinName':
+      return t('{place}builtin の名前 {value} は、ありません。{names} のどれかにしてください。', {
+        place,
+        value,
+        names: String(d.names ?? ''),
+      })
+    case 'tooManyPanels':
+      return t(
+        '{place}パネルが {count} 個あります。この画面に置けるパネルは {max} 個までです。固定の {fixed} マスと合わせて 8 マスまでです。',
+        { place, count: Number(d.count), max: Number(d.max), fixed: Number(d.fixed) },
+      )
+    case 'tooManyCells':
+      return t(
+        '{place}パネルが {count} 個あります。この画面にはモールスの入口のマスも入るので、置けるパネルは {max} 個までです。',
+        { place, count: Number(d.count), max: Number(d.max) },
+      )
+    case 'noRoot':
+      return t('ホームの画面（id が home の画面）がありません。ホームは必ず書きます。')
+    case 'targetMissing':
+      return t('{place}行き先の画面 {to} が、このファイルにありません。', {
+        place,
+        to: String(d.to ?? ''),
+      })
+    case 'rootTargeted':
+      return t('{place}ホームの画面は行き先にできません。ホームへは「戻る」で戻ります。', { place })
+    case 'multipleParents':
+      return t(
+        '{place}画面 {to} へ進むパネルが、ほかにもあります。1 つの画面へ進むパネルは 1 つだけにしてください。',
+        { place, to: String(d.to ?? '') },
+      )
+    case 'unreachable':
+      return t('{place}ホームからたどり着けないので、この画面は使いません。', { place })
+    case 'duplicatePhraseId':
+      return t('{place}定型文の id {id} が、同じ画面のほかの定型文と重なっています。', {
+        place,
+        id: String(d.id ?? ''),
+      })
+    case 'reservedBuiltin':
+      return t('{place}{name} は固定のマスの役割なので、このパネルは使いません。', {
+        place,
+        name: String(d.name ?? ''),
+      })
+    case 'iconUnknown':
+      return t('{place}絵の名前 {value} を、このアプリは知りません。絵を付けずに出します。', {
+        place,
+        value,
+      })
+    case 'builtinUnsupported':
+      return t(
+        '{place}builtin の {name} は、この版の libra ではまだ使えないので、このパネルは出しません。',
+        {
+          place,
+          name: String(d.name ?? ''),
+        },
+      )
+  }
+}
+
+/** 書き出すパネル定義のファイル名。例: libra-panels-ja-2026-12-23.yaml(日付は端末の現地時間) */
+export function panelsFileName(loc: Locale, now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `libra-panels-${loc}-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.yaml`
+}
+
+/** 編集で足す定型文の id。その画面のどの定型文とも重ならない値にする */
+export function newPhraseId(
+  tree: MasumelDoc,
+  screenId: string,
+  draft: readonly PhrasePanel[],
+): string {
+  const used = new Set<string>(draft.map((p) => p.id))
+  for (const panel of findScreen(tree, screenId)?.panels ?? []) {
+    if (panel.type === 'phrase') used.add(panel.id)
+  }
+  let n = draft.length + 1
+  while (used.has(`custom-${n}`)) n += 1
+  return `custom-${n}`
+}

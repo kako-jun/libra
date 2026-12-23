@@ -12,7 +12,7 @@ import {
   buildMenu,
   buildScreenBreadcrumb,
   letterRows,
-  PARENT_SCREEN,
+  parentScreen,
   screenGuidance,
   screenTitle,
   type PainChoice,
@@ -20,12 +20,19 @@ import {
   transmissionTone,
   type Tone,
 } from './lib/menus'
-import { detectLocale, locale as localeSignal, setLocale, speechLang, t, tx } from './lib/i18n'
+import {
+  detectLocale,
+  locale as localeSignal,
+  setLocale,
+  speechLang,
+  t,
+  tx,
+  type Locale,
+} from './lib/i18n'
 import { computeBusy, registerAppBusy } from './lib/appBusy'
 import { press, resync, startScan, tick, type ScanConfig, type ScanState } from './lib/scan'
 import {
   loadSettings,
-  phraseSetsForLocale,
   resetSettingsSection,
   saveSettings,
   type Settings,
@@ -50,6 +57,8 @@ import { clearPhoto, fileToPhotoDataUrl, loadPhoto, savePhoto } from './lib/phot
 import { fetchUsageCount } from './lib/appInfo'
 import { createSwitchInput } from './lib/switchInput'
 import { emergencyMessage } from './lib/phrases'
+import { loadSavedPanels, saveSavedPanels, treeFor, type SavedPanels } from './lib/panelTree'
+import type { MasumelDoc } from './lib/masumel'
 import { EMERGENCY_REPEAT_MS, canVibrate, playFeedback, type FeedbackEvent } from './lib/feedback'
 import { MORSE_MAX_HOLD_MS, createMorseInput } from './lib/morseInput'
 import {
@@ -163,6 +172,8 @@ export default function App() {
   const showDevNumbers = new URLSearchParams(window.location.search).has('dev')
 
   const [settings, setSettings] = createSignal<Settings>(loadSettings())
+  // Issue #239 段 2: 利用者のパネル定義(言語ごと。保存キー `libra:panels`)。無い言語は標準ツリーを使う
+  const [savedPanels, setSavedPanels] = createSignal<SavedPanels>(loadSavedPanels())
 
   // Issue #208: 言語。保存済みの選択があればそれ、無ければ端末の言語から決める。
   // 以後は設定の locale が変わるたびに追従する(介助者メニューの言語切替が updateSettings で保存する)
@@ -394,11 +405,14 @@ export default function App() {
 
   // 表示中メニューはここでしか作らない。スキャン状態・レンダリングの双方が
   // 必ずこの同じ配列を参照することで、カーソルと項目のずれを防ぐ。
+  // 表示中のパネル定義(表示言語のもの)。画面の言葉・並び・「戻る」の行き先・題は、ここから決める
+  const activeTree = createMemo(() => treeFor(savedPanels(), localeSignal()))
+  const parentOf = (id: ScreenId) => parentScreen(id, activeTree(), localeSignal())
   const currentMenu = createMemo(() =>
     buildMenu(screen(), {
       emergencyDetails: emergencyDetails(),
       letterRow: letterRow(),
-      phrases: phraseSetsForLocale(settings(), localeSignal()),
+      tree: activeTree(),
       locale: localeSignal(),
       morseEnabled: settings().morseEnabled,
       pain: painChoice(),
@@ -458,14 +472,19 @@ export default function App() {
     if (screen() === 'painIntensity' && painChoice()) {
       return t('{label}の痛みの強さを選んでください。', { label: painChoice()?.label ?? '' })
     }
-    return screenGuidance(screen())
+    return screenGuidance(screen(), activeTree(), localeSignal())
   })
   const screenBreadcrumb = createMemo(() =>
-    buildScreenBreadcrumb(screen(), {
-      painLabel: painChoice()?.label,
-      painFrom: painChoice()?.from,
-      letterRowLabel: letterRows()[letterRow()]?.name,
-    }),
+    buildScreenBreadcrumb(
+      screen(),
+      {
+        painLabel: painChoice()?.label,
+        painFrom: painChoice()?.from,
+        letterRowLabel: letterRows()[letterRow()]?.name,
+      },
+      activeTree(),
+      localeSignal(),
+    ),
   )
 
   // Issue #47: 通常画面の格子はビューポートの縦横だけで決まる固定格子(gridLayout.ts)。
@@ -726,8 +745,8 @@ export default function App() {
             const first = buildMenu(effect.screen, {
               emergencyDetails: emergencyDetails(),
               letterRow: letterRow(),
-              phrases: phraseSetsForLocale(settings(), localeSignal()),
-      locale: localeSignal(),
+              tree: activeTree(),
+              locale: localeSignal(),
               morseEnabled: settings().morseEnabled,
               pain: painChoice(),
             })[0]
@@ -803,6 +822,22 @@ export default function App() {
     const next = resetSettingsSection(settings(), section)
     saveSettings(next)
     setSettings(next)
+  }
+
+  // Issue #239 段 2: 利用者のパネル定義を、言語ごとに保存して反映する。保存できなければ false(今の定義は変わらない)。
+  // doc が null なら、その言語の保存を消す(標準ツリーに戻す)
+  const replacePanels = (loc: Locale, doc: MasumelDoc | null): boolean => {
+    const next: SavedPanels = { ...savedPanels() }
+    if (doc) next[loc] = doc
+    else delete next[loc]
+    if (!saveSavedPanels(next)) return false
+    setSavedPanels(next)
+    return true
+  }
+  // フレーズタブの「初期値に戻す」: すべての言語のパネル定義を標準ツリーに戻す(旧: 設定の phrases・phrasesEn を戻した)
+  const resetPanels = () => {
+    saveSavedPanels({})
+    setSavedPanels({})
   }
 
   const updateSettings = (patch: Partial<Settings>) => {
@@ -891,7 +926,7 @@ export default function App() {
   }
 
   const runAction = (item: ReturnType<typeof currentMenu>[number]) => {
-    applyTransition(runMenuAction(txState(), item))
+    applyTransition(runMenuAction(txState(), item, parentOf))
   }
 
   const activateIndex = (index: number) => {
@@ -1571,7 +1606,9 @@ export default function App() {
           '--cols': String(gridLayout().cols),
           '--rows': String(gridLayout().rows),
         }}
-        aria-label={t('{title}のパネル', { title: screenTitle(screen()) })}
+        aria-label={t('{title}のパネル', {
+          title: screenTitle(screen(), activeTree(), localeSignal()),
+        })}
         ref={(el) => {
           gridBoardEl = el
         }}
@@ -1652,6 +1689,9 @@ export default function App() {
           updateSettings={updateSettings}
           resetSection={resetSection}
           replaceSettings={replaceSettings}
+          panelTree={activeTree}
+          replacePanels={replacePanels}
+          resetPanels={resetPanels}
           behaviorNotes={behaviorNotes}
           wakeLockStatus={wakeLockStatus}
           offlineReadyStatus={offlineReadyStatus}

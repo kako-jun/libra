@@ -4,6 +4,7 @@ import App, { transmissionGuardFallbackMs } from '../App'
 import * as wakeLockModule from '../lib/wakeLock'
 import * as offlineReadyModule from '../lib/offlineReady'
 import { chooseRadio, radioByName } from './appTestKit'
+import { savePanels, savedPhrases } from '../lib/__tests__/panelKit'
 import { resumeToneAudioContext } from '../lib/tone'
 import { HAPTIC_PATTERNS, feedbackPattern } from '../lib/feedback'
 
@@ -483,53 +484,57 @@ describe('App', () => {
   })
 
   // 段階 5 で経路が 1 手増えて重くなったので、段階 5 のほかの重いテストと同じく明示的なタイムアウト(60 秒)を付ける
-  it('Issue #37: 選んだ場所・文字行を再選択すると案内とパンくずの動的値も切り替わる', { timeout: 60_000 }, () => {
-    const { container } = render(() => <App />)
-    selectByLabel(container, '不快')
-    selectByLabel(container, '痛い')
-    selectByLabel(container, '頭・首')
-    selectByLabel(container, '頭')
-    expect(
-      Array.from(container.querySelectorAll('.screen-breadcrumb li')).map(
-        (item) => item.textContent,
-      ),
-    ).toEqual(['ホーム', '不快', '頭', '痛みの強さ'])
-    expect(container.querySelector('.screen-guide h2')?.textContent).toBe(
-      '頭の痛みの強さを選んでください。',
-    )
-    selectByLabel(container, '戻る')
-    // 段階 5(#203)では強さの「戻る」は部位を選んだまとまりの画面(頭・首)へ戻るので、
-    // 胸を選ぶにはもう一度戻って痛い場所の画面へ行く(旧仕様は強さから痛い場所へ直接戻れた)
-    selectByLabel(container, '戻る')
-    selectByLabel(container, '胸')
-    expect(
-      Array.from(container.querySelectorAll('.screen-breadcrumb li')).map(
-        (item) => item.textContent,
-      ),
-    ).toEqual(['ホーム', '不快', '胸', '痛みの強さ'])
-    expect(container.querySelector('.screen-guide h2')?.textContent).toBe(
-      '胸の痛みの強さを選んでください。',
-    )
+  it(
+    'Issue #37: 選んだ場所・文字行を再選択すると案内とパンくずの動的値も切り替わる',
+    { timeout: 60_000 },
+    () => {
+      const { container } = render(() => <App />)
+      selectByLabel(container, '不快')
+      selectByLabel(container, '痛い')
+      selectByLabel(container, '頭・首')
+      selectByLabel(container, '頭')
+      expect(
+        Array.from(container.querySelectorAll('.screen-breadcrumb li')).map(
+          (item) => item.textContent,
+        ),
+      ).toEqual(['ホーム', '不快', '頭', '痛みの強さ'])
+      expect(container.querySelector('.screen-guide h2')?.textContent).toBe(
+        '頭の痛みの強さを選んでください。',
+      )
+      selectByLabel(container, '戻る')
+      // 段階 5(#203)では強さの「戻る」は部位を選んだまとまりの画面(頭・首)へ戻るので、
+      // 胸を選ぶにはもう一度戻って痛い場所の画面へ行く(旧仕様は強さから痛い場所へ直接戻れた)
+      selectByLabel(container, '戻る')
+      selectByLabel(container, '胸')
+      expect(
+        Array.from(container.querySelectorAll('.screen-breadcrumb li')).map(
+          (item) => item.textContent,
+        ),
+      ).toEqual(['ホーム', '不快', '胸', '痛みの強さ'])
+      expect(container.querySelector('.screen-guide h2')?.textContent).toBe(
+        '胸の痛みの強さを選んでください。',
+      )
 
-    selectByLabel(container, '戻る')
-    selectByLabel(container, '戻る')
-    selectByLabel(container, '戻る')
-    selectByLabel(container, 'その他')
-    selectByLabel(container, '文字盤')
-    selectByLabel(container, 'あ行')
-    expect(
-      Array.from(container.querySelectorAll('.screen-breadcrumb li')).map(
-        (item) => item.textContent,
-      ),
-    ).toEqual(['ホーム', 'その他', '文字盤', 'あ行', '文字盤・文字'])
-    selectByLabel(container, '戻る')
-    selectByLabel(container, 'わ行')
-    expect(
-      Array.from(container.querySelectorAll('.screen-breadcrumb li')).map(
-        (item) => item.textContent,
-      ),
-    ).toEqual(['ホーム', 'その他', '文字盤', 'わ行', '文字盤・文字'])
-  })
+      selectByLabel(container, '戻る')
+      selectByLabel(container, '戻る')
+      selectByLabel(container, '戻る')
+      selectByLabel(container, 'その他')
+      selectByLabel(container, '文字盤')
+      selectByLabel(container, 'あ行')
+      expect(
+        Array.from(container.querySelectorAll('.screen-breadcrumb li')).map(
+          (item) => item.textContent,
+        ),
+      ).toEqual(['ホーム', 'その他', '文字盤', 'あ行', '文字盤・文字'])
+      selectByLabel(container, '戻る')
+      selectByLabel(container, 'わ行')
+      expect(
+        Array.from(container.querySelectorAll('.screen-breadcrumb li')).map(
+          (item) => item.textContent,
+        ),
+      ).toEqual(['ホーム', 'その他', '文字盤', 'わ行', '文字盤・文字'])
+    },
+  )
 
   it('緊急中のホームも通常と同じ 8 項目(Issue #125/#127)', () => {
     const { container } = render(() => <App />)
@@ -776,7 +781,12 @@ describe('App', () => {
   it('TC-33 (#203 段階 3): 返事 3 グループへ介助者が足したフレーズは、本人画面の道順で選んで伝えられる', () => {
     const additions: { group: string; label: string; text: string; path: string[] }[] = [
       { group: '返事', label: 'テスト返事', text: 'テスト返事です。', path: ['返事'] },
-      { group: '返事 › その他', label: 'テストその他', text: 'テストその他です。', path: ['返事', 'その他'] },
+      {
+        group: '返事 › その他',
+        label: 'テストその他',
+        text: 'テストその他です。',
+        path: ['返事', 'その他'],
+      },
       {
         group: '返事 › その他 › その他',
         label: 'テスト奥',
@@ -847,24 +857,26 @@ describe('App', () => {
     expect(container.querySelector('.caregiver-panel')).toBeNull() // 80秒後には閉じている
   })
 
-  it('Issue #8: 表示されない項目には編集画面で理由が出る', () => {
-    window.localStorage.setItem(
-      'libra',
-      JSON.stringify({ phrases: { moodRequest: [{ id: 'c1', label: 'はい', text: 'x' }] } }),
-    )
+  it('Issue #8: 表示に使えない言葉は、編集画面に理由が出て、パネル定義には保存しない', () => {
     const { container } = render(() => <App />)
     openCaregiverMenu(container)
     selectCaregiverTab(container, 'フレーズ')
     const editor = container.querySelector('.phrase-editor') as HTMLElement
     chooseRadio(editor, '要望')
-    expect(editor.querySelector('[role="note"]')?.textContent).toContain('表示されません')
+    const input = editor.querySelector('.phrase-row label:first-child input') as HTMLInputElement
+    fireEvent.input(input, { target: { value: 'はい' } })
+    expect(editor.querySelector('.caregiver-status[role="note"]')?.textContent).toContain(
+      '表示されません',
+    )
+    // 編集している間は一覧に残るが、保存したパネル定義には入らない(Issue #239 段 2)
+    expect(
+      (editor.querySelector('.phrase-row label:first-child input') as HTMLInputElement).value,
+    ).toBe('はい')
+    expect(savedPhrases('requests')?.map((p) => p.label)).not.toContain('はい')
   })
 
   it('Issue #8/#40: 編集しても戻る・緊急の位置は固定される', () => {
-    window.localStorage.setItem(
-      'libra',
-      JSON.stringify({ phrases: { moodRequest: [{ id: 'c1', label: 'テレビ', text: 'テレビ' }] } }),
-    )
+    savePanels({ moodRequest: [{ id: 'c1', label: 'テレビ', text: 'テレビ' }] })
     const { container } = render(() => <App />)
     selectByLabel(container, '要望')
     expect(scanningLabel(container)).toBe('戻る')
@@ -873,21 +885,16 @@ describe('App', () => {
 
   it('Issue #154: 分類ごとの初期化ボタンは無く、フレーズタブの「初期値に戻す」で全分類の編集が戻る', () => {
     const custom = (id: string) => [{ id, label: 'テレビ', text: 'テレビ' }]
-    window.localStorage.setItem(
-      'libra',
-      JSON.stringify({
-        phrases: {
-          discomfort: custom('c1'),
-          discomfortOther: custom('c2'),
-          painLocation: custom('c3'),
-          moodRequest: custom('c4'),
-          feelings: custom('c5'),
-          reply: custom('c6'),
-          replyMore: custom('c7'),
-          replyMore2: custom('c8'),
-        },
-      }),
-    )
+    savePanels({
+      discomfort: custom('c1'),
+      discomfortOther: custom('c2'),
+      painLocation: custom('c3'),
+      moodRequest: custom('c4'),
+      feelings: custom('c5'),
+      reply: custom('c6'),
+      replyMore: custom('c7'),
+      replyMore2: custom('c8'),
+    })
     const { container } = render(() => <App />)
     openCaregiverMenu(container)
     selectCaregiverTab(container, 'フレーズ')
@@ -914,7 +921,8 @@ describe('App', () => {
     const reset = () => container.querySelector('.caregiver-reset-button') as HTMLElement
     fireEvent.click(reset())
     fireEvent.click(reset())
-    expect(JSON.parse(window.localStorage.getItem('libra') ?? '{}').phrases).toEqual({})
+    // パネル定義の保存が消え、標準ツリーに戻る(Issue #239 段 2)
+    expect(window.localStorage.getItem('libra:panels')).toBeNull()
     for (const g of groups) {
       chooseRadio(editor(), g)
       // 不快 › 痛い(painLocation)の既定は、段階 5 から胸の 1 件だけ(部位はまとまりごとのグループへ)
@@ -923,19 +931,18 @@ describe('App', () => {
     }
   })
 
-  it('Issue #8: 目安(8項目)を超えると警告を出す', () => {
+  it('Issue #239 段 2: 8 マスを超えるパネル定義は読み込まず、標準ツリーで開く', () => {
     const many = Array.from({ length: 7 }, (_, i) => ({
       id: `c${i}`,
       label: `L${i}`,
       text: `T${i}`,
     }))
-    window.localStorage.setItem('libra', JSON.stringify({ phrases: { moodRequest: many } }))
+    // savePanels は検査をしない。読み込むとき(起動のたび)の検査で落ちる
+    savePanels({ moodRequest: many })
     const { container } = render(() => <App />)
-    openCaregiverMenu(container)
-    selectCaregiverTab(container, 'フレーズ')
-    const editor = container.querySelector('.phrase-editor') as HTMLElement
-    chooseRadio(editor, '要望')
-    expect(editor.querySelector('[role="alert"]')?.textContent).toContain('10件')
+    selectByLabel(container, '要望')
+    expect(tileLabels(container)).not.toContain('L0')
+    expect(tileLabels(container)).toContain('トイレ')
   })
 
   it('Issue #6: 下限0.5秒で、0.2秒のキー押下は無視され0.6秒の押下は下限到達時点で決定される', () => {
@@ -1294,7 +1301,11 @@ describe('App', () => {
   it('旧キーだけの保存値で設定を変えると、保存される JSON に旧キーが残らない', () => {
     window.localStorage.setItem(
       'libra',
-      JSON.stringify({ hapticSoundMode: 'never', hapticSoundAlso: true, hapticSoundWhenVoiceOff: true }),
+      JSON.stringify({
+        hapticSoundMode: 'never',
+        hapticSoundAlso: true,
+        hapticSoundWhenVoiceOff: true,
+      }),
     )
     const { container } = render(() => <App />)
     openCaregiverMenu(container)
@@ -2217,7 +2228,10 @@ describe('App', () => {
       Array.from(offlineStatus?.querySelectorAll('.caregiver-status-text > span') ?? []).map(
         (span) => span.textContent,
       ),
-    ).toEqual(['通信なしで使える準備: できていません', '通信できる場所で、このページを開き直してください。'])
+    ).toEqual([
+      '通信なしで使える準備: できていません',
+      '通信できる場所で、このページを開き直してください。',
+    ])
     expect(offlineStatus?.classList.contains('warn')).toBe(true)
   })
 
@@ -2341,7 +2355,9 @@ describe('App', () => {
       const second = render(() => <App />)
       expect(h1Text(second.container)).toBe('緊急です。来てください。')
       expect(document.documentElement.dataset.messageTone).toBe('neutral')
-      expect(second.container.querySelector('.emergency-details')?.textContent).toContain('息ができない')
+      expect(second.container.querySelector('.emergency-details')?.textContent).toContain(
+        '息ができない',
+      )
       expect(second.container.querySelector('.message-panel-label')?.textContent).toBe(
         '直前に伝えたこと',
       )
@@ -2956,7 +2972,9 @@ describe('App', () => {
     it('他のタブへ移ると「使用準備」の内容は DOM から消え、フレーズ以外では .phrase-editor も無い', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
-      expect(container.querySelector('.caregiver-panel')?.textContent).toContain('画面を消さない設定')
+      expect(container.querySelector('.caregiver-panel')?.textContent).toContain(
+        '画面を消さない設定',
+      )
       for (const label of ['選び方', 'モールス', '音と振動', '表示']) {
         selectCaregiverTab(container, label)
         expect(container.querySelector('.caregiver-panel')?.textContent).not.toContain(
@@ -3189,13 +3207,14 @@ describe('App', () => {
     it('音と振動タブの確認文言には、対象として知らせ方が含まれる', () => {
       const { panel } = openTab('音と振動', { scanSignalMode: 'off' })
       fireEvent.click(resetButton(panel))
-      expect(panel.textContent).toContain('対象は音声モード・振動を使う・振動の強さ・枠が移るときの知らせ方')
+      expect(panel.textContent).toContain(
+        '対象は音声モード・振動を使う・振動の強さ・枠が移るときの知らせ方',
+      )
     })
 
     it('編集済みのフレーズも、フレーズタブのリセットで既定のプリセットへ戻る', () => {
-      const { container } = openTab('フレーズ', {
-        phrases: { moodRequest: [{ id: 'c1', label: 'ユニーク印', text: 'x' }] },
-      })
+      savePanels({ moodRequest: [{ id: 'c1', label: 'ユニーク印', text: 'x' }] })
+      const { container } = openTab('フレーズ', {})
       const labels = () =>
         Array.from(
           container.querySelectorAll('.phrase-editor .phrase-row label:first-child input'),
@@ -3205,7 +3224,7 @@ describe('App', () => {
       const panel = container.querySelector('.caregiver-tabpanel') as HTMLElement
       fireEvent.click(resetButton(panel))
       fireEvent.click(resetButton(panel))
-      expect(JSON.stringify(saved().phrases ?? {})).not.toContain('ユニーク印')
+      expect(window.localStorage.getItem('libra:panels') ?? '').not.toContain('ユニーク印')
       chooseRadio(container.querySelector('.phrase-editor') as HTMLElement, '要望')
       expect(labels().length).toBeGreaterThan(0)
       expect(labels()).not.toContain('ユニーク印')
