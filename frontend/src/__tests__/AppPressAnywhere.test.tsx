@@ -93,12 +93,12 @@ describe('Issue #134: ボタン以外を押すと黄色のパネルを選ぶ', (
       setSettings({ voiceMode: 'full' })
       const { container } = render(() => <App />)
       if (selector === '.tile-empty') {
-        // 空きマスは「その他」› 私の言葉 の画面(戻る・緊急だけで、残り 6 マスが空き)にある(#239 段 3)。
-        // 黄色の「戻る」を空きマスの押下で 1 回だけ実行できることを見る
+        // 空きマスは「その他」› 私の言葉 の画面(戻る・緊急・文を作る で、残り 5 マスが空き)にある
+        // (#239 段 3・段 4)。黄色の「戻る」を空きマスの押下で 1 回だけ実行できることを見る
         tap(container, 'その他')
         tap(container, '私の言葉')
-        vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS)
-        // 先頭待機のあと 1 つ進むと緊急、もう 1 つで先頭の戻るへ戻る(空きマスには止まらない)
+        vi.advanceTimersByTime(HEAD_HOLD_MS + INTERVAL_MS * 2)
+        // 先頭待機のあと 1 つ進むと緊急、次に 文を作る、もう 1 つで先頭の戻るへ戻る(空きマスには止まらない)
         expect(scanningLabel(container)).toBe('戻る')
         press($(container, selector))
         // その他の画面にいる(2 回実行されれば、戻るが続けて選ばれてホームへ戻ってしまう)

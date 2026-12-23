@@ -134,8 +134,10 @@ describe('定型文に登録(設計 §4.2.1)', () => {
     expect(spoken()).toEqual([])
     expect(letterOutput(container)).toBe('みす')
     const myPhrases = savedJa()?.screens.find((s) => s.id === 'myPhrases')
+    // 私の言葉 の最後はパターン作文の入口(#239 段 4)。登録した定型文はその前に入る
     expect(myPhrases?.panels).toEqual([
       { type: 'phrase', id: 'custom-1', label: 'みす', text: 'みす' },
+      { type: 'pattern', label: '文を作る' },
     ])
     // 赤フラグは付けない
     expect(myPhrases?.panels[0]).not.toHaveProperty('urgent')
@@ -161,7 +163,7 @@ describe('定型文に登録(設計 §4.2.1)', () => {
     tap(container, 'はい')
     tap(container, 'その他')
     tap(container, '私の言葉')
-    expect(tileLabels(container)).toEqual(['戻る', '緊急', 'みす'])
+    expect(tileLabels(container)).toEqual(['戻る', '緊急', 'みす', '文を作る'])
     tap(container, 'みす')
     expect(shownMessage(container)).toBe('みす')
     expect(isHome(container)).toBe(true)
@@ -175,7 +177,7 @@ describe('定型文に登録(設計 §4.2.1)', () => {
     tap(container, '定型文に登録')
     tap(container, '私の言葉')
     expect(sentenceNote(container)).toBe('同じ文が私の言葉にもうあるので、登録しません。')
-    expect(savedJa()?.screens.find((s) => s.id === 'myPhrases')?.panels).toHaveLength(1)
+    expect(savedJa()?.screens.find((s) => s.id === 'myPhrases')?.panels).toHaveLength(2)
   })
 
   it('「はい」は、固定マスと取り違えるので登録しない', () => {
@@ -279,6 +281,6 @@ describe('定型文に登録(設計 §4.2.1)', () => {
         { screens: { id: string; panels: unknown[] }[] }
       >
     ).en
-    expect(en.screens.find((s) => s.id === 'myPhrases')?.panels).toHaveLength(1)
+    expect(en.screens.find((s) => s.id === 'myPhrases')?.panels).toHaveLength(2)
   })
 })

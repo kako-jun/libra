@@ -30,12 +30,17 @@ import {
  * 版の上げ方: masumel の仕様 §12.2 のとおり、標準ツリーの中身(画面・パネル・文言・アイコン)を
  * 変えたら版を上げる。上げないと、利用者のファイルの base と新しい標準ツリーの違いをアプリが
  * 見分けられず、「標準に増えたパネル」(段 5)を示せない。
- * 2 は #239 段 3 で、ホームの「その他」に「私の言葉」(myPhrases)を足した版
+ * 2 は #239 段 3 で、ホームの「その他」に「私の言葉」(myPhrases)を足した版。
+ * 3 は #239 段 4 で、「私の言葉」の最後にパターン作文の入口(パネルの種類 pattern)を足した版
  */
-export const STANDARD_TREE_BASE = 'libra-standard/2'
+export const STANDARD_TREE_BASE = 'libra-standard/3'
 
 /** このアプリが知っている標準ツリーの版(古い版の base のファイルも、警告なしで読む) */
-export const KNOWN_STANDARD_BASES: readonly string[] = ['libra-standard/1', STANDARD_TREE_BASE]
+export const KNOWN_STANDARD_BASES: readonly string[] = [
+  'libra-standard/1',
+  'libra-standard/2',
+  STANDARD_TREE_BASE,
+]
 
 /** 利用者のパネル定義の保存キー(設定 `libra` とは別。設計 §4.8) */
 export const PANELS_STORAGE_KEY = 'libra:panels'
@@ -87,7 +92,7 @@ export const LIBRA_CHECK_OPTIONS: MasumelCheckOptions = {
  *   フレーズ編集で保存しない言葉と同じ基準)。取り込んだファイル・保存した値のどちらも、画面に出さないために止める。
  *   標準ツリーと同じ画面・同じパネル(英語の Back = 背中 など)は外す
  * - 警告 builtinUnsupported: この版の libra が描かない builtin
- * - 警告 fixedPanelsChanged: 標準ツリーで位置と有無を変えないパネル(下の画面へ進むパネル・文字盤の入口・
+ * - 警告 fixedPanelsChanged: 標準ツリーで位置と有無を変えないパネル(下の画面へ進むパネル・文字盤の入口・パターン作文の入口・
  *   返事の 続けて・やめて・変えて)の並びが、標準ツリーと違う(フレーズ編集では変えられない。段 5 まではファイルだけ)
  * - 警告 painAskMissing: 痛い場所の画面の定型文に、痛みの強さの段(ask: painIntensity)が無い
  */
@@ -210,6 +215,8 @@ function samePanelWords(standard: PanelDef, panel: PanelDef): boolean {
       )
     case 'keyboard':
       return standard.type === 'keyboard' && standard.label === panel.label
+    case 'pattern':
+      return standard.type === 'pattern' && standard.label === panel.label
     case 'builtin':
       return (
         standard.type === 'builtin' &&
@@ -223,7 +230,7 @@ function samePanelWords(standard: PanelDef, panel: PanelDef): boolean {
 
 /**
  * 位置と有無を変えないパネルの見分け(requirements.md §6 フレーズ編集)。該当しなければ null。
- * 下の画面へ進むパネル(行き先で)・文字盤の入口・builtin(名前で)・変えられない定型文(id と言葉で)
+ * 下の画面へ進むパネル(行き先で)・文字盤の入口・パターン作文の入口・builtin(名前で)・変えられない定型文(id と言葉で)
  */
 function fixedKey(screenId: string, panel: PanelDef): string | null {
   switch (panel.type) {
@@ -231,6 +238,8 @@ function fixedKey(screenId: string, panel: PanelDef): string | null {
       return `screen:${panel.to}`
     case 'keyboard':
       return 'keyboard'
+    case 'pattern':
+      return 'pattern'
     case 'builtin':
       return `builtin:${panel.name}`
     case 'phrase':
@@ -427,6 +436,25 @@ export function treeParents(tree: MasumelDoc): Map<string, string> {
 
 // ---- フレーズ編集(PhraseEditor。段 5 で共通の編集画面に置き換える)のための関数 ----
 
+/**
+ * 定型文より後ろに置くパネルの種類(「その他は最後」#203・定型文の後に自由な文 要件 §2)。
+ * 下の画面へ進むパネル(「その他」など)・文字盤の入口・パターン作文の入口(#239 段 4)・builtin。
+ * 定型文を足すとき(フレーズ編集・文字盤やパターン作文で作った文の登録)は、並びの最後に続くこのまとまりの前に入れる
+ */
+export const TRAILING_PANEL_TYPES: readonly PanelDef['type'][] = [
+  'screen',
+  'keyboard',
+  'pattern',
+  'builtin',
+]
+
+/** 並びの最後に続く TRAILING_PANEL_TYPES のまとまりの始まりの添字(まとまりが無ければ panels.length) */
+export function trailingStart(panels: readonly PanelDef[]): number {
+  let index = panels.length
+  while (index > 0 && TRAILING_PANEL_TYPES.includes(panels[index - 1].type)) index--
+  return index
+}
+
 /** その画面の、編集できる定型文(変えられない定型文を除く)を並び順で返す */
 export function editablePhrases(tree: MasumelDoc, screenId: string): PhrasePanel[] {
   const locked = LOCKED_PHRASES[screenId] ?? []
@@ -448,7 +476,8 @@ export function panelCapacity(screenId: string): number {
  * 定型文でないパネル(下の画面へ進むパネル・文字盤など)と、変えられない定型文の位置は変えない。
  * 編集できる定型文があった場所に、新しい並びを先頭から順に入れる。余った分は、最後の編集できる
  * 定型文の場所の後ろに足す。編集できる定型文が 1 つも無かった画面では、変えられない定型文の後ろ、
- * それも無ければ、最後のパネルが下の画面へ進むパネル(「その他」)ならその前、そうでなければ最後に足す
+ * それも無ければ、並びの最後に続く 定型文より後ろに置くパネル(TRAILING_PANEL_TYPES。「その他」・
+ * 文字盤の入口・パターン作文の入口など)のまとまりの前、まとまりが無ければ最後に足す
  */
 export function withEditablePhrases(
   tree: MasumelDoc,
@@ -483,8 +512,7 @@ export function withEditablePhrases(
         -1,
       )
       if (lastLocked >= 0) at = lastLocked + 1
-      else if (next.length > 0 && next[next.length - 1].type === 'screen') at = next.length - 1
-      else at = next.length
+      else at = trailingStart(next)
     }
     next.splice(at, 0, ...queue)
   }
@@ -591,7 +619,7 @@ export function describeIssue(issue: MasumelIssue): string {
       )
     case 'panelType':
       return t(
-        '{place}パネルの種類 {value} は、ありません。phrase・screen・keyboard・builtin・empty のどれかにしてください。',
+        '{place}パネルの種類 {value} は、ありません。phrase・screen・keyboard・pattern・builtin・empty のどれかにしてください。',
         { place, value },
       )
     case 'iconPattern':

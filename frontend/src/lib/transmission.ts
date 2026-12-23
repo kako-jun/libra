@@ -15,7 +15,17 @@ import {
   type Tone,
 } from './menus'
 import { emergencyMessage } from './phrases'
-import { t, tx } from './i18n'
+import { currentLocale, t, tx } from './i18n'
+import {
+  PATTERN_FIRST_SCREEN,
+  PATTERN_LAST_SCREEN,
+  PATTERN_SCREENS,
+  composePatternSentence,
+  nextPatternScreen,
+  type PatternChoice,
+  type PatternSlot,
+  type PatternSlots,
+} from './pattern'
 import {
   EMERGENCY_DETAIL_MAX_LENGTH,
   EMERGENCY_DETAILS_MAX_COUNT,
@@ -53,6 +63,24 @@ export interface HistoryEntry {
   tone: Tone
   emergency: boolean
 }
+
+/** パターン作文の途中の状態(#239 段 4) */
+export interface PatternState {
+  /** 段に入れたもの(選んだ選択肢の id か、文字盤で打った言葉。飛ばした段は持たない) */
+  slots: PatternSlots
+  /** 文字盤で書いている段。文字盤を開いていないときは null */
+  typing: PatternSlot | null
+  /** その段のために文字盤で打っている言葉(普段の文字盤の書きかけ letterText とは別に持つ) */
+  typed: string
+  /** 入口(文を作る)を押した画面。何を の段の「戻る」とパンくずの行き先(入口が複数の画面にあっても、押した画面へ戻る) */
+  entry: ScreenId
+}
+
+/** できた文を作った道(#239 段 4)。文字盤か、パターン作文か */
+export type SentenceSource = 'letters' | 'pattern'
+
+/** その段のために文字盤を開いたまま居られる画面(ほかの画面へ移ると、その段の文字盤はやめる) */
+const PATTERN_TYPING_SCREENS: readonly ScreenId[] = ['letters', 'lettersRow']
 
 /**
  * 本人画面の伝達まわりの状態を1つにまとめた型(Issue #103)。
@@ -96,6 +124,10 @@ export interface TransmissionState {
   letterRow: number
   /** 直前に選んだ痛い場所(Issue #12) */
   painChoice?: PainChoice
+  /** パターン作文の途中の状態(#239 段 4)。始めていなければ null */
+  pattern: PatternState | null
+  /** できた文を作った道(#239 段 4)。できた文の画面の文と「戻る」の行き先が、これで決まる */
+  sentenceSource: SentenceSource
   /** 下位画面での無入力ステップ数(カーソルが進んだ項目数。Issue #76) */
   idleSteps: number
 }
@@ -169,8 +201,26 @@ export function initialTransmissionState(restored: EmergencyState | null): Trans
     letterText: '',
     letterRow: 0,
     painChoice: undefined,
+    pattern: null,
+    sentenceSource: 'letters',
     idleSteps: 0,
   }
+}
+
+/**
+ * できた文の画面で扱う文(#239 段 4)。パターン作文から来たときは選んだ言葉を型に入れた文、
+ * 文字盤から来たときは打った文(前後の空白を除く)
+ */
+export function sentenceText(state: TransmissionState): string {
+  if (state.sentenceSource === 'pattern') {
+    return composePatternSentence(state.pattern?.slots ?? {}, currentLocale())
+  }
+  return state.letterText.trim()
+}
+
+/** パターン作文の段で文字盤を開いているときの段(#239 段 4)。開いていなければ null */
+export function patternTyping(state: TransmissionState): PatternSlot | null {
+  return state.pattern?.typing ?? null
 }
 
 /** 履歴へ1件積む(上限を超えたら古いものから捨てる)。表示は必ず最新(0)に戻す */
@@ -198,8 +248,14 @@ const clearRepeatMarks = (state: TransmissionState): TransmissionState => ({
  * 読み上げ、モールス入力の開始・停止を Effect として返す。
  */
 export function goToScreen(state: TransmissionState, next: ScreenId): TransitionResult {
+  // パターン作文の段のために開いた文字盤は、文字盤の行と文字の画面の間だけ続く。ほかの画面へ移ったら
+  // (戻る・パンくず・無入力でホームへ・伝達など)、その段の文字盤はやめ、打ちかけの言葉は捨てる(#239 段 4)
+  const pattern =
+    state.pattern?.typing && !PATTERN_TYPING_SCREENS.includes(next)
+      ? { ...state.pattern, typing: null, typed: '' }
+      : state.pattern
   return result(
-    { ...state, screen: next, idleSteps: 0 },
+    { ...state, screen: next, idleSteps: 0, pattern },
     [
       next === 'morse' ? { type: 'morseStart' } : { type: 'morseStop' },
       { type: 'restartScan' },
@@ -388,6 +444,42 @@ function repeatTransmission(state: TransmissionState): TransitionResult {
 }
 
 /**
+ * パターン作文の段に選択肢か打った言葉を入れて(choice が undefined なら、その段を空にして)次へ進む(#239 段 4)。
+ * 次は、順に選ぶ段なら次の段、最後の段(どれだけ)と、できた文から足す段(いつ・どこ)なら できた文。
+ * できた文へ進むときに文が空(どの段も飛ばした)なら、できた文へは進まず最初の段(何を)へ戻る
+ */
+function setPatternSlot(
+  state: TransmissionState,
+  slot: PatternSlot,
+  choice: PatternChoice | undefined,
+): TransitionResult {
+  const current = state.pattern ?? emptyPattern(state.screen)
+  const slots: PatternSlots = { ...current.slots }
+  if (choice === undefined) delete slots[slot]
+  else slots[slot] = choice
+  const next: TransmissionState = {
+    ...state,
+    pattern: { ...current, slots, typing: null, typed: '' },
+  }
+  const screen = nextPatternScreen(slot, SENTENCE_SCREEN)
+  if (screen !== SENTENCE_SCREEN) return goToScreen(next, screen)
+  if (composePatternSentence(slots, currentLocale()) === '') {
+    return goToScreen(next, PATTERN_FIRST_SCREEN)
+  }
+  return goToScreen({ ...next, sentenceSource: 'pattern' }, SENTENCE_SCREEN)
+}
+
+/** まだ何も入れていないパターン作文の状態。entry は入口を押した画面 */
+function emptyPattern(entry: ScreenId): PatternState {
+  return { slots: {}, typing: null, typed: '', entry }
+}
+
+/** できた文が空のときに戻る画面(文を作り直す画面)。文字盤から来たなら文字盤の行、パターン作文なら最初の段 */
+function sentenceRestart(state: TransmissionState): ScreenId {
+  return state.sentenceSource === 'pattern' ? PATTERN_FIRST_SCREEN : 'letters'
+}
+
+/**
  * メニュー項目のアクションを実行する遷移。従来の App の runAction と同じ分岐・同じ順序。
  * item は表示中メニューの項目(並びの正本は lib/menus.ts の buildMenu)。
  * parentOf は「戻る」の行き先を決める関数。App は、表示中のパネル定義の木から決める
@@ -418,7 +510,20 @@ export function runMenuAction(
       // 痛みの強さは、場所を選んだ画面へ戻る(胸なら痛い場所、細かい部位ならまとまりの画面。
       // #203 段階 5)。選んだ画面が分からないときは静的な親へ戻る
       const painFrom = current === 'painIntensity' ? state.painChoice?.from : undefined
-      const parent = current === 'home' ? 'home' : (painFrom ?? parentOf(current))
+      // パターン作文の段のために開いた文字盤の行は、その段へ戻る。パターン作文から来た できた文 は、
+      // 最後の段(どれだけ)へ戻る(#239 段 4)
+      // 何を の段は、入口(文を作る)を押した画面へ戻る
+      const typing = current === 'letters' ? patternTyping(state) : null
+      const dynamic =
+        painFrom ??
+        (typing
+          ? PATTERN_SCREENS[typing]
+          : current === SENTENCE_SCREEN && state.sentenceSource === 'pattern'
+            ? PATTERN_LAST_SCREEN
+            : current === PATTERN_FIRST_SCREEN
+              ? state.pattern?.entry
+              : undefined)
+      const parent = current === 'home' ? 'home' : (dynamic ?? parentOf(current))
       return goToScreen(state, parent)
     }
     case 'navigate': {
@@ -453,7 +558,43 @@ export function runMenuAction(
     case 'letterRow': {
       return goToScreen({ ...state, letterRow: action.row }, 'lettersRow')
     }
+    case 'patternStart': {
+      // 最初の段(何を)から始める。伝えていない作りかけ(無入力でホームへ戻った・戻るで出たなど)があれば、
+      // 入れた言葉は残す(文字盤の書きかけ letterText と同じく、伝えるまで消えない)。画面の上の文に出るので、
+      // 選び直す(上書き)か飛ばす(外す)。押した画面を、何を の段の「戻る」の行き先として覚える
+      const pattern: PatternState = state.pattern
+        ? { ...state.pattern, typing: null, typed: '', entry: state.screen }
+        : emptyPattern(state.screen)
+      return goToScreen({ ...state, pattern }, PATTERN_FIRST_SCREEN)
+    }
+    case 'patternChoose': {
+      return setPatternSlot(state, action.slot, { optionId: action.optionId })
+    }
+    case 'patternSkip': {
+      return setPatternSlot(state, action.slot, undefined)
+    }
+    case 'patternType': {
+      // その段の言葉だけを文字盤で打つ。普段の文字盤の書きかけ(letterText)は触らない
+      const current = state.pattern ?? emptyPattern(state.screen)
+      return goToScreen(
+        { ...state, pattern: { ...current, typing: action.slot, typed: '' } },
+        'letters',
+      )
+    }
     case 'letterAppend': {
+      const pattern = state.pattern
+      if (pattern?.typing) {
+        // パターン作文の段のための文字盤: その段の言葉に足す
+        const moved = goToScreen(
+          { ...state, pattern: { ...pattern, typed: pattern.typed + action.char } },
+          'letters',
+        )
+        return result(
+          moved.state,
+          [{ type: 'announce', text: action.char, shortText: action.char }, ...moved.effects],
+          moved.screenChanged,
+        )
+      }
       const appended: TransmissionState = { ...state, letterText: state.letterText + action.char }
       // 1字入れたら行段階へ戻る(次の文字も 行 → 文字 の2段階で選ぶ)
       const moved = goToScreen(appended, 'letters')
@@ -465,29 +606,43 @@ export function runMenuAction(
     }
     case 'letterBackspace': {
       // 画面は移らないので screenChanged は false(既定値)
+      const pattern = state.pattern
+      if (pattern?.typing) {
+        return result({ ...state, pattern: { ...pattern, typed: pattern.typed.slice(0, -1) } })
+      }
       return result({ ...state, letterText: state.letterText.slice(0, -1) })
     }
     case 'letterCommit': {
       // #239 段 3: 確定した文は、すぐ伝えずに「できた文」の画面へ進む(伝える・定型文に登録・読み上げる を選ぶ)。
       // 文はまだ消さない(できた文の「戻る」で文字盤へ戻ったとき、そのまま直せる)
+      const pattern = state.pattern
+      if (pattern?.typing) {
+        // パターン作文の段のための文字盤(#239 段 4): 打った言葉をその段に入れて、次の段(か できた文)へ進む
+        const typed = pattern.typed.trim()
+        if (!typed) return goToScreen({ ...state, pattern: { ...pattern, typed: '' } }, 'letters')
+        return setPatternSlot(state, pattern.typing, { typed })
+      }
       if (!state.letterText.trim()) return goToScreen({ ...state, letterText: '' }, 'letters')
-      return goToScreen(state, SENTENCE_SCREEN)
+      return goToScreen({ ...state, sentenceSource: 'letters' }, SENTENCE_SCREEN)
     }
     case 'sentenceTell': {
-      // 今までの「確定」と同じ伝達。伝えたら文を消す
-      const text = state.letterText.trim()
-      const cleared: TransmissionState = { ...state, letterText: '' }
-      if (!text) return goToScreen(cleared, 'letters')
+      // 今までの「確定」と同じ伝達。伝えたら文を消す(パターン作文から来たときは、選んだ言葉を消す)
+      const text = sentenceText(state)
+      if (!text) return goToScreen(state, sentenceRestart(state))
+      const cleared: TransmissionState =
+        state.sentenceSource === 'pattern'
+          ? { ...state, pattern: null }
+          : { ...state, letterText: '' }
       return completeTransmission(cleared, text, 'neutral')
     }
     case 'sentenceReadAloud': {
-      const text = state.letterText.trim()
+      const text = sentenceText(state)
       // 画面は移らないので screenChanged は false(既定値)
       return result(state, text ? [{ type: 'readAloud', text }] : [])
     }
     case 'sentenceRegister': {
-      const text = state.letterText.trim()
-      if (!text) return goToScreen(state, 'letters')
+      const text = sentenceText(state)
+      if (!text) return goToScreen(state, sentenceRestart(state))
       // 結果の読み上げを、遷移先の先頭項目の聴覚スキャン読み上げより先に出す(結果を読んでいる間、
       // 先頭項目の読み上げは伝達のときと同じく保留される。Issue #101)
       const moved = goToScreen(state, SENTENCE_SCREEN)
