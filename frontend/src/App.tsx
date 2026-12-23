@@ -533,6 +533,7 @@ export default function App() {
         letterRowLabel: letterRows()[letterRow()]?.name,
         sentenceFromPattern: sentenceSource() === 'pattern',
         patternTyping: pattern()?.typing ?? undefined,
+        patternEntry: pattern()?.entry,
       },
       activeTree(),
       localeSignal(),

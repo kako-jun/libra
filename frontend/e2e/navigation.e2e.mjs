@@ -1408,18 +1408,7 @@ async function checkPatternCompose(chromium, port) {
 
       for (const label of ['その他', '私の言葉', '文を作る']) await tapTile(label)
       const step = await labels()
-      if (
-        !same(step, [
-          '戻る',
-          '緊急',
-          '水',
-          'ベッド',
-          'テレビ',
-          'エアコン',
-          '飛ばす',
-          '文字盤で書く',
-        ])
-      ) {
+      if (!same(step, ['戻る', '緊急', '水', '枕', 'ベッド', 'テレビ', '飛ばす', '文字盤で書く'])) {
         fail(size, `何を の段の並びが違う: ${step.join(',')}`)
       }
       await checkFits('何を の段')

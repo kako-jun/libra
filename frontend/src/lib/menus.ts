@@ -24,8 +24,8 @@ import { registerTargets } from './sentenceRegister'
 import {
   PATTERN_CHAIN,
   PATTERN_LAST_SCREEN,
-  PATTERN_OPTIONS,
   PATTERN_SCREENS,
+  patternOptions,
   patternSlotOf,
   type PatternSlot,
 } from './pattern'
@@ -134,10 +134,10 @@ export type ActionId =
   | { type: 'sentenceReadAloud' }
   /** できた文を、その画面の定型文に登録する */
   | { type: 'sentenceRegister'; screen: ScreenId }
-  /** パターン作文を始める(#239 段 4)。選んだ言葉を消して、最初の段(何を)へ進む */
+  /** パターン作文を始める(#239 段 4)。最初の段(何を)へ進む(伝えていない作りかけは残す) */
   | { type: 'patternStart' }
-  /** パターン作文の段で言葉を選ぶ。選んだら次の段(最後の段なら、できた文)へ進む */
-  | { type: 'patternChoose'; slot: PatternSlot; word: string }
+  /** パターン作文の段で選択肢を選ぶ(段には選択肢の id を入れる)。選んだら次の段(最後の段なら、できた文)へ進む */
+  | { type: 'patternChoose'; slot: PatternSlot; optionId: string }
   /** パターン作文の段を飛ばす(その段に何も入れずに次へ進む) */
   | { type: 'patternSkip'; slot: PatternSlot }
   /** パターン作文の段の言葉を、文字盤で書く(その段だけ) */
@@ -209,7 +209,10 @@ function isKeyboardPanel(panel: PanelDef): boolean {
   return panel.type === 'keyboard' || (panel.type === 'builtin' && panel.name === 'letters')
 }
 
-/** パターン作文の入口(pattern)を持つ画面のうち、ホームから最初にたどり着く画面(#239 段 4) */
+/**
+ * パターン作文の入口(pattern)を持つ画面のうち、ホームから最初にたどり着く画面(#239 段 4)。
+ * 実際の 何を の「戻る」は、入口を押した画面(状態の PatternState.entry)へ戻る。これは状態が無いときの行き先
+ */
 function patternEntryScreen(tree: MasumelDoc): ScreenId | undefined {
   for (const id of ['home', ...treeParents(tree).keys()]) {
     if (findScreen(tree, id)?.panels.some((panel) => panel.type === 'pattern')) return id
@@ -224,8 +227,8 @@ function patternEntryScreen(tree: MasumelDoc): ScreenId | undefined {
  * モールス → 文字盤の行、痛みの強さ → 痛い場所(実際は App が、場所を選んだ画面 PainChoice.from へ戻す)、
  * パターン作文の段(#239 段 4): 何を → パターン作文の入口のある画面、どうしたい → 何を、どれだけ → どうしたい、
  * いつ・どこ → できた文。
- * パターン作文から来た できた文 → どれだけ、その段のために開いた文字盤の行 → その段 は、状態で決まるので
- * runMenuAction(lib/transmission.ts)とパンくず(buildScreenBreadcrumb の dynamic)が決める。
+ * パターン作文から来た できた文 → どれだけ、その段のために開いた文字盤の行 → その段、何を → 入口を押した画面 は、
+ * 状態で決まるので runMenuAction(lib/transmission.ts)とパンくず(buildScreenBreadcrumb の dynamic)が決める。
  * 行き先の画面がパネル定義に無いときはホーム
  */
 export function parentScreen(screen: ScreenId, tree?: MasumelDoc, loc?: Locale): ScreenId {
@@ -322,6 +325,8 @@ export function buildScreenBreadcrumb(
     sentenceFromPattern?: boolean
     /** パターン作文の段のために文字盤を開いているときの段(#239 段 4)。文字盤の行の親をその段にする */
     patternTyping?: PatternSlot
+    /** パターン作文の入口を押した画面(#239 段 4)。何を の親をその画面にする */
+    patternEntry?: ScreenId
   },
   tree?: MasumelDoc,
   loc?: Locale,
@@ -329,6 +334,7 @@ export function buildScreenBreadcrumb(
   const parentOf = (id: ScreenId): ScreenId => {
     if (id === SENTENCE_SCREEN && dynamic?.sentenceFromPattern) return PATTERN_LAST_SCREEN
     if (id === 'letters' && dynamic?.patternTyping) return PATTERN_SCREENS[dynamic.patternTyping]
+    if (id === PATTERN_SCREENS.what && dynamic?.patternEntry) return dynamic.patternEntry
     return parentScreen(id, tree, loc)
   }
   const path: ScreenId[] = [screen]
@@ -560,7 +566,7 @@ function panelItem(
     case 'keyboard':
       return navigate('letters-nav', panel.label, 'letters', { ...options, icon })
     case 'pattern':
-      // パターン作文の入口(#239 段 4)。押すと、選んだ言葉を消して最初の段(何を)へ進む。
+      // パターン作文の入口(#239 段 4)。押すと最初の段(何を)へ進む(伝えていない作りかけは残す)。
       // 予告には段の名前(何を・どうしたい・どれだけ)を出す
       return {
         id: 'pattern-start',
@@ -775,11 +781,11 @@ export function buildSentenceMenu(options: MenuOptions = {}): MenuItem[] {
 export function buildPatternStepMenu(slot: PatternSlot, options: MenuOptions = {}): MenuItem[] {
   const loc = options.locale ?? currentLocale()
   return subScreen([
-    ...PATTERN_OPTIONS[loc][slot].map(
+    ...patternOptions(loc, slot).map(
       (option): MenuItem => ({
         id: `pattern-${slot}-${option.id}`,
         label: option.label,
-        action: { type: 'patternChoose', slot, word: option.word },
+        action: { type: 'patternChoose', slot, optionId: option.id },
       }),
     ),
     { id: 'pattern-skip', label: t('飛ばす'), action: { type: 'patternSkip', slot } },

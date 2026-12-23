@@ -51,9 +51,9 @@ describe('パターン作文の流れ', () => {
       '戻る',
       '緊急',
       '水',
+      '枕',
       'ベッド',
       'テレビ',
-      'エアコン',
       '飛ばす',
       '文字盤で書く',
     ])
@@ -115,14 +115,14 @@ describe('パターン作文の流れ', () => {
     tap(container, 'どこを足す')
     tap(container, '手もと')
     expect(breadcrumb(container).at(-1)).toBe('できた文')
-    expect(strip(container)).toBe('あとで手もとに水を少しください。')
+    expect(strip(container)).toBe('あとで、手もとに水を少し置いてください。')
   })
 
   it('定型文に登録すると、私の言葉 の 文を作る の前に入り、次からは 1 回で伝わる', () => {
     const { container } = render(() => <App />)
     openPattern(container)
     tap(container, 'テレビ')
-    tap(container, '止めて')
+    tap(container, '止めて・消して')
     tap(container, '飛ばす')
     tap(container, '定型文に登録')
     tap(container, '私の言葉')
@@ -130,17 +130,17 @@ describe('パターン作文の流れ', () => {
       {
         type: 'phrase',
         id: 'custom-1',
-        label: 'テレビを止めてください。',
-        text: 'テレビを止めてください。',
+        label: 'テレビを消してください。',
+        text: 'テレビを消してください。',
       },
       { type: 'pattern', label: '文を作る' },
     ])
     tap(container, '伝える')
     tap(container, 'その他')
     tap(container, '私の言葉')
-    expect(tileLabels(container)).toEqual(['戻る', '緊急', 'テレビを止めてください。', '文を作る'])
-    tap(container, 'テレビを止めてください。')
-    expect(shownMessage(container)).toBe('テレビを止めてください。')
+    expect(tileLabels(container)).toEqual(['戻る', '緊急', 'テレビを消してください。', '文を作る'])
+    tap(container, 'テレビを消してください。')
+    expect(shownMessage(container)).toBe('テレビを消してください。')
   })
 
   it('1 つのスイッチ(スキャン)だけで、入口から できた文 の 伝える まで選べる', () => {
@@ -148,12 +148,12 @@ describe('パターン作文の流れ', () => {
     selectByScan(container, 'その他')
     selectByScan(container, '私の言葉')
     selectByScan(container, '文を作る')
-    selectByScan(container, 'エアコン')
+    selectByScan(container, 'ベッド')
     selectByScan(container, '下げて')
     selectByScan(container, 'もう少し')
-    expect(strip(container)).toBe('エアコンをもう少し下げてください。')
+    expect(strip(container)).toBe('ベッドをもう少し下げてください。')
     selectByScan(container, '伝える')
-    expect(shownMessage(container)).toBe('エアコンをもう少し下げてください。')
+    expect(shownMessage(container)).toBe('ベッドをもう少し下げてください。')
   })
 })
 
@@ -215,8 +215,11 @@ describe('英語', () => {
     tap(container, 'Water')
     tap(container, 'Give me')
     tap(container, 'A little')
-    expect(strip(container)).toBe('Please give me water a little.')
+    expect(strip(container)).toBe('Please give me a little water.')
+    tap(container, 'Add where')
+    tap(container, 'Within reach')
+    expect(strip(container)).toBe('Please put a little water within reach.')
     tap(container, 'Tell')
-    expect(shownMessage(container)).toBe('Please give me water a little.')
+    expect(shownMessage(container)).toBe('Please put a little water within reach.')
   })
 })

@@ -1,2 +1,4 @@
 # 画面とパネルの標準ツリー(言葉と画面の正本)。serializeMasumel の書き方そのもので、単体テストが一字一句の一致を縛るので整形しない
 docs/masumel/
+# パターン作文の文の一覧(pattern-sentences.test.ts が書き出すスナップショット)。テストが一字一句の一致を縛るので整形しない
+frontend/src/lib/__tests__/__snapshots__/

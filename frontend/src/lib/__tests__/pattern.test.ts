@@ -54,43 +54,155 @@ const press = (state: TransmissionState, label: string): TransmissionState =>
 const startPattern = (): TransmissionState =>
   press(goToScreen(fresh(), MY_PHRASES_SCREEN).state, '文を作る')
 
+/** 選んだ選択肢 */
+const opt = (optionId: string) => ({ optionId })
+/** 文字盤で打った言葉 */
+const typed = (text: string) => ({ typed: text })
+
 describe('文の組み立て(composePatternSentence)', () => {
+  // 全部の組み合わせの文は pattern-sentences.test.ts の表(__snapshots__/pattern-sentences.md)で見る。
+  // ここでは型の決まりごとに 1 つずつ固定する
   it.each([
-    [{ what: '水', action: 'ください', amount: '少し' }, '水を少しください。'],
-    [{ what: 'ベッド', action: '上げてください' }, 'ベッドを上げてください。'],
-    [{ action: '止めてください' }, '止めてください。'],
-    [{ amount: '少し', action: '下げてください' }, '少し下げてください。'],
+    [{ what: opt('water'), action: opt('give'), amount: opt('little') }, '水を少しください。'],
+    [{ what: opt('bed'), action: opt('raise') }, 'ベッドを上げてください。'],
+    [{ action: opt('stop') }, '止めてください。'],
+    [{ amount: opt('little'), action: opt('lower') }, '少し下げてください。'],
+    // ください に どこ が付くと「置いてください」。いつ の後に どこ が続くときは「、」
     [
-      { what: '水', action: 'ください', amount: '少し', when: 'あとで', where: '手もとに' },
-      'あとで手もとに水を少しください。',
+      {
+        what: opt('water'),
+        action: opt('give'),
+        amount: opt('little'),
+        when: opt('later'),
+        where: opt('reach'),
+      },
+      'あとで、手もとに水を少し置いてください。',
     ],
+    [{ what: opt('water'), action: opt('give'), when: opt('night') }, '夜に水をください。'],
+    // 上げて・下げて と合わせる どれだけ の言い換え
+    [
+      { what: opt('bed'), action: opt('raise'), amount: opt('lot') },
+      'ベッドを大きく上げてください。',
+    ],
+    [
+      { what: opt('bed'), action: opt('raise'), amount: opt('all') },
+      'ベッドをいっぱいまで上げてください。',
+    ],
+    [
+      { what: opt('bed'), action: opt('lower'), amount: opt('all') },
+      'ベッドをいちばん下まで下げてください。',
+    ],
+    // テレビ × 止めて は「消して」。止めて と合わせる どれだけ は時間の言い方
+    [{ what: opt('tv'), action: opt('stop') }, 'テレビを消してください。'],
+    [{ what: opt('water'), action: opt('stop') }, '水を止めてください。'],
+    [
+      { what: opt('tv'), action: opt('stop'), amount: opt('little') },
+      'テレビを少しの間消してください。',
+    ],
+    // 物を動かす言葉では、どこ は 何を に掛ける(何を が無ければ「〜の物」)
+    [
+      { what: opt('tv'), action: opt('stop'), where: opt('table') },
+      'テーブルのテレビを消してください。',
+    ],
+    [{ action: opt('raise'), where: opt('feet') }, '足もとの物を上げてください。'],
     // どうしたい が無いときは、助詞を付けずに「、」でつなぐ
-    [{ what: '水', amount: '少し' }, '水、少し。'],
-    [{ what: '水' }, '水。'],
-    [{ when: '夜に', what: 'テレビ' }, '夜に、テレビ。'],
+    [{ what: opt('water'), amount: opt('little') }, '水、少し。'],
+    [{ what: opt('water') }, '水。'],
+    [{ when: opt('night'), what: opt('tv') }, '夜、テレビ。'],
     [{}, ''],
-    [{ what: '  ' }, ''],
+    // 文字盤で打った言葉は、その段にそのまま入る(どこ には助詞が付く)。空白だけなら無いことにする
+    [{ what: typed('みす'), action: opt('give'), amount: opt('little') }, 'みすを少しください。'],
+    [{ what: opt('water'), action: typed('ふいて') }, '水をふいて。'],
+    [
+      { what: opt('water'), action: opt('give'), where: typed('まど') },
+      'まどに水を置いてください。',
+    ],
+    [{ what: typed('  ') }, ''],
+    // 知らない id(版の違いなど)は無いことにする
+    [{ what: opt('unknown'), action: opt('give') }, 'ください。'],
   ])('日本語: %j → %s', (slots, expected) => {
     expect(composePatternSentence(slots, 'ja')).toBe(expected)
   })
 
   it.each([
-    [{ what: 'water', action: 'give me', amount: 'a little' }, 'Please give me water a little.'],
+    [
+      { what: opt('water'), action: opt('give'), amount: opt('little') },
+      'Please give me a little water.',
+    ],
+    [
+      { what: opt('water'), action: opt('give'), amount: opt('lot') },
+      'Please give me a lot of water.',
+    ],
+    [
+      { what: opt('water'), action: opt('give'), amount: opt('all') },
+      'Please give me all of the water.',
+    ],
+    // 数える物は of を挟む
+    [
+      { what: opt('pillow'), action: opt('give'), amount: opt('little') },
+      'Please give me a little of my pillow.',
+    ],
+    [{ what: opt('pillow'), action: opt('give') }, 'Please give me my pillow.'],
+    // 何を が無いときは it(どれだけ だけなら、その言葉)
+    [{ action: opt('give') }, 'Please give it to me.'],
+    [{ action: opt('give'), amount: opt('more') }, 'Please give me a little more.'],
+    // どこ があれば put
     [
       {
-        what: 'the bed',
-        action: 'raise',
-        amount: 'a little',
-        where: 'under my head',
-        when: 'later',
+        what: opt('water'),
+        action: opt('give'),
+        amount: opt('little'),
+        where: opt('reach'),
+        when: opt('later'),
       },
-      'Please raise the bed a little under my head later.',
+      'Please put a little water within reach later.',
     ],
-    [{ action: 'stop' }, 'Please stop.'],
-    [{ what: 'water', amount: 'a little' }, 'Water, a little.'],
+    [{ action: opt('give'), where: opt('side') }, 'Please put it next to me.'],
+    // verb: どれだけ は後ろ、どこ は 何を に掛ける
+    [
+      { what: opt('bed'), action: opt('raise'), amount: opt('little') },
+      'Please raise the bed a little.',
+    ],
+    [
+      { what: opt('bed'), action: opt('lower'), amount: opt('all') },
+      'Please lower the bed all the way.',
+    ],
+    [{ action: opt('raise'), amount: opt('lot') }, 'Please raise it a lot.'],
+    [{ action: opt('stop') }, 'Please stop it.'],
+    [{ what: opt('water'), action: opt('stop') }, 'Please stop the water.'],
+    [
+      { what: opt('tv'), action: opt('stop'), amount: opt('little'), where: opt('table') },
+      'Please turn off the TV on the table for a little while.',
+    ],
+    [{ action: opt('lower'), where: opt('feet') }, 'Please lower the one at my feet.'],
+    // どれだけ の後の いつ は ", " で区切る
+    [
+      { what: opt('bed'), action: opt('raise'), amount: opt('little'), when: opt('later') },
+      'Please raise the bed a little, later.',
+    ],
+    [{ what: opt('bed'), action: opt('raise'), when: opt('later') }, 'Please raise the bed later.'],
+    // どうしたい が無いときは ", " でつなぎ、先頭を大文字にする
+    [{ what: opt('water'), amount: opt('little') }, 'Water, a little.'],
+    [{ what: opt('bed'), where: opt('feet') }, 'The bed, at my feet.'],
     [{}, ''],
+    // 文字盤で打った言葉
+    [
+      { what: typed('tea'), action: opt('give'), amount: opt('all') },
+      'Please give me all of the tea.',
+    ],
+    [
+      { what: typed('tea'), action: opt('give'), amount: typed('some') },
+      'Please give me some tea.',
+    ],
+    [{ what: opt('water'), action: typed('wipe') }, 'Please wipe the water.'],
   ])('英語: %j → %s', (slots, expected) => {
     expect(composePatternSentence(slots, 'en')).toBe(expected)
+  })
+
+  it('段には選択肢の id を持つので、作りかけで言語を替えても、その言語の文になる', () => {
+    const slots = { what: opt('tv'), action: opt('stop'), amount: opt('little') }
+    expect(composePatternSentence(slots, 'ja')).toBe('テレビを少しの間消してください。')
+    expect(composePatternSentence(slots, 'en')).toBe('Please turn off the TV for a little while.')
   })
 })
 
@@ -110,7 +222,6 @@ describe('段と選択肢', () => {
       expect(options, slot).toHaveLength(4)
       for (const option of options) {
         expect(option.label.trim(), `${slot}/${option.id}`).not.toBe('')
-        expect(option.word.trim(), `${slot}/${option.id}`).not.toBe('')
       }
       // 日本語と英語で同じ選択肢を同じ順に持つ
       expect(options.map((o) => o.id)).toEqual(PATTERN_OPTIONS.ja[slot].map((o) => o.id))
@@ -136,7 +247,7 @@ describe('段と選択肢', () => {
 
   it('英語の画面では英語の選択肢を出す', () => {
     const items = buildMenu(PATTERN_SCREENS.what, { locale: 'en' })
-    expect(labels(items).slice(2, 6)).toEqual(['Water', 'Bed', 'TV', 'Air conditioner'])
+    expect(labels(items).slice(2, 6)).toEqual(['Water', 'Pillow', 'Bed', 'TV'])
   })
 })
 
@@ -213,12 +324,56 @@ describe('入口(標準ツリー libra-standard/3)', () => {
 })
 
 describe('状態の遷移(runMenuAction)', () => {
-  it('入口で最初の段(何を)へ進み、前に選んだ言葉は消える', () => {
+  it('入口で最初の段(何を)へ進み、押した画面を覚える', () => {
     const state = startPattern()
     expect(state.screen).toBe(PATTERN_SCREENS.what)
-    expect(state.pattern).toEqual({ slots: {}, typing: null, typed: '' })
-    const again = press(goToScreen(press(state, '水'), MY_PHRASES_SCREEN).state, '文を作る')
-    expect(again.pattern?.slots).toEqual({})
+    expect(state.pattern).toEqual({ slots: {}, typing: null, typed: '', entry: MY_PHRASES_SCREEN })
+  })
+
+  it('伝えていない作りかけは、入口を押し直しても残る(無入力でホームへ戻ったときも。文字盤の書きかけと同じ)', () => {
+    let state = press(press(startPattern(), '水'), 'ください')
+    // 無入力でホームへ戻る(goToScreen('home'))
+    state = goToScreen(state, 'home').state
+    state = press(goToScreen(state, MY_PHRASES_SCREEN).state, '文を作る')
+    expect(state.screen).toBe(PATTERN_SCREENS.what)
+    expect(state.pattern?.slots).toEqual({ what: opt('water'), action: opt('give') })
+    expect(sentenceText({ ...state, sentenceSource: 'pattern' })).toBe('水をください。')
+    // 選び直すと上書き、飛ばすと外れる
+    state = press(state, 'テレビ')
+    state = press(state, '飛ばす')
+    expect(state.pattern?.slots).toEqual({ what: opt('tv') })
+    // 伝えたら消える(次に入口を押すと空から)
+    state = press(state, '少し')
+    state = runMenuAction(state, item(SENTENCE_SCREEN, '伝える', state)).state
+    expect(state.pattern).toBeNull()
+    expect(press(goToScreen(state, MY_PHRASES_SCREEN).state, '文を作る').pattern?.slots).toEqual({})
+  })
+
+  it('入口が複数の画面にあるときも、何を の戻るとパンくずは入口を押した画面', () => {
+    const base = standardTree('ja')
+    const tree = {
+      ...base,
+      screens: base.screens.map((s) =>
+        s.id === 'feelingsMain'
+          ? {
+              ...s,
+              panels: [...s.panels.slice(0, 5), { type: 'pattern' as const, label: '文を作る' }],
+            }
+          : s,
+      ),
+    }
+    const parent = (s: string) => parentScreen(s, tree, 'ja')
+    const entry = buildMenu('feelingsMain', { tree }).find((i) => i.label === '文を作る')
+    if (!entry) throw new Error('気持ち に 文を作る が無い')
+    const started = runMenuAction(goToScreen(fresh(), 'feelingsMain').state, entry, parent).state
+    expect(started.pattern?.entry).toBe('feelingsMain')
+    const back = runMenuAction(started, item(PATTERN_SCREENS.what, '戻る', started), parent).state
+    expect(back.screen).toBe('feelingsMain')
+    expect(
+      buildScreenBreadcrumb(PATTERN_SCREENS.what, { patternEntry: 'feelingsMain' }, tree, 'ja').map(
+        (i) => i.title,
+      ),
+    ).toEqual(['ホーム', 'その他', '気持ち', '何を'])
   })
 
   it('何を → どうしたい → どれだけ と選ぶと、できた文へ進み、文は型に入れた文になる', () => {
@@ -288,7 +443,12 @@ describe('状態の遷移(runMenuAction)', () => {
     expect(state.letterText).toBe('かきかけ')
     state = press(state, '確定')
     expect(state.screen).toBe(PATTERN_SCREENS.action)
-    expect(state.pattern).toEqual({ slots: { what: 'みす' }, typing: null, typed: '' })
+    expect(state.pattern).toEqual({
+      slots: { what: typed('みす') },
+      typing: null,
+      typed: '',
+      entry: MY_PHRASES_SCREEN,
+    })
     expect(state.letterText).toBe('かきかけ')
   })
 
@@ -305,7 +465,12 @@ describe('状態の遷移(runMenuAction)', () => {
     state = press(state, 'あ')
     state = press(state, '戻る')
     expect(state.screen).toBe(PATTERN_SCREENS.action)
-    expect(state.pattern).toEqual({ slots: { what: '水' }, typing: null, typed: '' })
+    expect(state.pattern).toEqual({
+      slots: { what: opt('water') },
+      typing: null,
+      typed: '',
+      entry: MY_PHRASES_SCREEN,
+    })
   })
 
   it('文字盤で書く: ほかの画面へ移ると(無入力でホームへ戻るなど)、その段の文字盤はやめる', () => {
@@ -332,12 +497,12 @@ describe('状態の遷移(runMenuAction)', () => {
     expect(state.screen).toBe(SENTENCE_SCREEN)
     state = press(state, 'どこを足す')
     state = press(state, '手もと')
-    expect(sentenceText(state)).toBe('あとで手もとに水を少しください。')
+    expect(sentenceText(state)).toBe('あとで、手もとに水を少し置いてください。')
     // いつ の段で飛ばすと、いつ を外す
     state = press(state, 'いつを足す')
     expect(press(state, '戻る').screen).toBe(SENTENCE_SCREEN)
     state = press(state, '飛ばす')
-    expect(sentenceText(state)).toBe('手もとに水を少しください。')
+    expect(sentenceText(state)).toBe('手もとに水を少し置いてください。')
   })
 
   it('伝えるで伝わり、選んだ言葉は消える。普段の文字盤の書きかけは残る', () => {
@@ -357,13 +522,29 @@ describe('状態の遷移(runMenuAction)', () => {
     })
   })
 
+  it('作りかけで表示言語を替えると、できた文はその言語の文になる', () => {
+    let state = startPattern()
+    state = press(state, '水')
+    state = press(state, 'ください')
+    state = press(state, '少し')
+    expect(sentenceText(state)).toBe('水を少しください。')
+    setLocale('en')
+    try {
+      expect(sentenceText(state)).toBe('Please give me a little water.')
+      const told = runMenuAction(state, item(SENTENCE_SCREEN, 'Tell', state))
+      expect(told.state.message).toBe('Please give me a little water.')
+    } finally {
+      setLocale('ja')
+    }
+  })
+
   it('読み上げる・定型文に登録 も、パターン作文の文を使う', () => {
     let state = startPattern()
     state = press(state, 'テレビ')
-    state = press(state, '止めて')
+    state = press(state, '止めて・消して')
     state = press(state, '飛ばす')
     const read = runMenuAction(state, item(SENTENCE_SCREEN, '読み上げる', state))
-    expect(read.effects).toEqual([{ type: 'readAloud', text: 'テレビを止めてください。' }])
+    expect(read.effects).toEqual([{ type: 'readAloud', text: 'テレビを消してください。' }])
     const register = runMenuAction(state, {
       id: 'register-my-phrases',
       label: '私の言葉',
@@ -372,7 +553,7 @@ describe('状態の遷移(runMenuAction)', () => {
     expect(register.effects[0]).toEqual({
       type: 'registerSentence',
       screen: MY_PHRASES_SCREEN,
-      text: 'テレビを止めてください。',
+      text: 'テレビを消してください。',
     })
     expect(register.state.screen).toBe(SENTENCE_SCREEN)
   })
