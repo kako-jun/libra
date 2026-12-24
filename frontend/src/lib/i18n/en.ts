@@ -597,8 +597,8 @@ export const EN: Record<keyof typeof JA, string> = {
     'The base value {value} is not valid. For libra, write libra-standard/ and a version number, like libra-standard/1.',
   '言語（locale）が {value} です。このアプリが持っている言語は {locales} です。':
     'The language (locale) is {value}. This app has these languages: {locales}.',
-  'base の標準ツリー {value} を、このアプリは知りません。標準ツリーに増えたパネルを示せません。':
-    'This app does not know the standard tree {value} in base. It cannot show panels added to the standard tree.',
+  'base の {value} を知らないので、増えたパネルは出ません。':
+    'Unknown base {value}: no added panels shown.',
   '画面（screens）が 1 つもありません。': 'There are no screens (screens).',
   '{place}{key} の値 {value} は使えません。英数字で始め、英数字・-・_・. だけで書いてください。':
     '{place}The value {value} of {key} cannot be used. Start with a letter or digit, and use only letters, digits, -, _ and .',
@@ -638,12 +638,10 @@ export const EN: Record<keyof typeof JA, string> = {
     '{place}The screen id {value} is the name of a screen the app builds itself, so it cannot be used. Use another id.',
   '{place}行き先の {to} は、アプリが中身を作る画面なので、画面へ進むパネル（screen）の行き先にできません。':
     '{place}{to} is a screen the app builds itself, so a panel that goes to a screen (screen) cannot go there.',
-  '{place}この画面がありません。標準のパネルでは、この画面の「{labels}」は場所を変えずに置きます。このまま使えますが、本人が覚えた場所と変わります。':
-    '{place}This screen is missing. In the standard panels, "{labels}" on this screen always stay in place. You can use the file as it is, but the places the person has learned will change.',
-  '{place}「{labels}」が、標準のパネルと同じ並びではないか、どれかがありません。このまま使えますが、本人が覚えた場所と変わります。':
-    '{place}"{labels}" are not in the same order as in the standard panels, or one of them is missing. You can use the file as it is, but the places the person has learned will change.',
-  '{place}痛い場所の画面の「{label}」に、痛みの強さを選ぶ段（ask: painIntensity）がありません。このまま使えますが、選ぶとすぐに伝わります。':
-    '{place}"{label}" on a where-it-hurts screen has no step to choose how much it hurts (ask: painIntensity). You can use the file as it is, but choosing it sends the message straight away.',
+  '{place}この画面がありません。': '{place}This screen is missing.',
+  '{place}「{labels}」の並びが標準と違います。': '{place}"{labels}": order differs from standard.',
+  '{place}「{label}」は痛みの強さを聞きません。':
+    '{place}"{label}" does not ask how much it hurts.',
   '{place}ラベル「{label}」は、はい・いいえ・戻るの固定のマスと取り違えるので使えません。':
     '{place}The label "{label}" can be mistaken for the fixed Yes, No or Back cells, so it cannot be used.',
   '{place}ラベル「{label}」は、緊急と取り違えるので使えません。':
@@ -751,8 +749,8 @@ export const EN: Record<keyof typeof JA, string> = {
     'Cannot write now. Wait a little, then choose "Write" again.',
   '病院名・病室・本名は書かないでください。':
     'Do not write the name of the hospital, the room or your real name.',
-  'このファイルは、新しい版のアプリの標準のパネル {value} をもとに作られています。このアプリが知っているのは {known} までなので、標準に増えたパネルを示せません。アプリを新しくしてから取り込むと、正しく比べられます。':
-    'This file was made from the standard panels {value} of a newer version of the app. This app knows only up to {known}, so it cannot show panels added to the standard. Import the file after updating the app to compare it correctly.',
+  '新しい版のアプリのファイルです（{value}。このアプリは {known} まで）。':
+    'From a newer app version ({value}; this app knows up to {known}).',
   '本人の登録（「{labels}」）を残すため、確定していない変更を捨てました':
     'Unapplied changes were discarded to keep the phrase the patient saved ("{labels}")',
   ファイルが空です: 'The file is empty',

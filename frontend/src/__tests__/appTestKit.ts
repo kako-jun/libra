@@ -344,8 +344,13 @@ export function editorConfirm(editor: HTMLElement, selector: string): void {
     click(editor, '.mm-yes')
     return
   }
+  // 2 回押し。1 回目の直後の押下は数えないので、少し時間を進めてから 2 回目を押す
+  const wasFake = vi.isFakeTimers()
+  if (!wasFake) vi.useFakeTimers()
   click(editor, selector)
+  vi.advanceTimersByTime(500)
   click(editor, selector)
+  if (!wasFake) vi.useRealTimers()
 }
 
 /** 開いている画面がいっぱいなら、最後の定型文を消して、空きを 1 つ作る */

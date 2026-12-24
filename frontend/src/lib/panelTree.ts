@@ -609,15 +609,12 @@ export function describeIssue(issue: MasumelIssue): string {
         locales: String(d.locales ?? ''),
       })
     case 'baseUnknown':
-      return t(
-        'base の標準ツリー {value} を、このアプリは知りません。標準ツリーに増えたパネルを示せません。',
-        { value },
-      )
+      return t('base の {value} を知らないので、増えたパネルは出ません。', { value })
     case 'baseNewer':
-      return t(
-        'このファイルは、新しい版のアプリの標準のパネル {value} をもとに作られています。このアプリが知っているのは {known} までなので、標準に増えたパネルを示せません。アプリを新しくしてから取り込むと、正しく比べられます。',
-        { value, known: String(d.known ?? '') },
-      )
+      return t('新しい版のアプリのファイルです（{value}。このアプリは {known} まで）。', {
+        value,
+        known: String(d.known ?? ''),
+      })
     case 'screensEmpty':
       return t('画面（screens）が 1 つもありません。')
     case 'idPattern':
@@ -739,19 +736,16 @@ export function describeIssue(issue: MasumelIssue): string {
       return reservedPhraseText(place, String(d.label ?? ''), String(d.kind ?? ''))
     case 'fixedPanelsChanged':
       return Number(d.missing) === 1
-        ? t(
-            '{place}この画面がありません。標準のパネルでは、この画面の「{labels}」は場所を変えずに置きます。このまま使えますが、本人が覚えた場所と変わります。',
-            { place, labels: String(d.labels ?? '') },
-          )
-        : t(
-            '{place}「{labels}」が、標準のパネルと同じ並びではないか、どれかがありません。このまま使えますが、本人が覚えた場所と変わります。',
-            { place, labels: String(d.labels ?? '') },
-          )
+        ? t('{place}この画面がありません。', { place, labels: String(d.labels ?? '') })
+        : t('{place}「{labels}」の並びが標準と違います。', {
+            place,
+            labels: String(d.labels ?? ''),
+          })
     case 'painAskMissing':
-      return t(
-        '{place}痛い場所の画面の「{label}」に、痛みの強さを選ぶ段（ask: painIntensity）がありません。このまま使えますが、選ぶとすぐに伝わります。',
-        { place, label: String(d.label ?? '') },
-      )
+      return t('{place}「{label}」は痛みの強さを聞きません。', {
+        place,
+        label: String(d.label ?? ''),
+      })
   }
 }
 

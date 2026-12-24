@@ -229,7 +229,7 @@ export default function App() {
   const [settings, setSettings] = createSignal<Settings>(loadSettings())
   // Issue #239 段 2: 利用者のパネル定義(言語ごと。保存キー `libra:panels`)。無い言語は標準ツリーを使う
   // 保存した値が検査を通らず、標準ツリーで開いている言語(rejectedPanels)は、介助者メニューの「使用準備」と
-  // 「データ」タブに、直すまで出し続ける(その言語を保存し直すか、「パネル」タブで標準に戻すと消える)
+  // 「パネル」タブに、直すまで出し続ける(その言語を保存し直すか、「パネル」タブで標準に戻すと消える)
   const initialPanels = loadSavedPanels()
   const [savedPanels, setSavedPanels] = createSignal<SavedPanels>(initialPanels.saved)
   const [rejectedPanels, setRejectedPanels] = createSignal<readonly Locale[]>(
