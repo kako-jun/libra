@@ -43,19 +43,17 @@ const TABS = [
  */
 async function openPanelFields(page, screenPath, panelLabel) {
   await page.locator('#caregiver-tab-panels').click()
-  // 行の読み上げ名は「道順（パネル n / 上限）」(英語は「道順 (Panels n / max)」)なので、道順で始まる行を選ぶ
-  await page
-    .locator(
-      `.mm-screen-button[aria-label^="${screenPath}（"], .mm-screen-button[aria-label^="${screenPath} ("]`,
-    )
-    .click()
-  const buttons = page.locator('.mm-panel-button')
-  if (panelLabel === undefined) await buttons.first().click()
-  else
-    await buttons
-      .filter({ has: page.locator('.mm-row-label', { hasText: panelLabel }) })
-      .first()
-      .click()
+  // マス目を、道順(例「不快 › その他」)の「開く」で中へ進む
+  const cell = (label) =>
+    page
+      .locator('.mm-cell')
+      .filter({ has: page.locator('.mm-name', { hasText: new RegExp(`^${label}$`) }) })
+  for (const label of screenPath.split(' › ')) await cell(label).locator('.mm-open-screen').click()
+  const target =
+    panelLabel === undefined
+      ? page.locator('.mm-panel-button').first()
+      : cell(panelLabel).locator('.mm-panel-button')
+  await target.click()
   await page.locator('.mm-label').waitFor()
 }
 

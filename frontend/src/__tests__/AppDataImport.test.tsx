@@ -25,7 +25,7 @@ async function chooseFile(c: HTMLElement, content: string) {
 
 const FILE = JSON.stringify({ app: 'libra', version: 1, headHoldMultiplier: 4 })
 
-describe('Issue #210: データタブの取り込み(App)', () => {
+describe('Issue #210: 設定の保存タブの取り込み(App)', () => {
   beforeEach(() => {
     setupApp()
     setSettings({ intervalMs: 3000 })
@@ -35,7 +35,7 @@ describe('Issue #210: データタブの取り込み(App)', () => {
   const open = () => {
     const view = render(() => <App />)
     openCaregiverMenu(view.container)
-    selectCaregiverTab(view.container, 'データ')
+    selectCaregiverTab(view.container, '設定の保存')
     return view.container
   }
   const status = (c: HTMLElement) => c.querySelector('#data-status') as HTMLElement
@@ -45,17 +45,17 @@ describe('Issue #210: データタブの取り込み(App)', () => {
     const c = open()
     const before = window.localStorage.getItem('libra')
     await chooseFile(c, FILE)
-    expect(status(c).textContent).toContain('よろしいですか')
+    expect(status(c).textContent).toContain('libra-2026-12-03.json')
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('quota')
     })
-    fireEvent.click(buttonByText(c, 'はい、取り込む'))
+    fireEvent.click(c.querySelector('.data-confirm-yes') as HTMLElement)
     await Promise.resolve()
     expect(status(c).textContent).toContain('保存できませんでした')
-    expect(status(c).textContent).not.toContain('取り込みました')
+    expect(status(c).textContent).not.toContain('読み込みました')
     expect(status(c).classList.contains('warn')).toBe(true)
     expect(document.activeElement).toBe(status(c))
-    expect((buttonByText(c, 'ファイルに保存') as HTMLButtonElement).disabled).toBe(false)
+    expect((buttonByText(c, '保存') as HTMLButtonElement).disabled).toBe(false)
     vi.advanceTimersByTime(RELOAD_DELAY_MS * 2)
     expect(consoleError.mock.calls.flat().join(' ')).not.toContain('Not implemented')
     vi.restoreAllMocks()

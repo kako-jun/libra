@@ -192,7 +192,7 @@ describe('検査を通らない保存値(Issue #239 段 2 レビュー)', () => 
     return doc
   }
 
-  it('使用準備とデータのタブに、標準のパネルを出していることを出し続ける', () => {
+  it('使用準備とパネルのタブに、標準のパネルを出していることを出し続ける', () => {
     save(brokenEn(), 'en')
     const { container } = render(() => <App />)
     openCaregiverMenu(container)
@@ -200,8 +200,10 @@ describe('検査を通らない保存値(Issue #239 段 2 レビュー)', () => 
     expect(status.textContent).toContain(
       'パネル: 保存した英語のパネルに誤りがあるので、標準のパネルを出しています',
     )
-    const data = selectCaregiverTab(container, 'データ')
-    expect(data.querySelector('.panels-rejected')?.textContent).toContain('保存した英語のパネル')
+    const data = selectCaregiverTab(container, '設定の保存')
+    expect(data.querySelector('.data-section')?.textContent).not.toContain('パネル')
+    const panels = selectCaregiverTab(container, 'パネル')
+    expect(panels.querySelector('.panels-rejected')?.textContent).toContain('保存した英語のパネル')
   })
 
   it('ほかの言語(日本語)のパネルを保存しても、検査を通らない英語の保存値は消さない', () => {
@@ -229,7 +231,6 @@ describe('検査を通らない保存値(Issue #239 段 2 レビュー)', () => 
     selectCaregiverTab(container, 'Panels')
     const editor = container.querySelector('.mm-editor') as HTMLElement
     editorConfirm(editor, '.mm-reset-all')
-    expect(editor.textContent).toContain('Saved.')
     expect(window.localStorage.getItem(PANELS_STORAGE_KEY)).toBeNull()
     expect(selectCaregiverTab(container, 'Getting ready').textContent).not.toContain(
       'the saved English',
@@ -250,10 +251,7 @@ describe('検査を通らない保存値(Issue #239 段 2 レビュー)', () => 
     } finally {
       Storage.prototype.removeItem = removeItem
     }
-    expect(editor.querySelector('.mm-savebar [role="alert"]')?.textContent).toBe(
-      '保存できませんでした。今のパネルは変わっていません。',
-    )
-    expect(editor.textContent).not.toContain('保存しました')
+    expect(editor.querySelector('.mm-status.mm-error')?.textContent).toBe('保存できませんでした')
     fireEvent.click(buttonByText(container, '閉じる'))
     tap(container, '要望')
     tap(container, 'その他')
@@ -262,20 +260,15 @@ describe('検査を通らない保存値(Issue #239 段 2 レビュー)', () => 
 })
 
 describe('#239 段 5: 変えられない定型文を中に持つ画面は消せない', () => {
-  it('ホーム › 返事 には「消す」が出ず、理由を言う。返事の 続けて・やめて・変えて は消えない', () => {
+  it('ホーム › 返事 の「消す」は押せない。要望は押せる', () => {
     const { container } = render(() => <App />)
     openCaregiverMenu(container)
     const editor = openPanelEditor(container)
     editorOpenScreen(editor, 'ホーム')
     editorOpenPanel(editor, '返事')
-    expect(editor.querySelector('.mm-remove')).toBeNull()
-    expect(editor.querySelector('.mm-remove-locked')?.textContent).toBe(
-      '行き先の画面か、行き先の下にある画面に、変えられないパネルがあるので、このパネルは消せません。',
-    )
+    expect((editor.querySelector('.mm-remove') as HTMLButtonElement).disabled).toBe(true)
     // 変えられない定型文の無い画面へ進むパネル(要望)は消せる
-    editorOpenScreen(editor, 'ホーム')
     editorOpenPanel(editor, '要望')
-    expect(editor.querySelector('.mm-remove')).not.toBeNull()
-    expect(editor.querySelector('.mm-remove-locked')).toBeNull()
+    expect((editor.querySelector('.mm-remove') as HTMLButtonElement).disabled).toBe(false)
   })
 })

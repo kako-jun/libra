@@ -18,10 +18,7 @@ import { phraseProblemKind } from './phrases'
 import {
   LIBRA_RESERVED_NAMES,
   STANDARD_BBS_BOARDS,
-  baseRelation,
   checkMasumel,
-  compareMasumel,
-  summarizeMasumel,
   panelCapacity as masumelCapacity,
   type MasumelCheckOptions,
   type MasumelCheckResult,
@@ -399,102 +396,21 @@ export function localeName(loc: string): string {
 }
 
 /**
- * 保存したパネル定義が検査を通らず、標準ツリーで開いている言語への注意(「使用準備」と「データ」タブ)。
+ * 保存したパネル定義が検査を通らず、標準ツリーで開いている言語への注意(「使用準備」タブ)。
  * 「状態 — 対応」の形(「使用準備」の 1 行と同じ)
  */
 export function rejectedPanelsNotice(locales: readonly Locale[]): string {
   return t(
-    'パネル: 保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています — 「データ」タブで正しいパネルのファイルを取り込むか、表示する言語を{languages}にして、「パネル」タブの「全部の画面を標準に戻す」で標準に戻してください。',
+    'パネル: 保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています — 「パネル」タブで直してください。',
     { languages: locales.map(localeName).join(t('・')) },
   )
 }
 
-/**
- * 同じ注意の「データ」タブ版。そのタブの中で出すので「データ」タブへは送らず、
- * 下の「パネルのファイルを選ぶ」で取り込むように言う。2 つの文に分ける(英語で続けて 1 文にしない)
- */
-export function rejectedPanelsDataNotice(locales: readonly Locale[]): string {
-  return t(
-    '保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています。下の「パネルのファイルを選ぶ」で正しいパネルのファイルを取り込むか、表示する言語を{languages}にして、「パネル」タブの「全部の画面を標準に戻す」で標準に戻してください。',
-    { languages: locales.map(localeName).join(t('・')) },
-  )
-}
-
-/** 取り込む前の確認で、名前を挙げる画面の数の上限。超えた分は数だけを言う */
-export const IMPORT_SCREENS_NAMED = 5
-
-/** 画面の題名を並べる(多すぎるときは IMPORT_SCREENS_NAMED 個までと、残りの数) */
-function screenNames(screens: readonly { title: string }[]): string {
-  const named = screens
-    .slice(0, IMPORT_SCREENS_NAMED)
-    .map((s) => t('「{title}」', { title: s.title }))
-    .join(t('・'))
-  const rest = screens.length - IMPORT_SCREENS_NAMED
-  return rest > 0 ? t('{named} ほか {count} 個', { named, count: rest }) : named
-}
-
-/**
- * 共有されたパネル定義を取り込む前の確認に並べる文(masumel の仕様 11.2)。doc は取り込むファイル、current は
- * 同じ言語の今のパネル定義。ファイルの名前と作った人・画面とパネルの数・元にした標準のパネルの版・今のパネルから
- * 変わることを、1 つずつの文にする。新しい版・知らない版の標準のパネルのことは、検査の警告の文(describeIssue)で言う
- */
-export function importSummaryLines(doc: MasumelDoc, current: MasumelDoc): string[] {
-  const summary = summarizeMasumel(doc)
-  const lines: string[] = []
-  if (summary.title !== undefined)
-    lines.push(t('ファイルの名前: {title}', { title: summary.title }))
-  if (summary.author !== undefined) lines.push(t('作った人: {author}', { author: summary.author }))
-  lines.push(
-    summary.unusedScreens > 0
-      ? t(
-          '画面が {screens} 個、パネルが {panels} 個あります。ほかに、どこからも進めない画面が {unused} 個あり、使われません。',
-          { screens: summary.screens, panels: summary.panels, unused: summary.unusedScreens },
-        )
-      : t('画面が {screens} 個、パネルが {panels} 個あります。', {
-          screens: summary.screens,
-          panels: summary.panels,
-        }),
-  )
-  const relation = baseRelation(doc.base, STANDARD_TREE_BASE)
-  if (relation === 'same')
-    lines.push(
-      t('今のアプリの標準のパネル（{base}）をもとに作られたファイルです。', { base: doc.base }),
-    )
-  else if (relation === 'older')
-    lines.push(
-      t(
-        '前の版の標準のパネル（{base}）をもとに作られたファイルです。取り込んだあと、「パネル」タブの「標準に増えたパネル」で、標準に新しく増えたパネルを選んで足せます。',
-        { base: doc.base },
-      ),
-    )
-  const changes = compareMasumel(current, doc)
-  const language = localeName(doc.locale)
-  if (changes.same) {
-    lines.push(t('今の{language}のパネルと、画面もパネルも同じです。', { language }))
-    return lines
-  }
-  if (changes.added.length > 0)
-    lines.push(
-      t('増える画面（{count} 個）: {names}', {
-        count: changes.added.length,
-        names: screenNames(changes.added),
-      }),
-    )
-  if (changes.removed.length > 0)
-    lines.push(
-      t('なくなる画面（{count} 個）: {names}', {
-        count: changes.removed.length,
-        names: screenNames(changes.removed),
-      }),
-    )
-  if (changes.changed.length > 0)
-    lines.push(
-      t('中身が変わる画面（{count} 個）: {names}', {
-        count: changes.changed.length,
-        names: screenNames(changes.changed),
-      }),
-    )
-  return lines
+/** 同じ注意の「パネル」タブ版(短く) */
+export function rejectedPanelsTabNotice(locales: readonly Locale[]): string {
+  return t('保存した{languages}のパネルに誤りがあります', {
+    languages: locales.map(localeName).join(t('・')),
+  })
 }
 
 /** その言語で使うパネル定義。保存したものがあればそれ、無ければ標準ツリー */
@@ -596,32 +512,6 @@ export function editorBbsBoards(loc: Locale): BbsBoard[] {
   }))
 }
 
-/** 画面の説明。痛い場所の画面では、強さの付き方を出す */
-export function editorScreenNote(screenId: string): string | undefined {
-  if (!PAIN_SCREENS.includes(screenId)) return undefined
-  return t(
-    '痛い場所を選ぶと、続けて強さを選びます。強さは「場所だけ・少し・かなり・とても」の4つです。伝える文に 「痛いです」を含めると「胸がとても痛いです。」のように強さが入ります。含まない文は、句点で終わるなら句点の前に「…変です、とても。」のように、句点がなければ末尾に、とてもと付きます。',
-  )
-}
-
-/** パネルの説明。痛みの強さの段を通る定型文で、伝える文に「痛いです」が無いときに、強さの付き方を出す */
-export function editorPanelNotes(_screenId: string, panel: PanelDef): string[] {
-  if (
-    panel.type === 'phrase' &&
-    panel.ask === 'painIntensity' &&
-    panel.text.trim() !== '' &&
-    !panel.text.includes('痛いです') &&
-    !panel.text.includes('hurts')
-  ) {
-    return [
-      t(
-        'この文には「痛いです」が無いので、強さは「、とても」の形で付きます。句点で終わる文は句点の前に、句点がない文は末尾に付きます。',
-      ),
-    ]
-  }
-  return []
-}
-
 // ---- 検査の結果を読める文にする(仕様 10.3) ----
 
 /** 場所の前置き(画面とパネル)。画面の id・題が読めないときは、何番目の画面かで言う */
@@ -719,15 +609,12 @@ export function describeIssue(issue: MasumelIssue): string {
         locales: String(d.locales ?? ''),
       })
     case 'baseUnknown':
-      return t(
-        'base の標準ツリー {value} を、このアプリは知りません。標準ツリーに増えたパネルを示せません。',
-        { value },
-      )
+      return t('base の {value} を知らないので、増えたパネルは出ません。', { value })
     case 'baseNewer':
-      return t(
-        'このファイルは、新しい版のアプリの標準のパネル {value} をもとに作られています。このアプリが知っているのは {known} までなので、標準に増えたパネルを示せません。アプリを新しくしてから取り込むと、正しく比べられます。',
-        { value, known: String(d.known ?? '') },
-      )
+      return t('新しい版のアプリのファイルです（{value}。このアプリは {known} まで）。', {
+        value,
+        known: String(d.known ?? ''),
+      })
     case 'screensEmpty':
       return t('画面（screens）が 1 つもありません。')
     case 'idPattern':
@@ -849,19 +736,16 @@ export function describeIssue(issue: MasumelIssue): string {
       return reservedPhraseText(place, String(d.label ?? ''), String(d.kind ?? ''))
     case 'fixedPanelsChanged':
       return Number(d.missing) === 1
-        ? t(
-            '{place}この画面がありません。標準のパネルでは、この画面の「{labels}」は場所を変えずに置きます。このまま使えますが、本人が覚えた場所と変わります。',
-            { place, labels: String(d.labels ?? '') },
-          )
-        : t(
-            '{place}「{labels}」が、標準のパネルと同じ並びではないか、どれかがありません。このまま使えますが、本人が覚えた場所と変わります。',
-            { place, labels: String(d.labels ?? '') },
-          )
+        ? t('{place}この画面がありません。定位置のパネルが消えます。', { place })
+        : t('{place}「{labels}」が欠けているか、並びが違います。', {
+            place,
+            labels: String(d.labels ?? ''),
+          })
     case 'painAskMissing':
-      return t(
-        '{place}痛い場所の画面の「{label}」に、痛みの強さを選ぶ段（ask: painIntensity）がありません。このまま使えますが、選ぶとすぐに伝わります。',
-        { place, label: String(d.label ?? '') },
-      )
+      return t('{place}「{label}」は痛みの強さを聞きません。', {
+        place,
+        label: String(d.label ?? ''),
+      })
   }
 }
 

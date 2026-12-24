@@ -406,7 +406,6 @@ export const EN: Record<keyof typeof JA, string> = {
   表示: 'Display',
   パネル: 'Panels',
   入力テスト: 'Input test',
-  データ: 'Data',
   クレジット: 'Credits',
   このアプリ: 'About this app',
   読まない: 'Do not read aloud',
@@ -521,8 +520,6 @@ export const EN: Record<keyof typeof JA, string> = {
   バージョン: 'Version',
   '{name}を減らす': 'Make {name} smaller',
   '{name}を増やす': 'Make {name} bigger',
-  '痛い場所を選ぶと、続けて強さを選びます。強さは「場所だけ・少し・かなり・とても」の4つです。伝える文に 「痛いです」を含めると「胸がとても痛いです。」のように強さが入ります。含まない文は、句点で終わるなら句点の前に「…変です、とても。」のように、句点がなければ末尾に、とてもと付きます。':
-    'When a place that hurts is chosen, the level is chosen next. There are 4 levels: Just where, A little, Quite, Very much. If the message says it hurts, the level goes in, like "My chest hurts very much." If not, the level is added before the final period, or at the end if there is no period.',
   'この一覧から痛い画面に出るのは「胸」だけです。頭・首などのまとまりと細かい部位は、それぞれの編集先で編集します。編集先は、不快 › 痛い › 頭・首 などです。段階 5 より前に保存した一覧の胸以外の項目、たとえば頭・おなか・背中腰・手足・その他は、保存には残りますが画面には出ません。部位は新しいまとまりの画面に移りました。':
     'Only "Chest" from this list appears on the pain screen. Groups such as Head and neck, and the small parts, are edited in their own places, such as Discomfort › Where it hurts › Head and neck. Items saved before, other than Chest (such as Head, Belly, Back and waist, Hands and feet, More), stay in the saved data but do not appear on screen. The parts moved to the new group screens.',
   'この画面の言葉は、この端末で編集してあります。そのため、あとから加わった次の言葉は出ていません:{labels}。':
@@ -535,54 +532,11 @@ export const EN: Record<keyof typeof JA, string> = {
   '目安の {limit} 件を超えている画面があります:{list}。選ぶものが多すぎて緊急に届くまで時間がかかるため、件数を減らしてください。':
     'Some screens have more than the guide of {limit} items: {list}. With too many choices, an emergency takes longer to reach. Please reduce the number of items.',
   '{group}は{count}件': '{group}: {count} items',
-  'この文には「痛いです」が無いので、強さは「、とても」の形で付きます。句点で終わる文は句点の前に、句点がない文は末尾に付きます。':
-    'This message does not say it hurts, so the level is added at the end. If the message ends with a period, the level goes before it.',
-  'ファイルが空です。このアプリで保存したファイルを選んでください。':
-    'The file is empty. Please choose a file saved by this app.',
-  'ファイルが大きすぎます。このアプリで保存したファイルを選んでください。':
-    'The file is too large. Please choose a file saved by this app.',
-  'ファイルを読めませんでした。このアプリで保存したファイルを選んでください。':
-    'Could not read the file. Please choose a file saved by this app.',
-  'このアプリで保存したファイルではありません。': 'This file was not saved by this app.',
-  'このファイルの形式には対応していません。': 'This file format is not supported.',
-  'ファイルの中身が正しくありません。': 'The contents of this file are not right.',
-  'ファイルの保存を始めました。ファイル名は {name} です。ダウンロードの一覧で確認してください。':
-    'Saving has started. The file name is {name}. Please check your downloads list.',
-  '「{name}」を取り込みます。ファイルにある項目は、ファイルの内容に書き換わります。よろしいですか。':
-    '"{name}" will be imported. Items in the file will replace the current ones. Is that OK?',
-  '保存できませんでした。今の設定は変わっていません。':
-    'Could not save. Your settings have not changed.',
-  '取り込みました。アプリを読み込み直します。': 'Imported. The app will reload.',
-  '取り込みをやめました。今の設定は変わっていません。':
-    'Import stopped. Your settings have not changed.',
-  設定データ: 'Settings data',
   'この端末の設定と定型文を、ファイルに保存します。端末を替えるときや、データを消す前に使います。':
     "Save this device's settings and phrases to a file. Use this when changing devices, or before deleting data.",
-  含まれるもの: 'Included',
   書き換えた定型文: 'Edited phrases',
-  'スキャンの速さ・選び方': 'Scan speed and choosing',
-  モールスの設定: 'Morse settings',
-  '音と振動・表示の設定': 'Sound, vibration and display settings',
-  含まれないもの: 'Not included',
-  緊急の状態: 'Emergency state',
-  言語の設定: 'Language setting',
   'ファイルには、この端末の設定と定型文が入ります。':
     "The file contains this device's settings and phrases.",
-  '他の人に見せないでください。安全な場所に置いてください。':
-    'Do not show it to other people. Keep it in a safe place.',
-  書き出すとき: 'To save to a file',
-  '「ファイルに保存」を押します。': 'Press "Save to a file".',
-  'ダウンロードに、ファイルが保存されます。': 'The file is saved to your downloads.',
-  取り込むとき: 'To import',
-  '「ファイルを選んで取り込み」を押します。': 'Press "Choose a file and import".',
-  '保存したファイルを選びます。': 'Choose the saved file.',
-  '確認で「はい、取り込む」を押します。': 'At the check, press "Yes, import".',
-  'ファイルにない項目は、今のままです。取り込むと、アプリを読み込み直します。':
-    'Items that are not in the file stay as they are. After importing, the app reloads.',
-  ファイルに保存: 'Save to a file',
-  ファイルを選んで取り込み: 'Choose a file and import',
-  'いいえ、やめる': 'No, stop',
-  'はい、取り込む': 'Yes, import',
   '共有ボタンを押します。': 'Press the Share button.',
   '「ホーム画面に追加」を選びます。': 'Choose "Add to Home Screen".',
   '「追加」を押します。': 'Press "Add".',
@@ -612,7 +566,7 @@ export const EN: Record<keyof typeof JA, string> = {
   長押しの境目: 'Long press starts at',
   文字が決まるまでの間隔: 'Time to decide a letter',
   語の区切りまでの間隔: 'Time to split words',
-  // Issue #239 段 2: パネル定義(masumel/1)の検査の結果と、データタブの「パネル」
+  // Issue #239 段 2: パネル定義(masumel/1)の検査の結果と、「パネル」タブ
   '画面『{title}』（{id}）': 'Screen "{title}" ({id})',
   '画面 {id}': 'Screen {id}',
   '{index} 番目の画面': 'Screen number {index}',
@@ -643,8 +597,8 @@ export const EN: Record<keyof typeof JA, string> = {
     'The base value {value} is not valid. For libra, write libra-standard/ and a version number, like libra-standard/1.',
   '言語（locale）が {value} です。このアプリが持っている言語は {locales} です。':
     'The language (locale) is {value}. This app has these languages: {locales}.',
-  'base の標準ツリー {value} を、このアプリは知りません。標準ツリーに増えたパネルを示せません。':
-    'This app does not know the standard tree {value} in base. It cannot show panels added to the standard tree.',
+  'base の {value} を知らないので、増えたパネルは出ません。':
+    'Unknown base {value}: no added panels shown.',
   '画面（screens）が 1 つもありません。': 'There are no screens (screens).',
   '{place}{key} の値 {value} は使えません。英数字で始め、英数字・-・_・. だけで書いてください。':
     '{place}The value {value} of {key} cannot be used. Start with a letter or digit, and use only letters, digits, -, _ and .',
@@ -684,12 +638,12 @@ export const EN: Record<keyof typeof JA, string> = {
     '{place}The screen id {value} is the name of a screen the app builds itself, so it cannot be used. Use another id.',
   '{place}行き先の {to} は、アプリが中身を作る画面なので、画面へ進むパネル（screen）の行き先にできません。':
     '{place}{to} is a screen the app builds itself, so a panel that goes to a screen (screen) cannot go there.',
-  '{place}この画面がありません。標準のパネルでは、この画面の「{labels}」は場所を変えずに置きます。このまま使えますが、本人が覚えた場所と変わります。':
-    '{place}This screen is missing. In the standard panels, "{labels}" on this screen always stay in place. You can use the file as it is, but the places the person has learned will change.',
-  '{place}「{labels}」が、標準のパネルと同じ並びではないか、どれかがありません。このまま使えますが、本人が覚えた場所と変わります。':
-    '{place}"{labels}" are not in the same order as in the standard panels, or one of them is missing. You can use the file as it is, but the places the person has learned will change.',
-  '{place}痛い場所の画面の「{label}」に、痛みの強さを選ぶ段（ask: painIntensity）がありません。このまま使えますが、選ぶとすぐに伝わります。':
-    '{place}"{label}" on a where-it-hurts screen has no step to choose how much it hurts (ask: painIntensity). You can use the file as it is, but choosing it sends the message straight away.',
+  '{place}この画面がありません。定位置のパネルが消えます。':
+    '{place}Screen missing: its fixed panels are lost.',
+  '{place}「{labels}」が欠けているか、並びが違います。':
+    '{place}"{labels}": missing or out of order.',
+  '{place}「{label}」は痛みの強さを聞きません。':
+    '{place}"{label}" does not ask how much it hurts.',
   '{place}ラベル「{label}」は、はい・いいえ・戻るの固定のマスと取り違えるので使えません。':
     '{place}The label "{label}" can be mistaken for the fixed Yes, No or Back cells, so it cannot be used.',
   '{place}ラベル「{label}」は、緊急と取り違えるので使えません。':
@@ -698,49 +652,8 @@ export const EN: Record<keyof typeof JA, string> = {
     '{place}The message of "{label}" is the same as the emergency message, so it cannot be used.',
   '{place}「{label}」は、ラベルか伝える文が空白だけなので使えません。':
     '{place}"{label}" has a label or message that is only spaces, so it cannot be used.',
-  'この端末の設定と、パネル（言葉と画面）を、別々のファイルに保存します。端末を替えるときや、データを消す前に使います。':
-    "Save this device's settings and its panels (words and screens) to separate files. Use this when you change devices or before you clear data.",
-  端末を替えるとき: 'When you change devices',
-  '前の端末で、設定のファイルとパネルのファイルを、2 つとも保存します。':
-    'On the old device, save both files: the settings file and the panels file.',
-  '新しい端末で、2 つのファイルを 1 つずつ取り込みます。':
-    'On the new device, import the two files one at a time.',
-  'パネル（言葉と画面）。下の「パネル」で、別のファイルに保存します':
-    'Panels (words and screens). Save them to a separate file under "Panels" below',
-  '設定のファイルには、この端末の設定が入ります。パネルのファイルには、画面に並ぶ言葉が入ります。':
-    "The settings file contains this device's settings. The panels file contains the words shown on the screens.",
-  'ファイルを読めませんでした。アプリを読み込み直してから、もう一度選んでください。':
-    'Could not read the file. Reload the app, then choose the file again.',
   日本語: 'Japanese',
   英語: 'English',
-  'パネル: 保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています — 「データ」タブで正しいパネルのファイルを取り込むか、表示する言語を{languages}にして、「パネル」タブの「全部の画面を標準に戻す」で標準に戻してください。':
-    'Panels: the saved {languages} panels have errors, so the standard panels are shown — Import a correct panels file in the "Data" tab, or switch the language to {languages} and press "Reset all screens to standard" in the "Panels" tab.',
-  '保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています。下の「パネルのファイルを選ぶ」で正しいパネルのファイルを取り込むか、表示する言語を{languages}にして、「パネル」タブの「全部の画面を標準に戻す」で標準に戻してください。':
-    'The saved {languages} panels have errors, so the standard panels are shown. Import a correct panels file with "Choose panels file" below, or switch the language to {languages} and press "Reset all screens to standard" in the "Panels" tab.',
-  'パネルのファイルの保存を始めました。ファイル名は {name} です。ダウンロードの一覧で確認してください。':
-    'Saving of the panels file has started. The file name is {name}. Check your downloads.',
-  'ファイルを YAML として読めませんでした。{line} 行目のあたりを確かめてください。':
-    'The file could not be read as YAML. Check around line {line}.',
-  'ファイルを YAML として読めませんでした。このアプリで保存したパネルのファイルを選んでください。':
-    'The file could not be read as YAML. Choose a panels file saved by this app.',
-  'このファイルは取り込めません。今のパネルは変わっていません。理由は次のとおりです。':
-    'This file cannot be imported. Your panels have not changed. The reasons are below.',
-  '「{name}」（{language}のパネル）を取り込みます。今の{language}のパネルは、ファイルの内容に置き換わります。よろしいですか。':
-    'Import "{name}" ({language} panels)? Your current {language} panels will be replaced by the file.',
-  '保存できませんでした。今のパネルは変わっていません。':
-    'Could not save. Your panels have not changed.',
-  '取り込みをやめました。今のパネルは変わっていません。':
-    'Import cancelled. Your panels have not changed.',
-  'パネル（言葉と画面）': 'Panels (words and screens)',
-  '今の言語のパネル（画面に並ぶ言葉と、画面のつながり）を、YAML のファイルに保存します。言語ごとに 1 つのファイルです。ファイル名は {name} のようになります。':
-    'Save the panels for the current language (the words on the screens and how the screens connect) to a YAML file. There is one file for each language. The file name looks like {name}.',
-  '取り込めるのは、このアプリのパネルの形（masumel/1）に合っているファイルだけです。合っていないときは、今のパネルを変えずに、どこが違うかを出します。':
-    "Only files that match this app's panel format (masumel/1) can be imported. If a file does not match, your panels stay the same and the app shows what is wrong.",
-  パネルのファイルを保存: 'Save panels file',
-  パネルのファイルを選ぶ: 'Choose panels file',
-  '取り込む前に、次のことを確かめてください。': 'Before you import, check the following.',
-  'ほかに {count} 件あります。': 'There are {count} more.',
-  設定: 'Settings',
   私の言葉: 'My words',
   伝える: 'Tell',
   定型文に登録: 'Save as a phrase',
@@ -770,8 +683,6 @@ export const EN: Record<keyof typeof JA, string> = {
   '端末に保存できなかったので、登録できませんでした。': 'It could not be saved on this device.',
   '空きマスのある画面がありません。介助者に「パネル」タブで空きを作ってもらってください。':
     'No screen has a free cell. Ask a caregiver to make room in the "Panels" tab.',
-  '本人が「{labels}」を登録しましたが、保存していなかった変更には置く場所が無かったので、保存していなかった変更を捨てました。登録した言葉は保存してあります。必要なら、もう一度直してください。':
-    'The person saved "{labels}", but the changes that were not saved had no room for it, so those changes were thrown away. The saved words are kept. If needed, make the changes again.',
   わかった: 'OK',
   文を作る: 'Build a sentence',
   何を: 'What',
@@ -789,7 +700,6 @@ export const EN: Record<keyof typeof JA, string> = {
   いつを足す: 'Add when',
   どこを足す: 'Add where',
   '選んだ言葉で、ここに文ができます。': 'Your sentence appears here as you choose words.',
-  '選んだあとに、痛みの強さを選ぶ': 'After it is chosen, choose how much it hurts',
   '{place}{key} は、libra のパネル定義では使えないキーです。消してください。':
     '{place}{key} cannot be used in a libra panel file. Remove it.',
   '{place}esuna のパネル定義の書き方があります。libra のパネル定義を選んでください。':
@@ -841,33 +751,26 @@ export const EN: Record<keyof typeof JA, string> = {
     'Cannot write now. Wait a little, then choose "Write" again.',
   '病院名・病室・本名は書かないでください。':
     'Do not write the name of the hospital, the room or your real name.',
-  'このファイルは、新しい版のアプリの標準のパネル {value} をもとに作られています。このアプリが知っているのは {known} までなので、標準に増えたパネルを示せません。アプリを新しくしてから取り込むと、正しく比べられます。':
-    'This file was made from the standard panels {value} of a newer version of the app. This app knows only up to {known}, so it cannot show panels added to the standard. Import the file after updating the app to compare it correctly.',
-  '「{title}」': '"{title}"',
-  '{named} ほか {count} 個': '{named} and {count} more',
-  'ファイルの名前: {title}': 'File name: {title}',
-  '作った人: {author}': 'Made by: {author}',
-  '画面が {screens} 個、パネルが {panels} 個あります。ほかに、どこからも進めない画面が {unused} 個あり、使われません。':
-    'Screens: {screens}. Panels: {panels}. Screens that cannot be reached from anywhere and are not used: {unused}.',
-  '画面が {screens} 個、パネルが {panels} 個あります。': 'Screens: {screens}. Panels: {panels}.',
-  '今のアプリの標準のパネル（{base}）をもとに作られたファイルです。':
-    'The file was made from the standard panels of this app ({base}).',
-  '前の版の標準のパネル（{base}）をもとに作られたファイルです。取り込んだあと、「パネル」タブの「標準に増えたパネル」で、標準に新しく増えたパネルを選んで足せます。':
-    'The file was made from the standard panels of an earlier version ({base}). After importing, you can choose panels newly added to the standard and add them in "Panels added to the standard" on the "Panels" tab.',
-  '今の{language}のパネルと、画面もパネルも同じです。':
-    'The screens and panels are the same as the current {language} panels.',
-  '増える画面（{count} 個）: {names}': 'Screens added ({count}): {names}',
-  'なくなる画面（{count} 個）: {names}': 'Screens removed ({count}): {names}',
-  '中身が変わる画面（{count} 個）: {names}': 'Screens whose contents change ({count}): {names}',
-  'パネルのファイルを家族やほかの利用者に渡すときは、名前や病院のことなど、知られたくない言葉が入っていないか確かめてください。':
-    'Before giving a panel file to family or other users, check that it has no words you do not want others to know, such as names or the hospital.',
-  渡されたパネルのファイルを取り込むとき: 'When importing a panel file you were given',
-  '家族やほかの利用者から渡されたパネルのファイルも、「パネルのファイルを選ぶ」で取り込めます。':
-    'A panel file given by family or other users can also be imported with "Choose panels file".',
-  '取り込む前に、ファイルの名前と作った人、画面とパネルの数、今のパネルから変わる画面が出ます。確かめてから「はい、取り込む」を押します。':
-    'Before importing, the file name, who made it, the number of screens and panels, and the screens that change from the current panels are shown. Check them, then press "Yes, import".',
-  '取り込んでも、設定（スキャンの速さ・声など）は変わりません。':
-    'Importing does not change the settings (scanning speed, voice and so on).',
-  'パネルのファイルの形（masumel/1）の説明は、公開ページ {url} にあります。':
-    'The format of panel files (masumel/1) is explained on the public page {url}.',
+  '新しい版のアプリのファイルです（{value}。このアプリは {known} まで）。':
+    'From a newer app version ({value}; this app knows up to {known}).',
+  '本人の登録（「{labels}」）を残すため、確定していない変更を捨てました':
+    'Unapplied changes were discarded to keep the phrase the patient saved ("{labels}")',
+  ファイルが空です: 'The file is empty',
+  ファイルが大きすぎます: 'The file is too large',
+  ファイルを読めませんでした: 'Could not read the file',
+  このアプリのファイルではありません: 'This is not a file of this app',
+  対応していない形式のファイルです: 'This file format is not supported',
+  ファイルの中身が正しくありません: 'The file contents are not valid',
+  '保存: {name}': 'Saved: {name}',
+  保存できませんでした: 'Could not save',
+  読み込みました: 'Loaded',
+  設定の保存: 'Save settings',
+  保存: 'Save',
+  読み込む: 'Load',
+  '{line} 行目を読めません': 'Cannot read line {line}',
+  確定していない変更は消えます: 'Unapplied changes will be lost',
+  痛みの強さを聞く: 'Asks how bad the pain is',
+  'パネル: 保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています — 「パネル」タブで直してください。':
+    'Panels: the saved {languages} panels have errors, so the standard panels are shown — fix them on the "Panels" tab.',
+  '保存した{languages}のパネルに誤りがあります': 'The saved {languages} panels have errors',
 }

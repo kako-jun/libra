@@ -141,54 +141,6 @@ export function jsxViolations(findings: JsxFinding[]): string[] {
     .map((f) => `${f.file} <${f.tag}> ${f.kind}: 「${f.text}」`)
 }
 
-describe('Issue #46 パネルの編集画面の注意書きは全て句点で終わる(描画)', () => {
-  it('痛い場所: 説明・「痛いです」なしの注意・いっぱいの注意・取り違える言葉と空の表示名の理由が全て「。」', () => {
-    const [tree, setTree] = createSignal(
-      treeWith({
-        painLeg: [
-          ...DEFAULT_PHRASES.painLeg.slice(0, 4),
-          { id: 'nopain', label: '手', text: 'その他の場所です。', ask: 'painIntensity' }, // 「痛いです」なし → 注意
-          { id: 'more', label: 'ひざ', text: 'ひざが痛いです。', ask: 'painIntensity' },
-        ],
-      }),
-    )
-    const [draft, setDraft] = createSignal<MasumelDoc | null>(null)
-    const { container } = render(() => (
-      <PanelsTab
-        tree={tree()}
-        locale="ja"
-        save={(doc) => {
-          if (doc) setTree(doc)
-          return true
-        }}
-        draft={{ get: draft, set: setDraft }}
-      />
-    ))
-    const editor = container.querySelector('.mm-editor') as HTMLElement
-    editorOpenScreen(editor, '不快 › 痛い › 脚・足')
-    const lines = () =>
-      Array.from(
-        container.querySelectorAll('.mm-note, .mm-status, .mm-issues li, .mm-field-problem'),
-      ).map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim())
-    const seen: string[] = [...lines()]
-    editorOpenPanel(editor, '手')
-    seen.push(...lines())
-    // 表示名を予約の言葉にする → 理由。空にする → 表示名を書く旨
-    editorSetLabel(editor, 'はい')
-    seen.push(...lines())
-    editorSetLabel(editor, '')
-    seen.push(...lines())
-    expect(seen.length).toBeGreaterThanOrEqual(5)
-    for (const l of seen) expect(KUTEN_END.test(l), l).toBe(true)
-    // composePainText の挙動(句点の前に入る)と注意書きが矛盾しない
-    expect(seen.join('\n')).toContain('句点で終わる')
-    expect(seen.join('\n')).toContain('この画面はいっぱいです。')
-    expect(seen.join('\n')).toContain('取り違える')
-    expect(seen.join('\n')).toContain('表示名を書いてください。')
-    cleanup()
-  })
-})
-
 describe('Issue #46 状態値の規則(WAKE/OFFLINE)', () => {
   it('現行の状態値は規則に合う(語は句読点なし・文は句点あり)', () => {
     expect(stateValueViolations(WAKE_LOCK_LABELS)).toEqual([])

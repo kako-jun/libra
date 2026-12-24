@@ -49,7 +49,7 @@ describe('Issue #7: 入力テストタブの表示', () => {
     const c = openInputTest()
     const labels = Array.from(c.querySelectorAll('[role="tab"]')).map((t) => t.textContent)
     expect(labels.indexOf('入力テスト')).toBe(labels.indexOf('モールス') + 1)
-    expect(labels.indexOf('データ')).toBe(labels.indexOf('入力テスト') + 1)
+    expect(labels.indexOf('設定の保存')).toBe(labels.indexOf('入力テスト') + 1)
     expect(selectedLabel(c)).toBe('入力テスト')
     expect(isEmpty(c)).toBe(true)
     expect(c.querySelector('.caregiver-tabpanel')?.getAttribute('aria-labelledby')).toBe(
@@ -390,7 +390,7 @@ describe('Issue #7: タブ移動・リセット・保持・自動クローズ', 
     const c = openInputTest()
     keyDown({ key: 'z', code: 'KeyZ' })
     keyUp({ key: 'z', code: 'KeyZ' })
-    selectCaregiverTab(c, 'データ')
+    selectCaregiverTab(c, '設定の保存')
     selectCaregiverTab(c, '入力テスト')
     expect(isEmpty(c)).toBe(true)
   })

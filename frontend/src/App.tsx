@@ -229,7 +229,7 @@ export default function App() {
   const [settings, setSettings] = createSignal<Settings>(loadSettings())
   // Issue #239 段 2: 利用者のパネル定義(言語ごと。保存キー `libra:panels`)。無い言語は標準ツリーを使う
   // 保存した値が検査を通らず、標準ツリーで開いている言語(rejectedPanels)は、介助者メニューの「使用準備」と
-  // 「データ」タブに、直すまで出し続ける(その言語を保存し直すか、「パネル」タブで標準に戻すと消える)
+  // 「パネル」タブに、直すまで出し続ける(その言語を保存し直すか、「パネル」タブで標準に戻すと消える)
   const initialPanels = loadSavedPanels()
   const [savedPanels, setSavedPanels] = createSignal<SavedPanels>(initialPanels.saved)
   const [rejectedPanels, setRejectedPanels] = createSignal<readonly Locale[]>(
@@ -1033,10 +1033,9 @@ export default function App() {
   const droppedDraftNote = () => {
     const labels = droppedDrafts()[localeSignal()]
     if (!labels || labels.length === 0) return null
-    return t(
-      '本人が「{labels}」を登録しましたが、保存していなかった変更には置く場所が無かったので、保存していなかった変更を捨てました。登録した言葉は保存してあります。必要なら、もう一度直してください。',
-      { labels: labels.join(localeSignal() === 'en' ? '", "' : '」「') },
-    )
+    return t('本人の登録（「{labels}」）を残すため、確定していない変更を捨てました', {
+      labels: labels.join(localeSignal() === 'en' ? '", "' : '」「'),
+    })
   }
   const dismissDroppedDraft = () =>
     setDroppedDrafts((current) => {
@@ -1051,6 +1050,17 @@ export default function App() {
     else delete next[loc]
     setSavedPanels(next)
     setRejectedPanels((current) => current.filter((l) => l !== loc))
+    return true
+  }
+  // 読み込んだパネル定義で置き換える。その言語の確定していない変更は、上に重ねないよう捨てる
+  const importPanels = (loc: Locale, doc: MasumelDoc): boolean => {
+    if (!replacePanels(loc, doc)) return false
+    setPanelDrafts((current) => {
+      const next = { ...current }
+      delete next[loc]
+      return next
+    })
+    setDroppedDrafts((current) => ({ ...current, [loc]: [] }))
     return true
   }
   // #239 段 3: できた文を、選んだ画面の定型文に登録する。結果(登録した・しなかった理由)は、文の下の一行に出して
@@ -1983,6 +1993,8 @@ export default function App() {
           panelTree={activeTree}
           panelTreeFor={(loc) => treeFor(savedPanels(), loc)}
           replacePanels={replacePanels}
+          importPanels={importPanels}
+          hasPanelDraft={(loc) => panelDrafts()[loc] !== undefined}
           panelDraft={panelDraftStore}
           droppedDraftNote={droppedDraftNote}
           onDismissDroppedDraft={dismissDroppedDraft}

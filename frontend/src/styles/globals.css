@@ -1547,6 +1547,10 @@ h1[data-fit='wrap'] {
    主な操作(保存)は介助者メニューのボタンと同じ濃い緑、ほかのボタンは「初期値に戻す」と同じ淡い面。
    押すと緊急になるパネルは、本人の画面と同じ赤みのある面(--tile-urgent-bg)にする */
 .mm-editor {
+  --mm-line: var(--grid-line);
+  --mm-changed-bg: var(--caregiver-status-warn-bg);
+  --mm-changed-text: var(--caregiver-status-warn-text);
+  --mm-changed-line: var(--caregiver-status-warn-text);
   --mm-text: var(--text);
   --mm-muted: var(--text-muted);
   --mm-border: var(--caregiver-action-bg);
@@ -1572,12 +1576,59 @@ h1[data-fit='wrap'] {
   line-height: 1.4;
 }
 
+/* #239: 「パネル」タブは、マス目をタブの高さいっぱいに広げる */
+.caregiver-tabpanel-panels {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.caregiver-tabpanel-panels > * {
+  flex: none;
+}
+
+.caregiver-tabpanel-panels > .mm-editor {
+  flex: 1 0 auto;
+  width: 100%;
+}
+
+.mm-cell .tile-icon {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: 0 auto;
+  filter: var(--icon-filter);
+}
+
+/* 横持ちの低い画面では、絵を名前の横に置いて縦に伸ばさない */
+@media (orientation: landscape) and (max-height: 430px) {
+  .mm-cell .mm-face {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .mm-cell .tile-icon {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+  }
+}
+
+.panels-rejected {
+  margin: 0;
+  padding: 4px 12px;
+  color: var(--caregiver-status-warn-text);
+  background: var(--caregiver-status-warn-bg);
+}
+
 /* #239 段 5: 本人が定型文を登録して、保存していない変更を捨てたときの知らせ(編集画面の上) */
 .panels-dropped-draft {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 0 0 12px;
+  margin: 0;
   padding: 8px 10px 8px 12px;
   color: var(--caregiver-status-warn-text);
   background: var(--caregiver-status-warn-bg);
@@ -2705,14 +2756,6 @@ h1[data-fit='wrap'] {
   text-underline-offset: 0.15em;
 }
 
-/* データタブの公開ページのリンク。既定の青は暗い背景で読みにくいので文字の色にそろえる */
-.panels-public-link {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-  overflow-wrap: anywhere;
-}
-
 .app-info dd {
   margin: 0;
   color: var(--text-muted);
@@ -2924,53 +2967,23 @@ h1[data-fit='wrap'] {
   }
 }
 
-/* Issue #210: 「データ」タブ(ファイルの保存・選択)。語の途中で改行しない(文節の間だけで折り返す) */
+/* Issue #210: 「設定の保存」タブ(ファイルの保存・読み込み)。語の途中で改行しない(文節の間だけで折り返す) */
 .data-section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+  max-width: 480px;
   word-break: auto-phrase;
   line-break: strict;
   overflow-wrap: anywhere;
 }
 
-.data-group {
-  min-width: 0;
-}
-
-.data-label {
-  font-weight: 700;
-}
-
-.data-list {
-  margin: 0;
-  padding-left: 1.4em;
-  font-size: 1rem;
-  line-height: 1.5;
-}
-
 .data-actions > .caregiver-action,
-.data-confirm > .caregiver-action,
-.panels-confirm > .caregiver-action {
+.data-confirm > .caregiver-action {
   flex: 1 1 14rem;
   min-height: 48px;
 }
 
-.data-file-input,
-.panels-file-input {
+.data-file-input {
   display: none;
-}
-
-/* Issue #239 段 2: データタブの「設定」と「パネル」の見出し。2 つのファイルを分けて保存することを示す */
-.data-heading {
-  margin: 8px 0 0;
-  font-size: 1.15rem;
-  font-weight: 700;
-}
-
-.panels-data {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  min-width: 0;
 }

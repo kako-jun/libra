@@ -5,13 +5,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@solidjs/testing-library'
 import App from '../App'
-import PanelsTab from '../PanelsTab'
 import { screenOutline } from 'masumel'
 import { standardTree } from '../lib/panelTree'
 import { buildMenu, type ScreenId } from '../lib/menus'
 import {
   breadcrumb,
-  editorScreenPath,
+  editorOpenScreen,
+  editorPanelLabels,
+  openCaregiverMenu,
+  openPanelEditor,
   isEmergency,
   isHome,
   setSettings,
@@ -191,23 +193,12 @@ describe('S6-05: 新しい言葉はすべてホームから 4 回以内で届く
   })
 })
 
-describe('S6-06: パネルの編集画面の画面の一覧に、新しい 6 グループが出る', () => {
-  it('feelingsMore・greetingsMore・surroundings・surroundingsMore・questions・questionsMore を選べる', () => {
+describe('S6-06: パネルの編集画面で、新しい 6 グループへ中を進める', () => {
+  it('feelingsMore・greetingsMore・surroundings・surroundingsMore・questions・questionsMore を開ける', () => {
     const tree = standardTree('ja')
-    const { container } = render(() => (
-      <PanelsTab
-        tree={tree}
-        locale="ja"
-        save={() => true}
-        draft={{ get: () => null, set: () => {} }}
-      />
-    ))
-    const names = Array.from(container.querySelectorAll('.mm-screen-button')).map(editorScreenPath)
-    // 画面の一覧の名前は、ホームからの道順(Issue #239 段 5)
-    const pathOf = (id: string) =>
-      screenOutline(tree)
-        .find((item) => item.screen.id === id)
-        ?.path.join(' › ')
+    const { container } = render(() => <App />)
+    openCaregiverMenu(container)
+    const editor = openPanelEditor(container)
     for (const group of [
       'feelingsMore',
       'greetingsMore',
@@ -216,10 +207,10 @@ describe('S6-06: パネルの編集画面の画面の一覧に、新しい 6 グ
       'questionsMain',
       'questionsMore',
     ]) {
-      expect(pathOf(group), group).toBeTruthy()
-      expect(names, group).toContain(pathOf(group))
+      const item = screenOutline(tree).find((entry) => entry.screen.id === group)!
+      editorOpenScreen(editor, item.path.join(' › '))
+      expect(editorPanelLabels(editor).length, group).toBeGreaterThan(0)
     }
-    cleanup()
   })
 })
 
