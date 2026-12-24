@@ -7,8 +7,8 @@
 //   選んで取り込むと、確認のあとで保存され、約 1.5 秒後に自動で読み込み直される。ファイルにない項目は今のまま残る
 // - data-export-reimport: 有効な組み合わせ(モールス 1200/2000)を書き出したファイルを、そのまま取り込める
 // - data-import-failures: 空・JSON でない・別アプリ・範囲外のファイルは、理由別の文を出し、何も変えない
-// - data-panels: パネル(言葉と画面。形式 masumel/1 の YAML。Issue #239 段 2)を設定とは別のファイルに保存し、
-//   そのファイルを取り込める。検査でエラーのあるファイルは、理由を並べて何も変えない
+// - data-panels: 「パネル」タブで、パネル(形式 masumel/1 の YAML。Issue #239 段 2)をファイルに保存し、読み込める。
+//   読み込む前に、読み込んだ後のマス目が出る。検査でエラーのあるファイルは、理由を出して何も変えない
 // - data-layout: 320・390 幅と文字特大で、横にはみ出さず、ボタンが 48px 以上で、スクリーンショットを撮れる
 //   (DATA_SHOT_DIR を指定すると画像を保存する)
 
@@ -28,7 +28,7 @@ const SETTINGS_KEYS = [
 
 async function openDataTab(page) {
   await page.locator('.caregiver-button').click()
-  await page.getByRole('tab', { name: 'データ' }).click()
+  await page.getByRole('tab', { name: '設定の保存' }).click()
   await page.locator('.data-section').waitFor()
 }
 
@@ -63,7 +63,7 @@ async function checkRoundtrip(chromium, port) {
     // 保存
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: 'ファイルに保存' }).click(),
+      page.locator('.data-export').click(),
     ])
     const name = download.suggestedFilename()
     if (!/^libra-\d{4}-\d{2}-\d{2}\.json$/.test(name)) failures.push(`ファイル名 ${name}`)
@@ -88,7 +88,7 @@ async function checkRoundtrip(chromium, port) {
     const before = await page.evaluate(() => JSON.parse(localStorage.getItem('libra')))
     if (before.headHoldMultiplier !== undefined) failures.push('確認の前に保存された')
     // いいえ
-    await page.getByRole('button', { name: 'いいえ、やめる' }).click()
+    await page.locator('.data-confirm-no').click()
     if ((await page.locator('.data-confirm').count()) !== 0) failures.push('いいえで確認が残る')
     // もう一度選んで はい。読み込み直しを待つ
     await page.locator('.data-file-input').setInputFiles(partial)
@@ -98,7 +98,7 @@ async function checkRoundtrip(chromium, port) {
       return true
     })
     void marker
-    await page.getByRole('button', { name: 'はい、取り込む' }).click()
+    await page.locator('.data-confirm-yes').click()
     // S1: 成功直後に別のタブへ移っても、読み直しは行われる(下の waitFor で確かめる)
     await page.getByRole('tab', { name: 'クレジット' }).click()
     await page.waitForFunction(() => window.__beforeReload === undefined, null, { timeout: 5000 })
@@ -143,7 +143,7 @@ async function checkReimport(chromium, port) {
     await openDataTab(page)
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: 'ファイルに保存' }).click(),
+      page.locator('.data-export').click(),
     ])
     const saved = path.join(tmp, download.suggestedFilename())
     await download.saveAs(saved)
@@ -156,7 +156,7 @@ async function checkReimport(chromium, port) {
     if ((await page.locator('.data-confirm').count()) === 0) {
       failures.push(`自分で書き出したファイルを取り込めない: ${await page.locator('#data-status').textContent()}`)
     } else {
-      await page.getByRole('button', { name: 'はい、取り込む' }).click()
+      await page.locator('.data-confirm-yes').click()
       await page.waitForLoadState('load')
       await page.waitForTimeout(2500)
       const after = await page.evaluate(() => JSON.parse(localStorage.getItem('libra')))
@@ -186,9 +186,9 @@ async function checkFailures(chromium, port) {
     const cases = [
       ['empty', '', '空です'],
       ['not-json', '{oops', '読めませんでした'],
-      ['esuna', JSON.stringify({ app: 'esuna', version: 1, data: {} }), 'このアプリで保存したファイルではありません'],
+      ['esuna', JSON.stringify({ app: 'esuna', version: 1, data: {} }), 'このアプリのファイルではありません'],
       ['range', JSON.stringify({ app: 'libra', version: 1, intervalMs: 99999 }), '正しくありません'],
-      ['version', JSON.stringify({ app: 'libra', version: 7 }), '対応していません'],
+      ['version', JSON.stringify({ app: 'libra', version: 7 }), '対応していない'],
     ]
     for (const [label, body, message] of cases) {
       await page.locator('.data-file-input').setInputFiles({
@@ -270,7 +270,7 @@ async function checkLayout(chromium, port) {
             return { hit, inView: r.top >= 0 && r.bottom <= window.innerHeight, focused: document.activeElement === el }
           })
         const failFiles = [
-          ['esuna', '{"app":"esuna","version":1}', '保存したファイルではありません'],
+          ['esuna', '{"app":"esuna","version":1}', 'このアプリのファイルではありません'],
           ['empty', '', '空です'],
           ['broken', '{not json', '読めませんでした'],
           ['invalid', JSON.stringify({ app: 'libra', version: 1, intervalMs: 99999 }), '正しくありません'],
@@ -304,7 +304,13 @@ async function checkLayout(chromium, port) {
   return failures
 }
 
-// Issue #239 段 2: パネル(言葉と画面)を設定とは別の YAML ファイルに保存し、取り込む
+// Issue #239: 「パネル」タブで、パネルを設定とは別の YAML ファイルに保存し、読み込む
+async function openPanelsTab(page) {
+  await page.locator('.caregiver-button').click()
+  await page.locator('#caregiver-tab-panels').click()
+  await page.locator('.mm-editor').waitFor()
+}
+
 async function checkPanels(chromium, port) {
   const server = await startServer('plain', port)
   const browser = await launchBrowser(chromium)
@@ -313,11 +319,11 @@ async function checkPanels(chromium, port) {
   try {
     const items = { libra: JSON.stringify({ intervalMs: 3000 }) }
     const { context, page } = await newPage(browser, { width: 390, height: 844 }, { port, items })
-    await openDataTab(page)
+    await openPanelsTab(page)
     // 保存: 今の言語(日本語)の標準ツリーが YAML のファイルになる
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.locator('.panels-export').click(),
+      page.locator('.mm-file-save').click(),
     ])
     const name = download.suggestedFilename()
     if (!/^libra-panels-ja-\d{4}-\d{2}-\d{2}\.yaml$/.test(name)) failures.push(`ファイル名 ${name}`)
@@ -329,28 +335,22 @@ async function checkPanels(chromium, port) {
       'utf8',
     )
     if (text !== standard) failures.push('保存したファイルが標準ツリーと一致しない')
-    // 取り込み: 言葉を 1 つ書き換えたファイル。確認の「はい」で保存して読み込み直す
+    // 読み込み: 言葉を 1 つ書き換えたファイル。読み込んだ後のマス目を見て「読み込む」
     const edited = path.join(tmp, 'edited.yaml')
     fs.writeFileSync(edited, text.replace('label: トイレ,', 'label: お手洗い,'))
-    await page.locator('.panels-file-input').setInputFiles(edited)
-    await page.locator('.panels-confirm').waitFor()
+    await page.locator('.mm-file-input').setInputFiles(edited)
+    await page.locator('.mm-preview').waitFor()
     if (await page.evaluate(() => localStorage.getItem('libra:panels'))) {
       failures.push('確認の前に保存された')
     }
-    // 確認に、ファイルのあらましと、今のパネルから変わる画面が出る(#239 段 9。masumel の仕様 11.2)
-    const summary = await page.locator('.panels-summary li').allTextContents()
-    if (!summary.some((line) => /^画面が \d+ 個、パネルが \d+ 個あります。$/.test(line)))
-      failures.push(`確認に画面とパネルの数が無い ${summary}`)
-    if (!summary.includes('中身が変わる画面（1 個）: 「要望」'))
-      failures.push(`確認に変わる画面が無い ${summary}`)
-    await page.evaluate(() => {
-      window.__beforeReload = true
-    })
-    await page.locator('.panels-confirm-yes').click()
-    await page.waitForFunction(() => window.__beforeReload === undefined, null, { timeout: 5000 })
+    const changed = await page.locator('.mm-cell.mm-changed .mm-name').allTextContents()
+    if (!changed.includes('お手洗い')) failures.push(`変わるマスに色が無い ${changed}`)
+    await page.locator('.mm-yes').click()
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('libra:panels') ?? '{}'))
-    if (!stored.ja) failures.push('取り込んだパネルが保存されていない')
-    // 本人の画面に、取り込んだ言葉が出る
+    if (!stored.ja) failures.push('読み込んだパネルが保存されていない')
+    // 本人の画面に、読み込んだ言葉が出る
+    await page.locator('.caregiver-close').click()
+    await page.waitForTimeout(600)
     await page
       .locator('.grid-board .tile')
       .filter({ has: page.locator('.tile-label', { hasText: /^要望$/ }) })
@@ -359,44 +359,34 @@ async function checkPanels(chromium, port) {
     const labels = await page.evaluate(() =>
       [...document.querySelectorAll('.grid-board .tile-label')].map((el) => el.textContent),
     )
-    if (!labels.includes('お手洗い')) failures.push(`取り込んだ言葉が画面に出ない ${labels}`)
+    if (!labels.includes('お手洗い')) failures.push(`読み込んだ言葉が画面に出ない ${labels}`)
     // 設定は変わらない
     const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('libra')))
     if (settings.intervalMs !== 3000) failures.push(`設定が変わった ${settings.intervalMs}`)
-    // 検査でエラーのあるファイル: 理由を並べ、確認を出さず、何も変えない
-    await openDataTab(page)
+    // 検査でエラーのあるファイル・YAML として読めないファイル: 理由を出し、何も変えない
+    await openPanelsTab(page)
     const before = await page.evaluate(() => localStorage.getItem('libra:panels'))
-    await page.locator('.panels-file-input').setInputFiles({
-      name: 'broken.yaml',
-      mimeType: 'application/yaml',
-      buffer: Buffer.from(text.replace('to: requestsMore,', 'to: nowhere,')),
-    })
-    await page
-      .waitForFunction(
-        () => document.querySelector('#panels-status')?.textContent?.includes('取り込めません'),
-        null,
-        { timeout: 3000 },
-      )
-      .catch(() => failures.push('エラーのファイルで「取り込めません」が出ない'))
-    const reasons = await page.locator('.panels-issues li').allTextContents()
-    if (!reasons.some((r) => r.includes('nowhere'))) failures.push(`理由が出ない ${reasons}`)
-    if ((await page.locator('.panels-confirm').count()) !== 0) failures.push('エラーなのに確認が出た')
+    for (const [label, body, message] of [
+      ['broken', text.replace('to: requestsMore,', 'to: nowhere,'), 'nowhere'],
+      ['bad', 'format: masumel/1\nscreens:\n  - id: home\n   title: x\n', '行目を読めません'],
+    ]) {
+      await page.locator('.mm-file-input').setInputFiles({
+        name: `${label}.yaml`,
+        mimeType: 'application/yaml',
+        buffer: Buffer.from(body),
+      })
+      await page
+        .waitForFunction(
+          (m) => document.querySelector('.mm-status')?.textContent?.includes(m),
+          message,
+          { timeout: 3000 },
+        )
+        .catch(() => failures.push(`${label}: 理由に「${message}」が出ない`))
+      if ((await page.locator('.mm-preview').count()) !== 0) failures.push(`${label}: 確認が出た`)
+    }
     if ((await page.evaluate(() => localStorage.getItem('libra:panels'))) !== before) {
       failures.push('エラーなのにパネルが変わった')
     }
-    // YAML として読めないファイル
-    await page.locator('.panels-file-input').setInputFiles({
-      name: 'bad.yaml',
-      mimeType: 'application/yaml',
-      buffer: Buffer.from('format: masumel/1\nscreens:\n  - id: home\n   title: x\n'),
-    })
-    await page
-      .waitForFunction(
-        () => document.querySelector('#panels-status')?.textContent?.includes('YAML として読めませんでした'),
-        null,
-        { timeout: 3000 },
-      )
-      .catch(() => failures.push('読めない YAML で理由が出ない'))
     await context.close()
   } catch (error) {
     failures.push(`[data-panels] ${error.message.split('\n')[0]}`)

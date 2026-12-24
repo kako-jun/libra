@@ -329,8 +329,8 @@ const openEditor = (container: HTMLElement): HTMLElement => {
 const urgentByLabel = (editor: HTMLElement): Map<string, boolean> => {
   const result = new Map<string, boolean>()
   for (const button of Array.from(editor.querySelectorAll('.mm-panel-button'))) {
-    const label = button.querySelector('.mm-row-label')?.textContent ?? ''
-    result.set(label, button.querySelector('.mm-tag-urgent') !== null)
+    const label = button.querySelector('.mm-name')?.textContent ?? ''
+    result.set(label, button.closest('.mm-cell')!.classList.contains('mm-urgent'))
   }
   return result
 }
@@ -377,13 +377,12 @@ describe('S4-39/S4-40: 編集画面の「押すと緊急」の印', () => {
     expect(urgentByLabel(editor).get('ありがとう')).toBe(false)
   })
 
-  it('赤いパネルを開くと、赤フラグの切り替えに印が付き、「押すと緊急になります。」が出る', () => {
+  it('赤いパネルを開くと、赤フラグの切り替えに印が付く', () => {
     const { container } = render(() => <App />)
     const editor = openEditor(container)
     editorOpenScreen(editor, '不快')
     editorOpenPanel(editor, '苦しい')
     expect((editor.querySelector('.mm-urgent-toggle') as HTMLInputElement).checked).toBe(true)
-    expect(editor.querySelector('.mm-urgent-note')?.textContent).toBe('押すと緊急になります。')
   })
 })
 
@@ -394,7 +393,6 @@ describe('S4-41: 赤い項目のラベルを編集しても、赤のまま(urgen
     editorOpenScreen(editor, '不快')
     editorOpenPanel(editor, '苦しい')
     editorSetLabel(editor, '息がしづらい')
-    expect(editor.querySelector('.mm-urgent-note')?.textContent).toBe('押すと緊急になります。')
     editorSave(editor)
     editorOpenScreen(editor, '不快')
     expect(urgentByLabel(editor).get('息がしづらい')).toBe(true)
@@ -415,7 +413,6 @@ describe('S4-42 (#239 段 5): 介助者は赤フラグを付け外しできる',
     editorOpenScreen(editor, '要望')
     editorOpenPanel(editor, 'トイレ')
     fireEvent.click(editor.querySelector('.mm-urgent-toggle') as HTMLElement)
-    expect(editor.querySelector('.mm-urgent-note')?.textContent).toBe('押すと緊急になります。')
     editorSave(editor)
     const saved = JSON.parse(window.localStorage.getItem('libra:panels') ?? '{}')
     const requests = saved.ja.screens.find((s: { id: string }) => s.id === 'requests')
@@ -433,7 +430,6 @@ describe('S4-42 (#239 段 5): 介助者は赤フラグを付け外しできる',
     editorOpenScreen(editor, '要望')
     editorOpenPanel(editor, 'トイレ')
     fireEvent.click(editor.querySelector('.mm-urgent-toggle') as HTMLElement)
-    expect(editor.querySelector('.mm-urgent-note')).toBeNull()
     editorSave(editor)
     fireEvent.click(
       buttonByText(container.querySelector('.caregiver-panel') as HTMLElement, '閉じる'),
@@ -482,8 +478,7 @@ describe('S4-37: 画面がいっぱい(8 マス)になると、パネルを足�
     const full = render(() => <App />)
     const editorFull = openEditor(full.container)
     editorOpenScreen(editorFull, '不快 › その他')
-    expect(editorFull.querySelector('.mm-add')).toBeNull()
-    expect(editorFull.textContent).toContain('この画面はいっぱいです。')
+    expect(editorFull.querySelector('.mm-add-here')).toBeNull()
     full.unmount()
     cleanup()
 
@@ -492,8 +487,6 @@ describe('S4-37: 画面がいっぱい(8 マス)になると、パネルを足�
     const room = render(() => <App />)
     const editorRoom = openEditor(room.container)
     editorOpenScreen(editorRoom, '不快 › その他')
-    expect(editorRoom.querySelector('.mm-add')).not.toBeNull()
-    expect(editorRoom.textContent).not.toContain('この画面はいっぱいです。')
-    expect(editorRoom.textContent).toContain('空きは 1 マスです。')
+    expect(editorRoom.querySelectorAll('.mm-add-here')).toHaveLength(1)
   })
 })

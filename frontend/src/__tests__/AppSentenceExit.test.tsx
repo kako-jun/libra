@@ -16,6 +16,7 @@ import {
   editorPanelLabels,
   editorSave,
   editorSetLabel,
+  editorToGrid,
   openCaregiverMenu,
   openPanelEditor,
   isHome,
@@ -310,7 +311,8 @@ describe('定型文に登録と、「パネル」タブの保存していない�
     openCaregiverMenu(c)
     const editor = openPanelEditor(c)
     change(editor)
-    expect(editor.textContent).toContain('保存していない変更があります。')
+    editorToGrid(editor)
+    expect(editor.querySelector('.mm-save')).not.toBeNull()
     closeCaregiverMenu(c)
   }
 
@@ -327,7 +329,8 @@ describe('定型文に登録と、「パネル」タブの保存していない�
     expect(sentenceNote(container)).toBe('「みす」を私の言葉に登録しました。')
     openCaregiverMenu(container)
     const editor = openPanelEditor(container)
-    expect(editor.textContent).toContain('保存していない変更があります。')
+    editorToGrid(editor)
+    expect(editor.querySelector('.mm-save')).not.toBeNull()
     expect(container.querySelector('.panels-dropped-draft')).toBeNull()
     editorSave(editor)
     const saved = savedJa()
@@ -355,14 +358,14 @@ describe('定型文に登録と、「パネル」タブの保存していない�
     openCaregiverMenu(container)
     const editor = openPanelEditor(container)
     // 変更は捨てたので、保存していない変更は無く、登録した定型文が編集画面にも出る
-    expect(editor.textContent).not.toContain('保存していない変更があります。')
+    expect(editor.querySelector('.mm-save')).toBeNull()
     const note = container.querySelector('.panels-dropped-draft') as HTMLElement
     // 読み上げの領域は空で出してから文を入れる(中身の入った領域を一度に出すと読み上げられないため)
     const status = note.querySelector('[role="status"]') as HTMLElement
     expect(status.textContent).toBe('')
     vi.advanceTimersByTime(DROPPED_NOTE_DELAY_MS)
     expect(status.textContent).toBe(
-      '本人が「みす」を登録しましたが、保存していなかった変更には置く場所が無かったので、保存していなかった変更を捨てました。登録した言葉は保存してあります。必要なら、もう一度直してください。',
+      '本人の登録（「みす」）を残すため、確定していない変更を捨てました',
     )
     editorOpenScreen(editor, 'その他 › 私の言葉')
     expect(editorPanelLabels(editor)).toContain('みす')

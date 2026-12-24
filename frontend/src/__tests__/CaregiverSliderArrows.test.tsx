@@ -183,7 +183,7 @@ describe('Issue #140 / #157: タブの並びと矢印キーの移動順', () => 
     'パネル',
     'モールス',
     '入力テスト',
-    'データ',
+    '設定の保存',
     'クレジット',
     'このアプリ',
   ]
@@ -340,7 +340,7 @@ describe('Issue #141 / #142 / #143: スタイル(静的。実寸は実ブラウ�
         )
         .map((m) => m[2])
         .join(';')
-    for (const selector of ['.mm-editor', '.mm-field', '.mm-panel-row', '.mm-input']) {
+    for (const selector of ['.mm-editor', '.mm-field', '.mm-cell', '.mm-input']) {
       expect(rule(selector), selector).toMatch(/(^|[;\s])min-width:\s*0/)
     }
     expect(rule('.mm-input')).toMatch(/(^|[;\s])width:\s*100%/)

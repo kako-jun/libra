@@ -2369,53 +2369,30 @@ async function checkCaregiverChoices(chromium, port) {
             continue
           }
 
-          // Issue #239 段 5: パネルの編集画面の画面の一覧(ホームから字下げした一覧。押せる行は 44px 以上)
+          // Issue #239: パネルの編集画面は、本人の画面と同じマス目(押せるマスは 44px 以上)
           await openCaregiverTab(page, 'パネル')
-          const targets = await page.evaluate(() =>
-            Array.from(document.querySelectorAll('.mm-screen-item'), (el) => {
-              const button = el.querySelector('.mm-screen-button')
-              return {
-                name: button?.querySelector('.mm-row-label')?.textContent ?? '',
-                depth: Number(el.style.getPropertyValue('--mm-depth')),
-                height: button?.getBoundingClientRect().height ?? 0,
-                left: button?.getBoundingClientRect().left ?? 0,
-              }
-            }),
-          )
-          const names = targets.map((t) => t.name).join(',')
-          // ホームと、その下の画面(段階 5 の痛い場所のまとまり、段階 6 のホームの「その他」の下、#239 段 3 の私の言葉)
-          if (
-            names !==
-            'ホーム,返事,その他,その他,不快,痛い,頭・首,肩・背中・腰,おなか・お尻,腕・手,脚・足,その他,その他,要望,その他,その他,その他,気持ち,その他,あいさつ,その他,まわり,その他,聞きたい,その他,私の言葉'
-          )
-            failures.push(`${name} 画面の一覧 ${names}`)
-          for (const t of targets) {
-            if (t.height < 44) failures.push(`${name} 画面の一覧 ${t.name} の高さ ${t.height}px`)
-          }
-          // 字下げは深さに比例する(同じ深さは同じ位置、深いほど右)
-          const leftByDepth = new Map()
-          for (const t of targets) {
-            const seen = leftByDepth.get(t.depth)
-            if (seen === undefined) leftByDepth.set(t.depth, t.left)
-            else if (Math.abs(seen - t.left) > 0.5)
-              failures.push(`${name} 画面の一覧 ${t.name} の字下げが同じ深さの行とずれる`)
-          }
-          const depths = [...leftByDepth.keys()].sort((x, y) => x - y)
-          for (let i = 1; i < depths.length; i += 1) {
-            if (!(leftByDepth.get(depths[i]) >= leftByDepth.get(depths[i - 1]) + 20))
-              failures.push(`${name} 画面の一覧の字下げが階層と違う(深さ ${depths[i]})`)
-          }
-          // 画面のパネルの一覧と、パネル 1 つの編集も、横にはみ出さない(狭い画面で 1 つのことだけをさせる)
-          await page.locator('.mm-screen-button[aria-label^="要望（"]').click()
           const tabOverflow = () =>
             page.evaluate(() => {
               const panel = document.querySelector('.caregiver-tabpanel')
               return panel.scrollWidth - panel.clientWidth
             })
-          if ((await tabOverflow()) > 0) failures.push(`${name} 画面のパネルの一覧が横にはみ出す`)
+          const heights = await page.evaluate(() =>
+            Array.from(
+              document.querySelectorAll('.mm-panel-button, .mm-open-screen, .mm-up'),
+              (el) => el.getBoundingClientRect().height,
+            ),
+          )
+          if (heights.length === 0 || heights.some((h) => h < 44))
+            failures.push(`${name} マス目のボタンの高さ ${heights}`)
+          if ((await tabOverflow()) > 0) failures.push(`${name} マス目が横にはみ出す`)
+          await page
+            .locator('.mm-cell')
+            .filter({ has: page.locator('.mm-name', { hasText: /^要望$/ }) })
+            .locator('.mm-open-screen')
+            .click()
           await page
             .locator('.mm-panel-button')
-            .filter({ has: page.locator('.mm-row-label', { hasText: 'トイレ' }) })
+            .filter({ has: page.locator('.mm-name', { hasText: /^トイレ$/ }) })
             .click()
           if ((await tabOverflow()) > 0) failures.push(`${name} パネル 1 つの編集が横にはみ出す`)
 
@@ -2427,7 +2404,7 @@ async function checkCaregiverChoices(chromium, port) {
             'パネル',
             'モールス',
             '入力テスト',
-            'データ',
+            '設定の保存',
             'クレジット',
             'このアプリ',
           ]) {

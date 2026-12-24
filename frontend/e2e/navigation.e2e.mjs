@@ -1518,53 +1518,50 @@ async function checkPanelEditor(chromium, port) {
       const openPanel = async (label) =>
         page
           .locator('.mm-panel-button')
-          .filter({ has: page.locator('.mm-row-label', { hasText: new RegExp(`^${label}$`) }) })
+          .filter({ has: page.locator('.mm-name', { hasText: new RegExp(`^${label}$`) }) })
           .click()
 
       await page.locator('.caregiver-button').click()
       await page.locator('#caregiver-tab-panels').click()
-      await checkOverflow('画面の一覧')
-      await page.locator('.mm-screen-button[aria-label^="要望（"]').click()
-      await checkOverflow('要望のパネルの一覧')
-      // 固定マスは 戻る・緊急 の順で、押せる部品を持たない。見た目もパネルの行と違う(灰色の面・点線)
+      await checkOverflow('ホームのマス目')
+      await page
+        .locator('.mm-cell')
+        .filter({ has: page.locator('.mm-name', { hasText: /^要望$/ }) })
+        .locator('.mm-open-screen')
+        .click()
+      await checkOverflow('要望のマス目')
+      // 固定マスは 戻る・緊急。緊急は押せず、戻るは上の画面へ上がるだけ。灰色の面
       const fixed = await page.evaluate(() =>
-        Array.from(document.querySelectorAll('.mm-fixed'), (row) => ({
-          label: row.querySelector('.mm-row-label')?.textContent,
-          buttons: row.querySelectorAll('button').length,
-          border: getComputedStyle(row.querySelector('.mm-row-static')).borderStyle,
+        Array.from(document.querySelectorAll('.mm-cell.mm-fixed'), (cell) => ({
+          label: cell.querySelector('.mm-name')?.textContent,
+          up: cell.querySelectorAll('.mm-up').length,
+          buttons: cell.querySelectorAll('button').length,
         })),
       )
       if (
-        JSON.stringify(fixed.map((f) => f.label)) !== JSON.stringify(['戻る', '緊急']) ||
-        fixed.some((f) => f.buttons > 0 || f.border !== 'dashed')
+        fixed.length !== 2 ||
+        fixed[0].up !== 1 ||
+        fixed[1].buttons !== 0 ||
+        !fixed[1].label.includes('緊急')
       ) {
-        fail(size, `固定マスの行が違う: ${JSON.stringify(fixed)}`)
+        fail(size, `固定マスが違う: ${JSON.stringify(fixed)}`)
       }
       await openPanel('トイレ')
       await checkOverflow('パネル 1 つの編集')
       await page.locator('.mm-label').fill('お手洗い')
       await page.locator('.mm-urgent-toggle').check()
-      if (!(await page.locator('.mm-urgent-note').isVisible())) {
-        fail(size, '赤フラグを付けても「押すと緊急になります。」が見えない')
-      }
       // 保存しないで閉じ、開き直しても変更は残っている
       await page.locator('.caregiver-close').click()
       await page.locator('.caregiver-button').click()
       await page.locator('#caregiver-tab-panels').click()
-      if (
-        !(await page
-          .locator('.mm-savebar', { hasText: '保存していない変更があります。' })
-          .isVisible())
-      ) {
-        fail(size, '閉じて開き直すと、保存していない変更が消えた')
+      if (!(await page.locator('.mm-save').isVisible())) {
+        fail(size, '閉じて開き直すと、確定していない変更が消えた')
       }
       const saveButton = page.locator('.mm-save')
       const box = await saveButton.boundingBox()
       if (!box || box.height < 44) fail(size, `「保存」の高さが 44px 未満: ${box?.height}`)
       await saveButton.click()
-      if (!(await page.locator('.mm-savebar', { hasText: '保存しました。' }).isVisible())) {
-        fail(size, '保存しましたが出ない')
-      }
+      if ((await page.locator('.mm-save').count()) !== 0) fail(size, '確定しても下書きが残る')
       await page.locator('.caregiver-close').click()
       await page.waitForTimeout(600)
       await page

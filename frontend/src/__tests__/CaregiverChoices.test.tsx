@@ -27,7 +27,6 @@ import {
   editorOpenPanel,
   editorOpenScreen,
   editorPanelLabels,
-  editorScreenPath,
   menuOpen,
   openCaregiverMenu,
   radioByName,
@@ -184,7 +183,7 @@ describe('Issue #220: 介助者メニューの文言(「本人」と書かない
       'パネル',
       'モールス',
       '入力テスト',
-      'データ',
+      '設定の保存',
       'クレジット',
       'このアプリ',
     ]) {
@@ -457,61 +456,10 @@ describe('Issue #148: 値を選ぶ欄はラジオボタン', () => {
   })
 })
 
-describe('Issue #145・#239 段 5: パネルの編集画面の画面の一覧', () => {
+describe('Issue #145・#239 段 5: パネルの編集画面の画面', () => {
   const editor = (c: HTMLElement) => c.querySelector('.mm-editor') as HTMLElement
-  /** 一覧を [深さ, 見える名前, 読み上げ名] にする */
-  const rows = (c: HTMLElement): [number, string, string][] =>
-    Array.from(editor(c).querySelectorAll<HTMLElement>('.mm-screen-item')).map((li) => {
-      const button = li.querySelector('.mm-screen-button') as HTMLElement
-      return [
-        Number(li.style.getPropertyValue('--mm-depth')),
-        button.querySelector('.mm-row-label')?.textContent ?? '',
-        editorScreenPath(button),
-      ]
-    })
 
-  it('ドロップダウンではなく、ホームからパネルの階層を字下げした一覧(順はパネルの並び。読み上げ名は道順)', () => {
-    const { container } = openTab('パネル')
-    expect(editor(container).querySelector('select')).toBeNull()
-    expect(rows(container)).toEqual([
-      [0, 'ホーム', 'ホーム'],
-      [1, '返事', '返事'],
-      [2, 'その他', '返事 › その他'],
-      [3, 'その他', '返事 › その他 › その他'],
-      [1, '不快', '不快'],
-      [2, '痛い', '不快 › 痛い'],
-      // 痛い場所の細かい部位は、まとまりごとに「痛い」の下に付く(#203 段階 5)
-      [3, '頭・首', '不快 › 痛い › 頭・首'],
-      [3, '肩・背中・腰', '不快 › 痛い › 肩・背中・腰'],
-      [3, 'おなか・お尻', '不快 › 痛い › おなか・お尻'],
-      [3, '腕・手', '不快 › 痛い › 腕・手'],
-      [3, '脚・足', '不快 › 痛い › 脚・足'],
-      [2, 'その他', '不快 › その他'],
-      [3, 'その他', '不快 › その他 › その他'],
-      [1, '要望', '要望'],
-      [2, 'その他', '要望 › その他'],
-      [3, 'その他', '要望 › その他 › その他'],
-      // 気持ち・あいさつ・まわり・聞きたい・私の言葉は、ホームの「その他」の下に付く(#203 段階 6・#239 段 3)
-      [1, 'その他', 'その他'],
-      [2, '気持ち', 'その他 › 気持ち'],
-      [3, 'その他', 'その他 › 気持ち › その他'],
-      [2, 'あいさつ', 'その他 › あいさつ'],
-      [3, 'その他', 'その他 › あいさつ › その他'],
-      [2, 'まわり', 'その他 › まわり'],
-      [3, 'その他', 'その他 › まわり › その他'],
-      [2, '聞きたい', 'その他 › 聞きたい'],
-      [3, 'その他', 'その他 › 聞きたい › その他'],
-      [2, '私の言葉', 'その他 › 私の言葉'],
-    ])
-    // 読み上げ名は、道順のあとにパネルの数も言う
-    expect(editor(container).querySelector('.mm-screen-button')?.getAttribute('aria-label')).toBe(
-      'ホーム（パネル 4 / 4）',
-    )
-    // 段 2 より前のまとまりの画面は、どれも一覧にある
-    for (const group of PHRASE_GROUPS) expect(groupLabel(group), group).toBeTruthy()
-  })
-
-  it('選ぶと、その画面のパネルが並び順で並ぶ(定型文は標準の言葉)', () => {
+  it('中へ進むと、その画面のパネルが並び順で並ぶ(定型文は標準の言葉)', () => {
     const { container } = openTab('パネル')
     for (const group of PHRASE_GROUPS) {
       editorOpenScreen(editor(container), groupLabel(group))
@@ -522,16 +470,6 @@ describe('Issue #145・#239 段 5: パネルの編集画面の画面の一覧', 
         group,
       ).toEqual(expected)
     }
-  })
-
-  it('「全部の画面を標準に戻す」は 2 回押しで、1 回目は何が戻るかを言う', () => {
-    const { container } = openTab('パネル')
-    const button = () => container.querySelector('.mm-reset-all .mm-danger') as HTMLButtonElement
-    fireEvent.click(button())
-    expect(container.querySelector('.mm-reset-all')?.textContent).toContain(
-      'この言語の全部の画面が、アプリの標準のパネルに戻ります。',
-    )
-    expect(button().textContent).toBe('もう一度押すと全部の画面を標準に戻す')
   })
 })
 
@@ -553,6 +491,6 @@ describe('TC-20 (#203 段階 3): 返事 3 画面のパネルを足せる数の�
     savePanels({ [group]: phrases(count) })
     const { container } = openTab('パネル')
     editorOpenScreen(editor(container), path)
-    expect(editor(container).querySelector('.mm-add') === null).toBe(full)
+    expect(editor(container).querySelector('.mm-add-here') === null).toBe(full)
   })
 })

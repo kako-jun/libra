@@ -307,7 +307,7 @@ const ALLOW: Record<string, string[]> = {
     '使用準備',
     'パネル',
     '入力テスト',
-    'データ',
+    '設定の保存',
     'クレジット',
     'このアプリ',
     // 選択肢ラベルの正本 Record 群。描画時に locLabels() で一括して辞書引きする
@@ -483,10 +483,7 @@ const ALLOW: Record<string, string[]> = {
   ],
   'lib/morseInput.ts': [],
   'lib/offlineReady.ts': [],
-  'lib/panelTree.ts': [
-    // 表示文ではなく、痛みの強さの目印(日本語文の「痛いです」)を含むかの判定に使う文字列(編集画面の説明。#239 段 5)
-    '痛いです',
-  ],
+  'lib/panelTree.ts': [],
   'lib/sentenceRegister.ts': [],
   'lib/pattern.ts': [
     // 日本語のパターン作文の選択肢そのもの(PATTERN_OPTIONS.ja の名前と、文に入れる言葉・言い換え)。

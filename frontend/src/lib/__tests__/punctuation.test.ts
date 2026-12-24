@@ -30,7 +30,6 @@ import { describe, expect, it } from 'vitest'
 import appSrc from '../../App.tsx?raw'
 import caregiverMenuSrc from '../../CaregiverMenu.tsx?raw'
 import panelsTabSrc from '../../PanelsTab.tsx?raw'
-import dataSectionSrc from '../../DataSection.tsx?raw'
 import menusSrc from '../menus.ts?raw'
 import phrasesSrc from '../phrases.ts?raw'
 import guidanceSrc from '../guidance.ts?raw'
@@ -59,7 +58,6 @@ const SOURCES: Record<string, string> = {
   'App.tsx': appSrc,
   'CaregiverMenu.tsx': caregiverMenuSrc,
   'PanelsTab.tsx': panelsTabSrc,
-  'DataSection.tsx': dataSectionSrc,
   'lib/menus.ts': menusSrc,
   'lib/phrases.ts': phrasesSrc,
   'lib/guidance.ts': guidanceSrc,
@@ -330,16 +328,5 @@ describe('Issue #46 文言の規則(静的検査)', () => {
     )
     expect(bad.length).toBe(3)
     for (const b of bad) expect(b.endsWith('。')).toBe(true)
-  })
-
-  it('データタブ(DataSection)の状態文は全て句点で終わる', () => {
-    const src = read('DataSection.tsx')
-    // Issue #208: 状態文は辞書引きの text: t('…') で出す形になったので、t( も許す
-    const statuses = [...src.matchAll(/text: (?:t\(\s*)?[`']([^`']*)[`'],?/g)].map((m) => m[1])
-    expect(statuses.length).toBeGreaterThanOrEqual(5)
-    for (const s of statuses) expect(endsWithKuten(s), s).toBe(true)
-    const messages = [...src.matchAll(/return (?:t\()?'([^']*)'\)?/g)].map((m) => m[1])
-    expect(messages.length).toBe(6) // 失敗の理由別の文
-    for (const s of messages) expect(endsWithKuten(s), s).toBe(true)
   })
 })

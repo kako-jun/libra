@@ -22,11 +22,8 @@ import {
   checkPanels,
   checkStandardTree,
   describeIssue,
-  editorPanelNotes,
-  editorScreenNote,
   findScreen,
   fixedPanelLabels,
-  importSummaryLines,
   isLockedPanel,
   clearSavedPanels,
   loadSavedPanels,
@@ -34,7 +31,6 @@ import {
   newPanelIndex,
   panelCapacity,
   panelsFileName,
-  rejectedPanelsDataNotice,
   rejectedPanelsNotice,
   saveSavedPanel,
   standardTree,
@@ -214,20 +210,6 @@ describe('保存(`libra:panels`)', () => {
     expect(rejectedPanelsNotice(['ja', 'en'])).toContain('保存した日本語・英語のパネル')
     setLocale('en')
     expect(rejectedPanelsNotice(['en'])).toContain('the saved English panels')
-  })
-
-  it('「データ」タブ版の注意は、そのタブへ送らず、2 つの文に分けて言う', () => {
-    const ja = rejectedPanelsDataNotice(['en'])
-    expect(ja).toBe(
-      '保存した英語のパネルに誤りがあるので、標準のパネルを出しています。下の「パネルのファイルを選ぶ」で正しいパネルのファイルを取り込むか、表示する言語を英語にして、「パネル」タブの「全部の画面を標準に戻す」で標準に戻してください。',
-    )
-    expect(ja).not.toContain('「データ」タブ')
-    setLocale('en')
-    const en = rejectedPanelsDataNotice(['en'])
-    expect(en).toBe(
-      'The saved English panels have errors, so the standard panels are shown. Import a correct panels file with "Choose panels file" below, or switch the language to English and press "Reset all screens to standard" in the "Panels" tab.',
-    )
-    expect(en).not.toContain(' — ')
   })
 })
 
@@ -546,20 +528,9 @@ describe('編集画面に渡す libra の決まり(#239 段 5)', () => {
     expect(newPanelIndex(requests, phrase('a'))).toBe(5)
     expect(newPanelIndex(requests, { type: 'keyboard', label: '文字盤' })).toBe(6)
   })
-
-  it('痛い場所の画面の新しい定型文は、痛みの強さの段を通る。ほかの画面・種類は通らない', () => {
-    expect(newPanelDefaults('painLeg', 'phrase')).toEqual({ ask: 'painIntensity' })
-    expect(newPanelDefaults('painLeg', 'screen')).toEqual({})
-    expect(newPanelDefaults('requests', 'phrase')).toEqual({})
-    expect(editorScreenNote('painLeg')).toContain('強さ')
-    expect(editorScreenNote('requests')).toBeUndefined()
-    const noHurt = { ...phrase('x', 'ひざ'), ask: 'painIntensity' }
-    expect(editorPanelNotes('painLeg', noHurt)).toHaveLength(1)
-    expect(editorPanelNotes('painLeg', { ...noHurt, text: 'ひざが痛いです。' })).toEqual([])
-  })
 })
 
-describe('parsePanelsYaml(データタブの取り込み)', () => {
+describe('parsePanelsYaml(パネルのファイルの読み込み)', () => {
   it('標準ツリーのファイルは、そのまま取り込める', async () => {
     for (const loc of LOCALES) {
       const result = await parsePanelsYaml(RAW[loc])
@@ -609,20 +580,6 @@ describe('parsePanelsYaml(データタブの取り込み)', () => {
     const result = await parsePanelsYaml(text)
     expect(result.ok).toBe(true)
     if (result.ok) expect(result.check.warnings.map((w) => w.code)).toEqual(['iconUnknown'])
-  })
-})
-
-describe('importSummaryLines: 英語の数の文(#239 段 9)', () => {
-  it('英語では「1 screens」のように数と複数形が食い違わない言い方にする', () => {
-    setLocale('en')
-    const current = standardTree('en')
-    const lonely = { ...current.screens[1]!, id: 'lonely' }
-    const doc = { ...current, screens: [...current.screens, lonely] }
-    const counts = importSummaryLines(doc, current).find((l) => l.startsWith('Screens:'))
-    expect(counts).toMatch(
-      /^Screens: \d+\. Panels: \d+\. Screens that cannot be reached from anywhere and are not used: 1\.$/,
-    )
-    expect(importSummaryLines(current, current)[0]).toMatch(/^Screens: \d+\. Panels: \d+\.$/)
   })
 })
 

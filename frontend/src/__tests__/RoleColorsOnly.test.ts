@@ -520,11 +520,15 @@ const EXPECTED_DEFINED_VARS = [
   '--mm-disabled-text',
   '--mm-error',
   '--mm-error-bg',
+  '--mm-changed-bg',
+  '--mm-changed-line',
+  '--mm-changed-text',
   '--mm-fixed-bg',
   '--mm-fixed-text',
   '--mm-focus',
   '--mm-input-bg',
   '--mm-input-text',
+  '--mm-line',
   '--mm-muted',
   '--mm-primary-bg',
   '--mm-primary-text',
@@ -585,8 +589,8 @@ describe('I-3: 空振り防止ガード(検査対象が実際に読めている)
     expect(tsFiles.has('src/App.tsx')).toBe(true)
   })
 
-  it('globals.css の定義変数が79個解析できる', () => {
-    expect(definedVars().size).toBe(79)
+  it('globals.css の定義変数が83個解析できる', () => {
+    expect(definedVars().size).toBe(83)
   })
 
   it('テーマブロックが4つ解析できる', () => {

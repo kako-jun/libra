@@ -14,7 +14,7 @@ import {
   editorSave,
   editorSetLabel,
   editorSetText,
-  editorToScreens,
+  editorToGrid,
   openPanelEditor,
   radioByName,
 } from './appTestKit'
@@ -884,17 +884,13 @@ describe('App', () => {
     editorOpenScreen(editor, '要望')
     editorOpenPanel(editor, 'トイレ')
     editorSetLabel(editor, 'はい')
-    // 理由はパネルの下と、保存の欄の「保存できない理由」に出る
-    expect(editor.querySelector('.mm-panel .mm-issues')?.textContent).toContain('取り違える')
-    editorSave(editor)
-    expect(editor.querySelector('.mm-savebar [role="alert"]')?.textContent).toContain(
-      '保存しませんでした',
-    )
-    expect(editor.querySelector('.mm-savebar .mm-issues-error')?.textContent).toContain(
-      '取り違える',
-    )
+    // マス目に戻ると理由が出て、確定が押せず、そのマスに色が付く
+    fireEvent.click(editor.querySelector('.mm-done') as HTMLElement)
+    expect(editor.querySelector('.mm-status')?.textContent).toContain('取り違える')
+    expect((editor.querySelector('.mm-save') as HTMLButtonElement).disabled).toBe(true)
+    expect(editor.querySelector('.mm-cell.mm-bad')).not.toBeNull()
     // 下書きには残るが、保存したパネル定義には入らない
-    expect((editor.querySelector('.mm-label') as HTMLInputElement).value).toBe('はい')
+    expect(editorPanelLabels(editor)).toContain('はい')
     expect(window.localStorage.getItem('libra:panels')).toBeNull()
   })
 
@@ -935,7 +931,7 @@ describe('App', () => {
       editorOpenScreen(editor, g)
       expect(editorPanelLabels(editor), g).toContain('テレビ')
     }
-    editorToScreens(editor)
+    editorToGrid(editor)
     editorConfirm(editor, '.mm-reset-all')
     // パネル定義の保存が消え、標準ツリーに戻る
     expect(window.localStorage.getItem('libra:panels')).toBeNull()
@@ -2721,7 +2717,7 @@ describe('App', () => {
       'パネル',
       'モールス',
       '入力テスト',
-      'データ',
+      '設定の保存',
       'クレジット',
       'このアプリ',
     ]
@@ -2984,7 +2980,7 @@ describe('App', () => {
       expect(h1Text(container)).toBe('緊急です。来てください。')
       expect(container.querySelector('.emergency-status')).not.toBeNull()
       openCaregiverMenu(container)
-      selectCaregiverTab(container, 'データ')
+      selectCaregiverTab(container, '設定の保存')
       clearByBand(container)
       expect(container.querySelector('.emergency-status')).toBeNull()
       expect(h1Text(container)).not.toBe('緊急です。来てください。')
@@ -3014,20 +3010,22 @@ describe('App', () => {
       }
       selectCaregiverTab(container, 'パネル')
       expect(container.querySelector('.mm-editor')).not.toBeNull()
-      selectCaregiverTab(container, 'データ')
+      selectCaregiverTab(container, '設定の保存')
       expect(container.querySelector('.mm-editor')).toBeNull()
       expect(container.querySelector('.data-section')).not.toBeNull()
     })
 
-    it('書き出し/取り込みはデータタブにあり、パネルタブには無い。貼り付け欄は無い', () => {
+    it('パネルのファイルは「パネル」タブ、設定のファイルは「設定の保存」タブ。貼り付け欄は無い', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
       selectCaregiverTab(container, 'パネル')
-      expect(buttonByText(container, 'ファイルに保存')).toBeUndefined()
-      expect(buttonByText(container, 'ファイルを選んで取り込み')).toBeUndefined()
-      selectCaregiverTab(container, 'データ')
-      expect(buttonByText(container, 'ファイルに保存')).toBeTruthy()
-      expect(buttonByText(container, 'ファイルを選んで取り込み')).toBeTruthy()
+      expect(container.querySelector('.mm-file-save')).not.toBeNull()
+      expect(container.querySelector('.mm-file-load')).not.toBeNull()
+      expect(container.querySelector('.data-section')).toBeNull()
+      selectCaregiverTab(container, '設定の保存')
+      expect(buttonByText(container, '保存')).toBeTruthy()
+      expect(buttonByText(container, '読み込む')).toBeTruthy()
+      expect(container.querySelector('.data-section')?.textContent).not.toContain('パネル')
       expect(container.querySelector('textarea')).toBeNull()
       expect(container.querySelector('input[type="file"]')).not.toBeNull()
     })
@@ -3046,7 +3044,7 @@ describe('App', () => {
       ).toBe('2500')
     })
 
-    it('仕様固定: タブを切り替えると編集画面は画面の一覧に戻るが、保存していない変更は残る', () => {
+    it('仕様固定: タブを切り替えると編集画面はホームのマス目に戻るが、保存していない変更は残る', () => {
       const { container } = render(() => <App />)
       openCaregiverMenu(container)
       let editor = openPanelEditor(container)
@@ -3055,8 +3053,8 @@ describe('App', () => {
       editorSetLabel(editor, 'お手洗い')
       selectCaregiverTab(container, '表示')
       editor = openPanelEditor(container)
-      expect(editor.querySelector('.mm-screens')).not.toBeNull()
-      expect(editor.textContent).toContain('保存していない変更があります。')
+      expect(editor.querySelector('.mm-up')).toBeNull()
+      expect(editor.querySelector('.mm-save')).not.toBeNull()
       editorOpenScreen(editor, '要望')
       expect(editorPanelLabels(editor)).toContain('お手洗い')
     })
@@ -3073,7 +3071,7 @@ describe('App', () => {
       expect(window.localStorage.getItem('libra:panels')).toBeNull()
       openCaregiverMenu(container)
       editor = openPanelEditor(container)
-      expect(editor.textContent).toContain('保存していない変更があります。')
+      expect(editor.querySelector('.mm-save')).not.toBeNull()
       editorSave(editor)
       expect(savedPhrases('requests')?.map((p) => p.label)).toContain('お手洗い')
     })
@@ -3327,7 +3325,7 @@ describe('App', () => {
     })
 
     it('設定全体を一括で戻すボタンは無い。データタブ・使用準備・このアプリにはリセットが出ない', () => {
-      const { container } = openTab('データ')
+      const { container } = openTab('設定の保存')
       expect(container.querySelector('.caregiver-reset')).toBeNull()
       expect(container.textContent).not.toContain('設定を既定に戻す')
       for (const label of ['使用準備', 'このアプリ']) {
@@ -3338,10 +3336,10 @@ describe('App', () => {
         selectCaregiverTab(container, label)
         expect(resetButton(container).textContent).toBe(RESET(label))
       }
-      // パネルタブは、タブごとの「初期値に戻す」の代わりに、編集画面の「全部の画面を標準に戻す」を持つ(#239 段 5)
+      // パネルタブは、タブごとの「初期値に戻す」の代わりに、編集画面の「すべての画面を戻す」を持つ(#239 段 5)
       selectCaregiverTab(container, 'パネル')
       expect(container.querySelector('.caregiver-reset')).toBeNull()
-      expect(container.querySelector('.mm-reset-all')).not.toBeNull()
+      expect(container.querySelector('.mm-reset')).not.toBeNull()
     })
 
     it('緊急中でもリセットで緊急表示は維持され、libra:emergency は消えない', () => {

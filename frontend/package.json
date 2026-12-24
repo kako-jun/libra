@@ -17,7 +17,7 @@
     "e2e:data": "node e2e/data.e2e.mjs"
   },
   "dependencies": {
-    "masumel": "github:kako-jun/masumel#054673823d533d9fb8d4ea23ee19d748d757693a",
+    "masumel": "github:kako-jun/masumel#3bf1796ef1a93268203b6af373a17accad680b14",
     "solid-js": "^1.9.0",
     "yaml": "^2.9.1"
   },

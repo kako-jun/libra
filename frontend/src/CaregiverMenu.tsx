@@ -43,7 +43,7 @@ const CAREGIVER_TABS = [
   { id: 'panels', label: 'パネル' },
   { id: 'input', label: 'モールス' },
   { id: 'inputtest', label: '入力テスト' },
-  { id: 'backup', label: 'データ' },
+  { id: 'backup', label: '設定の保存' },
   { id: 'credits', label: 'クレジット' },
   { id: 'about', label: 'このアプリ' },
 ] as const
@@ -143,8 +143,12 @@ export interface CaregiverMenuProps {
   replaceSettings: (next: Settings) => boolean
   /** 表示言語のパネル定義(Issue #239 段 2。保存したものか標準ツリー) */
   panelTree: Accessor<MasumelDoc>
-  /** 言語ごとの今のパネル定義(「データ」タブで、取り込むファイルと比べる。Issue #239 段 9) */
-  panelTreeFor?: (loc: Locale) => MasumelDoc
+  /** 言語ごとの今のパネル定義(「パネル」タブで、読み込むファイルと比べる。Issue #239 段 9) */
+  panelTreeFor: (loc: Locale) => MasumelDoc
+  /** 読み込んだパネル定義で、loc の言語を置き換える(その言語の確定していない変更は捨てる) */
+  importPanels: (loc: Locale, doc: MasumelDoc) => boolean
+  /** loc の言語に、確定していない変更があるか */
+  hasPanelDraft: (loc: Locale) => boolean
   /** その言語のパネル定義を保存して反映する。doc が null なら標準ツリーに戻す。保存できなければ false */
   replacePanels: (loc: Locale, doc: MasumelDoc | null) => boolean
   /** 「パネル」タブの編集画面の、保存していない変更の置き場(Issue #239 段 5。メニューを閉じても残す) */
@@ -782,7 +786,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
 
         <Show when={props.caregiverTab() === 'panels'}>
           <div
-            class="caregiver-tabpanel"
+            class="caregiver-tabpanel caregiver-tabpanel-panels"
             role="tabpanel"
             id="caregiver-tabpanel"
             aria-labelledby="caregiver-tab-panels"
@@ -794,6 +798,10 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
               tree={props.panelTree()}
               locale={localeSignal()}
               save={(doc) => props.replacePanels(localeSignal(), doc)}
+              treeFor={props.panelTreeFor}
+              applyPanels={props.importPanels}
+              hasDraft={props.hasPanelDraft}
+              rejected={props.rejectedPanels?.() ?? []}
               draft={props.panelDraft}
               droppedNote={props.droppedDraftNote()}
               onDismissDropped={props.onDismissDroppedDraft}
@@ -809,15 +817,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
             aria-labelledby="caregiver-tab-backup"
             tabindex="0"
           >
-            <DataSection
-              settings={props.settings()}
-              applySettings={props.replaceSettings}
-              panelTree={props.panelTree()}
-              panelTreeFor={props.panelTreeFor}
-              panelLocale={localeSignal()}
-              applyPanels={props.replacePanels}
-              rejectedPanels={props.rejectedPanels?.() ?? []}
-            />
+            <DataSection settings={props.settings()} applySettings={props.replaceSettings} />
           </div>
         </Show>
 
