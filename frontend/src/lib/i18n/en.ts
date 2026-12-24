@@ -566,7 +566,7 @@ export const EN: Record<keyof typeof JA, string> = {
   長押しの境目: 'Long press starts at',
   文字が決まるまでの間隔: 'Time to decide a letter',
   語の区切りまでの間隔: 'Time to split words',
-  // Issue #239 段 2: パネル定義(masumel/1)の検査の結果と、データタブの「パネル」
+  // Issue #239 段 2: パネル定義(masumel/1)の検査の結果と、「パネル」タブ
   '画面『{title}』（{id}）': 'Screen "{title}" ({id})',
   '画面 {id}': 'Screen {id}',
   '{index} 番目の画面': 'Screen number {index}',
@@ -638,8 +638,10 @@ export const EN: Record<keyof typeof JA, string> = {
     '{place}The screen id {value} is the name of a screen the app builds itself, so it cannot be used. Use another id.',
   '{place}行き先の {to} は、アプリが中身を作る画面なので、画面へ進むパネル（screen）の行き先にできません。':
     '{place}{to} is a screen the app builds itself, so a panel that goes to a screen (screen) cannot go there.',
-  '{place}この画面がありません。': '{place}This screen is missing.',
-  '{place}「{labels}」の並びが標準と違います。': '{place}"{labels}": order differs from standard.',
+  '{place}この画面がありません。定位置のパネルが消えます。':
+    '{place}Screen missing: its fixed panels are lost.',
+  '{place}「{labels}」が欠けているか、並びが違います。':
+    '{place}"{labels}": missing or out of order.',
   '{place}「{label}」は痛みの強さを聞きません。':
     '{place}"{label}" does not ask how much it hurts.',
   '{place}ラベル「{label}」は、はい・いいえ・戻るの固定のマスと取り違えるので使えません。':

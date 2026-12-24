@@ -736,8 +736,8 @@ export function describeIssue(issue: MasumelIssue): string {
       return reservedPhraseText(place, String(d.label ?? ''), String(d.kind ?? ''))
     case 'fixedPanelsChanged':
       return Number(d.missing) === 1
-        ? t('{place}この画面がありません。', { place, labels: String(d.labels ?? '') })
-        : t('{place}「{labels}」の並びが標準と違います。', {
+        ? t('{place}この画面がありません。定位置のパネルが消えます。', { place })
+        : t('{place}「{labels}」が欠けているか、並びが違います。', {
             place,
             labels: String(d.labels ?? ''),
           })
