@@ -14,7 +14,7 @@
 // (編集画面の部品の言葉は kako-jun/masumel にあり、masumel のテストも同じ規則を見る)。
 // 誤検出しうるのは、導入文(「次の手順:」)や閉じ括弧で終わる本文(「…（注）」)。
 // 逃げ道は、見出し・ラベル用の p/li にクラス名へ label を含めること。
-// 変異テストは特定の文言(CaregiverMenu の「ここで変える設定はありません。」「閉じる」)に
+// 変異テストは特定の文言(CaregiverMenu の「短く押す・長く押すの組み合わせで、文字を伝える方法です。」「閉じる」)に
 // 依存するので、その文言を変えたらテスト側の置換も更新する。
 import { describe, expect, it } from 'vitest'
 import { cleanup, render } from '@solidjs/testing-library'
@@ -179,9 +179,9 @@ describe('Issue #46 JSX テキストの静的走査(本文は句点・ラベル�
     expect(findings.some((f) => f.tag === 'li' && f.text.includes('パネルで選ぶ画面へ戻る'))).toBe(
       true,
     )
-    expect(
-      findings.some((f) => f.tag === 'p' && f.text.includes('ここで変える設定はありません')),
-    ).toBe(true)
+    expect(findings.some((f) => f.tag === 'p' && f.text.includes('文字を伝える方法です'))).toBe(
+      true,
+    )
   })
 
   it('現行ソースに違反がない', () => {
@@ -190,8 +190,8 @@ describe('Issue #46 JSX テキストの静的走査(本文は句点・ラベル�
 
   it('変異: 介助者メニューの説明の句点を消すと検出される', () => {
     const noKuten = caregiverMenuSrc.replace(
-      'ここで変える設定はありません。',
-      'ここで変える設定はありません',
+      '短く押す・長く押すの組み合わせで、文字を伝える方法です。',
+      '短く押す・長く押すの組み合わせで、文字を伝える方法です',
     )
     expect(noKuten).not.toBe(caregiverMenuSrc)
     const v = jsxViolations(scanJsx('CaregiverMenu.tsx', noKuten))

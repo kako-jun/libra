@@ -142,22 +142,31 @@ describe('Issue #181: 積み欄は「画面を押したとき」と「枠が移�
 })
 
 describe('音と振動タブの3グループ(声・振動・知らせ方)', () => {
-  it('見出しは「声で知らせる」「振動で知らせる」「知らせ方」の順で、各グループに担当の欄が入る', () => {
+  it('声・振動・知らせ方の順の 3 グループで、見出しは置かず、各グループに担当の欄が入る', () => {
     const { panel } = openTab('音と振動')
     const groups = Array.from(panel.querySelectorAll('.caregiver-group'))
-    expect(groups.map((g) => g.querySelector('.caregiver-group-title')?.textContent)).toEqual([
-      '声で知らせる',
-      '振動で知らせる',
-      '知らせ方',
-    ])
+    expect(groups.length).toBe(3)
+    expect(panel.querySelector('h3')).toBeNull()
     // 声のグループには音声モードのラジオ
     expect(radioGroup(groups[0], '音声モード')).toBeTruthy()
-    // 振動のグループには「振動を使う」チェックボックス(見出し「振動で知らせる」とは別の文言にする。Issue #220)
+    // 振動のグループには「振動を使う」チェックボックス
     const checkbox = groups[1].querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(checkbox).toBeTruthy()
     expect(checkbox.closest('label')?.textContent).toContain('振動を使う')
     // 知らせ方のグループには知らせ方のラジオ(振動の ON/OFF の中には入れ子にしない)
     expect(radioGroup(groups[2], '枠が移るときの知らせ方')).toBeTruthy()
+  })
+
+  it('緊急でも振動しない注意は、振動を使わないときだけ出る', () => {
+    const { panel } = openTab('音と振動')
+    const checkbox = panel.querySelector('input[type="checkbox"]') as HTMLInputElement
+    expect(panel.querySelector('.caregiver-haptics-off')).toBeNull()
+    fireEvent.click(checkbox)
+    expect(panel.querySelector('.caregiver-haptics-off')?.textContent).toBe(
+      '緊急でも振動しません。',
+    )
+    fireEvent.click(checkbox)
+    expect(panel.querySelector('.caregiver-haptics-off')).toBeNull()
   })
 
   it('保存済みの知らせ方「知らせない」がチェックされる', () => {

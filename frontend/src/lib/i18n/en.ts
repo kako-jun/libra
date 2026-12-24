@@ -325,8 +325,6 @@ export const EN: Record<keyof typeof JA, string> = {
   かなり: 'Quite',
   とても: 'Very much',
   痛いです: 'hurts',
-  '0.01秒未満': 'less than 0.01 seconds',
-  '{value}秒': '{value} seconds',
   '緊急中は{interval}秒ごとに振動します。':
     'During an emergency, it vibrates every {interval} seconds.',
   '緊急中は{interval}秒ごとに振動。': 'During an emergency, it vibrates every {interval} seconds.',
@@ -334,18 +332,6 @@ export const EN: Record<keyof typeof JA, string> = {
   '画面に触れるかキーを押すと、振動を再開します。':
     'Touch the screen or press a key to restart vibration.',
   'この端末は振動できません。': 'This device cannot vibrate.',
-  '押している間に画面やパネルの並びが変わると、その押し方は数えません。モールス入力には当てはまりません。':
-    'If the screen or the panels change while you are pressing, that press does not count. This does not apply to Morse input.',
-  '{s}以内に続けて押しても数えません。うっかり二度押しするのを防ぐためです。画面が切り替わった直後も同じです。モールス入力には当てはまりません。':
-    'Pressing again within {s} does not count. This prevents accidental double presses. The same applies right after the screen changes. This does not apply to Morse input.',
-  '{s}以上押し続けて離すと決まります。短く押しただけでは数えません。':
-    'Press for {s} or more and release to choose. A short press does not count.',
-  '{s}以上押し続けると決まります。短く押しただけでは数えません。':
-    'Press for {s} or more to choose. A short press does not count.',
-  '押して離すと決まります。押した瞬間は決まりません。':
-    'Press and release to choose. It is not chosen the moment you press.',
-  '伝えたことの読み上げは、途中で切れません。枠が移るたびの読み上げは、伝えたことの読み上げが終わってから始まります。ただし、読み上げがとても長く続くときは、安全のため、途中で終わることがあります。':
-    'Speech for what you said will not stop in the middle. Speech for each item starts after that speech finishes. If speech goes on for a very long time, it may stop in the middle for safety.',
   '選んだ内容がここに大きく出ます。': 'What you choose will appear here in large letters.',
   '緊急を解除しました。': 'The emergency has been cleared.',
   '緊急を解除しました。{details}と伝えていました。':
@@ -438,8 +424,6 @@ export const EN: Record<keyof typeof JA, string> = {
   前のタブを表示: 'Show earlier tabs',
   次のタブを表示: 'Show later tabs',
   設定カテゴリ: 'Setting categories',
-  'この端末で使う準備ができているかを表示します。ここで変える設定はありません。':
-    'Shows whether this device is ready to use. There are no settings to change here.',
   枠が移る間隔: 'Time between moves',
   最初のパネルの長さ: 'First panel length',
   連打を数えない時間: 'Ignore quick repeats for',
@@ -454,11 +438,7 @@ export const EN: Record<keyof typeof JA, string> = {
   '長押しの境目: {value} 秒': 'Long press starts at: {value} seconds',
   '文字が決まるまでの間隔: {value} 秒': 'Time to decide a letter: {value} seconds',
   '語の区切りまでの間隔: {value} 秒': 'Time to split words: {value} seconds',
-  'マウス・ペンは、どのボタンでも押したことになります。「どこを押しても黄色を選ぶ」では、パネルの上を押しても黄色を選びます。介助者用・前へ・次へ・パンくずのボタンは別で、押した場所の操作をします。':
-    'With a mouse or pen, any button counts as a press. With "Choose yellow wherever you press", pressing on a panel also chooses yellow. The For caregivers button, the earlier/later buttons and the breadcrumb buttons are different: they do what they say.',
   枠が移るたびに読み上げる: 'Read aloud as the frame moves',
-  '黄色の枠が次のパネルへ移るたびに、そのパネルの名前を読み上げます。':
-    'Each time the yellow frame moves to the next panel, the name of that panel is read aloud.',
   モールス入力を使う: 'Use Morse input',
   '短く押す・長く押すの組み合わせで、文字を伝える方法です。':
     'A way to spell words with short and long presses.',
@@ -466,17 +446,11 @@ export const EN: Record<keyof typeof JA, string> = {
     'With a shutter switch that sends press and release together, long presses cannot be used, and the emergency SOS cannot be sent either.',
   '押したと数える長さが設定されているため、実際は {value} 秒です。':
     'Because a press length that counts is set, it is really {value} seconds.',
-  声で知らせる: 'Signals by voice',
   音声モード: 'Voice mode',
-  振動で知らせる: 'Signals by vibration',
+  '緊急でも振動しません。': 'No vibration even in an emergency.',
   振動を使う: 'Use vibration',
-  '緊急のときと、下の「枠が移るときの知らせ方」で振動を選んだときに振動します。はい・いいえなど、自分で選んだ操作では振動しません。':
-    'It vibrates in an emergency, and when vibration is chosen below for when the frame moves. It does not vibrate for choices you make yourself, such as Yes and No.',
   振動の強さ: 'Vibration strength',
-  知らせ方: 'How signals are given',
   枠が移るときの知らせ方: 'Signal when the frame moves',
-  '黄色い枠が次のパネルへ移るたびに、短い合図を出します。ふだんは音で知らせます。音が聞こえにくいときは『音の代わりに振動で知らせる』を選んでください。緊急のときは、どの選び方でも音は鳴らず、振動で知らせます。ただし『振動を使う』を切っているときは、緊急でも振動しません。':
-    'Each time the yellow frame moves to the next panel, a short signal is given. Usually it is a sound. If sound is hard to hear, choose "Signal with vibration instead of sound". In an emergency, there is no sound with any choice; the signal is vibration. But if "Use vibration" is off, there is no vibration even in an emergency.',
   言語: 'Language',
   パネルの文字サイズ: 'Panel letter size',
   パネルの文字サイズのサンプル: 'Sample of the panel letter size',
@@ -487,8 +461,6 @@ export const EN: Record<keyof typeof JA, string> = {
   画像を選ぶ: 'Choose a photo',
   画像を消す: 'Remove photo',
   いまの画像: 'Current photo',
-  'いつも使う画面の上の案内欄に、「介助者用」ボタンの左へ壁紙のように敷かれます。左側は透けて消え、枠に合わせて切り抜かれます。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。':
-    'The photo is placed like wallpaper in the guide area at the top of the main screen, to the left of the "For caregivers" button. The left side fades out, and the photo is trimmed to fit. The photo is saved only on this device. It is never sent out, and it is not included in a settings export.',
   '枠が移る間隔・最初のパネルの長さ・連打を数えない時間・押したと数える長さ・決まるタイミング・画面を押したとき・枠が移るたびに読み上げる':
     'Time between moves, first panel length, ignore quick repeats, press length that counts, when it is decided, when the screen is pressed, read aloud as the frame moves',
   'モールス入力・長押しの境目・文字が決まるまでの間隔・語の区切りまでの間隔':
@@ -505,15 +477,9 @@ export const EN: Record<keyof typeof JA, string> = {
   もう一度押すと初期値に戻す: 'Press again to reset to defaults',
   '「{tab}」タブの設定を初期値に戻す': 'Reset the "{tab}" tab to defaults',
   フォントのライセンス: 'Font license',
-  '画面に使っているフォントのライセンスを開きます。':
-    'Opens the license of the font used on the screen.',
   利用ガイド: 'User guide',
-  '使い方を説明したページを開きます。': 'Opens a page that explains how to use this app.',
   'ご意見・ご感想の掲示板': 'Feedback board',
-  'ご意見やご感想を書き込める掲示板を開きます。':
-    'Opens a board where you can write opinions and comments.',
   作者サイト: "Author's site",
-  '作者の公式サイトを開きます。': "Opens the author's official site.",
   利用回数: 'Times used',
   取得できませんでした: 'Could not get it',
   '{count} 回': '{count} times',
@@ -548,9 +514,7 @@ export const EN: Record<keyof typeof JA, string> = {
   'ブラウザのメニューを開きます。': 'Open the browser menu.',
   '「インストール」か「ホーム画面に追加」を選びます。': 'Choose "Install" or "Add to Home Screen".',
   'アプリはインストール済みです。': 'The app is already installed.',
-  'この端末にアプリとしてインストールできます。': 'You can install this as an app on this device.',
   アプリをインストール: 'Install the app',
-  'アプリとしてインストールする手順です。': 'Here is how to install it as an app.',
   'リモコンやキーボードのボタンを押してください。受けたキーを表示します。マウス・ペン・タッチの押下も、下に表示します。この画面では、押しても選択や読み上げは実行されません。矢印キーや Home / End もタブ移動には使わず、記録します。タブはタップで切り替えます。':
     'Press a button on a remote or keyboard. The key received is shown. Mouse, pen and touch presses are also shown below. On this screen, pressing does not choose or read anything aloud. Arrow keys and Home / End are recorded too, not used to move between tabs. Switch tabs by tapping.',
   'まだ何も受けていません。': 'Nothing received yet.',

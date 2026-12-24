@@ -98,7 +98,7 @@ import {
   type MorseState,
   type MorseSymbol,
 } from './lib/morse'
-import { buildBehaviorNoteMap, buildScreenNotes } from './lib/guidance'
+import { buildScreenNotes } from './lib/guidance'
 import { INITIAL_INPUT_TEST, INITIAL_POINTER_TEST } from './lib/inputTest'
 import { createInputDispatch, isCaregiverTabNavKey } from './lib/inputDispatch'
 import { clearEmergencyState, loadEmergencyState, saveEmergencyState } from './lib/emergencyState'
@@ -551,7 +551,6 @@ export default function App() {
       settings: settings(),
     }),
   )
-  const behaviorNotes = createMemo(() => buildBehaviorNoteMap({ settings: settings() }))
   const currentScreenGuidance = createMemo(() => {
     if (screen() === 'painIntensity' && painChoice()) {
       return t('{label}の痛みの強さを選んでください。', { label: painChoice()?.label ?? '' })
@@ -1999,7 +1998,6 @@ export default function App() {
           droppedDraftNote={droppedDraftNote}
           onDismissDroppedDraft={dismissDroppedDraft}
           rejectedPanels={rejectedPanels}
-          behaviorNotes={behaviorNotes}
           wakeLockStatus={wakeLockStatus}
           offlineReadyStatus={offlineReadyStatus}
           usageCount={usageCount}

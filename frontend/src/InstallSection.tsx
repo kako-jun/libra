@@ -52,7 +52,6 @@ export default function InstallSection() {
             </p>
           </Match>
           <Match when={state() === 'prompt'}>
-            <p class="caregiver-lead">{tx('この端末にアプリとしてインストールできます。')}</p>
             <div class="phrase-actions">
               <button
                 type="button"
@@ -64,7 +63,6 @@ export default function InstallSection() {
             </div>
           </Match>
           <Match when={state() === 'manual'}>
-            <p class="caregiver-lead">{tx('アプリとしてインストールする手順です。')}</p>
             <ul class="install-steps">
               <For each={STEPS[getInstallGuide()]}>{(step) => <li>{tx(step)}</li>}</For>
             </ul>
