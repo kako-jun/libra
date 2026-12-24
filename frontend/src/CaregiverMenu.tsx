@@ -23,7 +23,6 @@ import {
 } from './lib/appInfo'
 import type { WakeLockStatus } from './lib/wakeLock'
 import type { OfflineReadyStatus } from './lib/offlineReady'
-import type { BehaviorNoteMap } from './lib/guidance'
 import type { InputTestState, PointerTestState } from './lib/inputTest'
 import { isCaregiverTabNavKey } from './lib/inputDispatch'
 import PanelsTab from './PanelsTab'
@@ -158,7 +157,6 @@ export interface CaregiverMenuProps {
   onDismissDroppedDraft: () => void
   /** 保存した値が検査を通らず、標準ツリーで開いている言語(「使用準備」と「パネル」タブに注意を出す) */
   rejectedPanels?: Accessor<readonly Locale[]>
-  behaviorNotes: Accessor<BehaviorNoteMap>
   wakeLockStatus: Accessor<WakeLockStatus>
   offlineReadyStatus: Accessor<OfflineReadyStatus>
   usageCount: Accessor<number | null>
@@ -335,9 +333,6 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
           >
             {/* Issue #111: 状態の表示は、ボタンに見える囲みにしない。変えられる設定は無い。
                     このタブの操作はインストール(Issue #158)だけ */}
-            <p class="caregiver-lead">
-              {t('この端末で使う準備ができているかを表示します。ここで変える設定はありません。')}
-            </p>
             <StatusRow
               label={tx(WAKE_LOCK_LABELS[props.wakeLockStatus()])}
               ok={props.wakeLockStatus() === 'active'}
@@ -362,114 +357,102 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
             aria-labelledby="caregiver-tab-scan"
             tabindex="0"
           >
-            <RangeField
-              name={t('枠が移る間隔')}
-              min={500}
-              max={5000}
-              step={100}
-              value={props.settings().intervalMs}
-              onValue={(intervalMs) => props.updateSettings({ intervalMs })}
-            >
-              {t('枠が移る間隔: {value} 秒', {
-                value: (props.settings().intervalMs / 1000).toFixed(1),
-              })}
-            </RangeField>
+            <div class="tab-cols">
+              <div class="tab-col">
+                <RangeField
+                  name={t('枠が移る間隔')}
+                  min={500}
+                  max={5000}
+                  step={100}
+                  value={props.settings().intervalMs}
+                  onValue={(intervalMs) => props.updateSettings({ intervalMs })}
+                >
+                  {t('枠が移る間隔: {value} 秒', {
+                    value: (props.settings().intervalMs / 1000).toFixed(1),
+                  })}
+                </RangeField>
 
-            {/* 倍率は 1/3 刻み（既定 4/3 を丸めずに選べる）。値は整数（3倍した値）で扱う */}
-            <RangeField
-              name={t('最初のパネルの長さ')}
-              min={3}
-              max={15}
-              step={1}
-              value={Math.round(props.settings().headHoldMultiplier * 3)}
-              onValue={(thirds) => props.updateSettings({ headHoldMultiplier: thirds / 3 })}
-            >
-              {t('最初のパネルの長さ: 間隔の {times} 倍で、約 {value} 秒', {
-                times: Number(props.settings().headHoldMultiplier.toFixed(1)),
-                value: (
-                  (props.settings().intervalMs * props.settings().headHoldMultiplier) /
-                  1000
-                ).toFixed(1),
-              })}
-            </RangeField>
+                {/* 倍率は 1/3 刻み（既定 4/3 を丸めずに選べる）。値は整数（3倍した値）で扱う */}
+                <RangeField
+                  name={t('最初のパネルの長さ')}
+                  min={3}
+                  max={15}
+                  step={1}
+                  value={Math.round(props.settings().headHoldMultiplier * 3)}
+                  onValue={(thirds) => props.updateSettings({ headHoldMultiplier: thirds / 3 })}
+                >
+                  {t('最初のパネルの長さ: 間隔の {times} 倍で、約 {value} 秒', {
+                    times: Number(props.settings().headHoldMultiplier.toFixed(1)),
+                    value: (
+                      (props.settings().intervalMs * props.settings().headHoldMultiplier) /
+                      1000
+                    ).toFixed(1),
+                  })}
+                </RangeField>
 
-            <div class="caregiver-item">
-              <RangeField
-                name={t('連打を数えない時間')}
-                min={DEBOUNCE_MS_MIN}
-                max={3000}
-                step={100}
-                value={props.settings().debounceMs}
-                onValue={(debounceMs) => props.updateSettings({ debounceMs })}
-              >
-                {t('連打を数えない時間: {value} 秒', {
-                  value: (props.settings().debounceMs / 1000).toFixed(1),
-                })}
-              </RangeField>
-              <Show when={props.behaviorNotes().debounce}>
-                {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
-              </Show>
-            </div>
+                <div class="caregiver-item">
+                  <RangeField
+                    name={t('連打を数えない時間')}
+                    min={DEBOUNCE_MS_MIN}
+                    max={3000}
+                    step={100}
+                    value={props.settings().debounceMs}
+                    onValue={(debounceMs) => props.updateSettings({ debounceMs })}
+                  >
+                    {t('連打を数えない時間: {value} 秒', {
+                      value: (props.settings().debounceMs / 1000).toFixed(1),
+                    })}
+                  </RangeField>
+                </div>
+              </div>
+              <div class="tab-col">
+                <div class="caregiver-item">
+                  <RangeField
+                    name={t('押したと数える長さ')}
+                    min={0}
+                    max={2000}
+                    step={100}
+                    value={props.settings().minHoldMs}
+                    onValue={(minHoldMs) => props.updateSettings({ minHoldMs })}
+                  >
+                    {t('押したと数える長さ: {value} 秒', {
+                      value: (props.settings().minHoldMs / 1000).toFixed(1),
+                    })}
+                  </RangeField>
 
-            <div class="caregiver-item">
-              <RangeField
-                name={t('押したと数える長さ')}
-                min={0}
-                max={2000}
-                step={100}
-                value={props.settings().minHoldMs}
-                onValue={(minHoldMs) => props.updateSettings({ minHoldMs })}
-              >
-                {t('押したと数える長さ: {value} 秒', {
-                  value: (props.settings().minHoldMs / 1000).toFixed(1),
-                })}
-              </RangeField>
+                  <ChoiceField
+                    label={t('決まるタイミング')}
+                    options={ACTIVATE_ONS}
+                    labels={locLabels(ACTIVATE_ON_LABELS)}
+                    value={props.settings().activateOn}
+                    onSelect={(activateOn) => props.updateSettings({ activateOn })}
+                  />
+                </div>
 
-              <ChoiceField
-                label={t('決まるタイミング')}
-                options={ACTIVATE_ONS}
-                labels={locLabels(ACTIVATE_ON_LABELS)}
-                value={props.settings().activateOn}
-                onSelect={(activateOn) => props.updateSettings({ activateOn })}
-              />
-              <Show when={props.behaviorNotes().hold}>
-                {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
-              </Show>
-            </div>
+                <div class="caregiver-item">
+                  <ChoiceField
+                    label={t('画面を押したとき')}
+                    layout="stack"
+                    options={PRESS_MODES}
+                    labels={locLabels(PRESS_MODE_LABELS)}
+                    value={props.settings().pressMode}
+                    onSelect={(pressMode) => props.updateSettings({ pressMode })}
+                  />
+                </div>
 
-            <div class="caregiver-item">
-              <ChoiceField
-                label={t('画面を押したとき')}
-                layout="stack"
-                options={PRESS_MODES}
-                labels={locLabels(PRESS_MODE_LABELS)}
-                value={props.settings().pressMode}
-                onSelect={(pressMode) => props.updateSettings({ pressMode })}
-              />
-              <p class="caregiver-hint">
-                {t(
-                  'マウス・ペンは、どのボタンでも押したことになります。「どこを押しても黄色を選ぶ」では、パネルの上を押しても黄色を選びます。介助者用・前へ・次へ・パンくずのボタンは別で、押した場所の操作をします。',
-                )}
-              </p>
-            </div>
-
-            <div class="caregiver-item">
-              <label class="caregiver-field caregiver-checkbox">
-                <input
-                  type="checkbox"
-                  checked={props.settings().auditoryScan}
-                  onChange={(event) =>
-                    props.updateSettings({ auditoryScan: event.currentTarget.checked })
-                  }
-                />
-                <span>{t('枠が移るたびに読み上げる')}</span>
-              </label>
-              <p class="caregiver-hint">
-                {t('黄色の枠が次のパネルへ移るたびに、そのパネルの名前を読み上げます。')}
-              </p>
-              <Show when={props.behaviorNotes().speech}>
-                {(note) => <p class="caregiver-hint caregiver-behavior">{note()}</p>}
-              </Show>
+                <div class="caregiver-item">
+                  <label class="caregiver-field caregiver-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={props.settings().auditoryScan}
+                      onChange={(event) =>
+                        props.updateSettings({ auditoryScan: event.currentTarget.checked })
+                      }
+                    />
+                    <span>{t('枠が移るたびに読み上げる')}</span>
+                  </label>
+                </div>
+              </div>
             </div>
 
             <TabReset
@@ -603,65 +586,62 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
             aria-labelledby="caregiver-tab-feedback"
             tabindex="0"
           >
-            <div class="caregiver-group">
-              <h3 class="caregiver-group-title">{t('声で知らせる')}</h3>
-              <ChoiceField
-                label={t('音声モード')}
-                options={VOICE_MODES}
-                labels={locLabels(VOICE_LABELS)}
-                value={props.settings().voiceMode}
-                onSelect={(voiceMode) => props.updateSettings({ voiceMode })}
-              />
-            </div>
-
-            <div class="caregiver-group">
-              <h3 class="caregiver-group-title">{t('振動で知らせる')}</h3>
-              <div class="caregiver-item">
-                <label class="caregiver-field caregiver-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={props.settings().hapticsEnabled}
-                    onChange={(event) =>
-                      props.updateSettings({ hapticsEnabled: event.currentTarget.checked })
-                    }
-                  />
-                  <span>{t('振動を使う')}</span>
-                </label>
-                <p class="caregiver-hint">
-                  {t(
-                    '緊急のときと、下の「枠が移るときの知らせ方」で振動を選んだときに振動します。はい・いいえなど、自分で選んだ操作では振動しません。',
-                  )}
-                </p>
-              </div>
-
-              <Show when={props.settings().hapticsEnabled}>
-                <div class="caregiver-sub">
+            <div class="tab-cols">
+              <div class="tab-col">
+                <div class="caregiver-group">
                   <ChoiceField
-                    label={t('振動の強さ')}
-                    options={HAPTIC_STRENGTHS}
-                    labels={locLabels(HAPTIC_STRENGTH_LABELS)}
-                    value={props.settings().hapticsStrength}
-                    onSelect={(hapticsStrength) => props.updateSettings({ hapticsStrength })}
+                    label={t('音声モード')}
+                    options={VOICE_MODES}
+                    labels={locLabels(VOICE_LABELS)}
+                    value={props.settings().voiceMode}
+                    onSelect={(voiceMode) => props.updateSettings({ voiceMode })}
                   />
                 </div>
-              </Show>
-            </div>
 
-            <div class="caregiver-group">
-              <h3 class="caregiver-group-title">{t('知らせ方')}</h3>
-              <ChoiceField
-                label={t('枠が移るときの知らせ方')}
-                layout="stack"
-                options={SCAN_SIGNAL_MODES}
-                labels={locLabels(SCAN_SIGNAL_LABELS)}
-                value={props.settings().scanSignalMode}
-                onSelect={(scanSignalMode) => props.updateSettings({ scanSignalMode })}
-              />
-              <p class="caregiver-hint">
-                {t(
-                  '黄色い枠が次のパネルへ移るたびに、短い合図を出します。ふだんは音で知らせます。音が聞こえにくいときは『音の代わりに振動で知らせる』を選んでください。緊急のときは、どの選び方でも音は鳴らず、振動で知らせます。ただし『振動を使う』を切っているときは、緊急でも振動しません。',
-                )}
-              </p>
+                <div class="caregiver-group">
+                  <div class="caregiver-item">
+                    <label class="caregiver-field caregiver-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={props.settings().hapticsEnabled}
+                        onChange={(event) =>
+                          props.updateSettings({ hapticsEnabled: event.currentTarget.checked })
+                        }
+                      />
+                      <span>{t('振動を使う')}</span>
+                    </label>
+                    <Show when={!props.settings().hapticsEnabled}>
+                      <p class="caregiver-status warn caregiver-haptics-off" role="status">
+                        <span class="caregiver-status-text">{t('緊急でも振動しません。')}</span>
+                      </p>
+                    </Show>
+                  </div>
+
+                  <Show when={props.settings().hapticsEnabled}>
+                    <div class="caregiver-sub">
+                      <ChoiceField
+                        label={t('振動の強さ')}
+                        options={HAPTIC_STRENGTHS}
+                        labels={locLabels(HAPTIC_STRENGTH_LABELS)}
+                        value={props.settings().hapticsStrength}
+                        onSelect={(hapticsStrength) => props.updateSettings({ hapticsStrength })}
+                      />
+                    </div>
+                  </Show>
+                </div>
+              </div>
+              <div class="tab-col">
+                <div class="caregiver-group">
+                  <ChoiceField
+                    label={t('枠が移るときの知らせ方')}
+                    layout="stack"
+                    options={SCAN_SIGNAL_MODES}
+                    labels={locLabels(SCAN_SIGNAL_LABELS)}
+                    value={props.settings().scanSignalMode}
+                    onSelect={(scanSignalMode) => props.updateSettings({ scanSignalMode })}
+                  />
+                </div>
+              </div>
             </div>
 
             <TabReset
@@ -680,100 +660,104 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
             aria-labelledby="caregiver-tab-display"
             tabindex="0"
           >
-            <div class="caregiver-item">
-              <ChoiceField
-                label={t('言語')}
-                options={LOCALE_OPTIONS}
-                labels={LOCALE_LABELS}
-                value={props.settings().locale ?? detectLocale()}
-                onSelect={(locale) => props.updateSettings({ locale })}
-              />
-            </div>
+            <div class="tab-cols">
+              <div class="tab-col">
+                <div class="caregiver-item">
+                  <ChoiceField
+                    label={t('言語')}
+                    options={LOCALE_OPTIONS}
+                    labels={LOCALE_LABELS}
+                    value={props.settings().locale ?? detectLocale()}
+                    onSelect={(locale) => props.updateSettings({ locale })}
+                  />
+                </div>
 
-            <div class="caregiver-item">
-              <ChoiceField
-                label={t('パネルの文字サイズ')}
-                options={FONT_SIZES}
-                labels={locLabels(FONT_SIZE_LABELS)}
-                value={props.settings().fontSize}
-                onSelect={(fontSize) => props.updateSettings({ fontSize })}
-              />
-              {/* Issue #111: 文字サイズも明るさと同じくその場で分かるよう、本人画面のタイルと同じ式で描くサンプル */}
-              <div
-                class="font-size-sample"
-                role="img"
-                aria-label={t('パネルの文字サイズのサンプル')}
-              >
-                <span class="tile-label">{t('はい')}</span>
-              </div>
-            </div>
-
-            <ChoiceField
-              label={t('明るさ')}
-              options={THEMES}
-              labels={locLabels(THEME_LABELS)}
-              columns="content"
-              value={props.settings().theme}
-              onSelect={(theme) => props.updateSettings({ theme })}
-            />
-
-            <label class="caregiver-field caregiver-checkbox">
-              <input
-                type="checkbox"
-                checked={props.settings().highContrast}
-                onChange={(event) =>
-                  props.updateSettings({ highContrast: event.currentTarget.checked })
-                }
-              />
-              <span>{t('色をはっきりさせる')}</span>
-            </label>
-
-            <div class="caregiver-item">
-              <div class="caregiver-field">
-                <span>{t('好きな画像')}</span>
-                <div class="phrase-actions">
-                  <button
-                    type="button"
-                    class="caregiver-action"
-                    onClick={() => photoInputEl?.click()}
+                <div class="caregiver-item">
+                  <ChoiceField
+                    label={t('パネルの文字サイズ')}
+                    options={FONT_SIZES}
+                    labels={locLabels(FONT_SIZE_LABELS)}
+                    value={props.settings().fontSize}
+                    onSelect={(fontSize) => props.updateSettings({ fontSize })}
+                  />
+                  {/* Issue #111: 文字サイズも明るさと同じくその場で分かるよう、本人画面のタイルと同じ式で描くサンプル */}
+                  <div
+                    class="font-size-sample"
+                    role="img"
+                    aria-label={t('パネルの文字サイズのサンプル')}
                   >
-                    {props.photo() ? t('画像を変える') : t('画像を選ぶ')}
-                  </button>
+                    <span class="tile-label">{t('はい')}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="tab-col">
+                <ChoiceField
+                  label={t('明るさ')}
+                  options={THEMES}
+                  labels={locLabels(THEME_LABELS)}
+                  columns="content"
+                  value={props.settings().theme}
+                  onSelect={(theme) => props.updateSettings({ theme })}
+                />
+
+                <label class="caregiver-field caregiver-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={props.settings().highContrast}
+                    onChange={(event) =>
+                      props.updateSettings({ highContrast: event.currentTarget.checked })
+                    }
+                  />
+                  <span>{t('色をはっきりさせる')}</span>
+                </label>
+
+                <div class="caregiver-item">
+                  <div class="caregiver-field">
+                    <span>{t('好きな画像')}</span>
+                    <div class="phrase-actions">
+                      <button
+                        type="button"
+                        class="caregiver-action"
+                        onClick={() => photoInputEl?.click()}
+                      >
+                        {props.photo() ? t('画像を変える') : t('画像を選ぶ')}
+                      </button>
+                      <Show when={props.photo()}>
+                        <button
+                          type="button"
+                          class="caregiver-action"
+                          onClick={props.onRemovePhoto}
+                        >
+                          {t('画像を消す')}
+                        </button>
+                      </Show>
+                    </div>
+                  </div>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    class="photo-input"
+                    hidden
+                    ref={(el) => {
+                      photoInputEl = el
+                    }}
+                    onChange={(event) => {
+                      const input = event.currentTarget
+                      props.onPhotoFile(input.files?.[0])
+                      // 同じファイルを選び直しても change が出るようにする
+                      input.value = ''
+                    }}
+                  />
                   <Show when={props.photo()}>
-                    <button type="button" class="caregiver-action" onClick={props.onRemovePhoto}>
-                      {t('画像を消す')}
-                    </button>
+                    {(src) => <img class="photo-preview" src={src()} alt={t('いまの画像')} />}
+                  </Show>
+                  <Show when={props.photoStatus()}>
+                    <p class="caregiver-status" role="status">
+                      <span class="caregiver-status-text">{props.photoStatus()}</span>
+                    </p>
                   </Show>
                 </div>
               </div>
-              <input
-                type="file"
-                accept="image/*"
-                class="photo-input"
-                hidden
-                ref={(el) => {
-                  photoInputEl = el
-                }}
-                onChange={(event) => {
-                  const input = event.currentTarget
-                  props.onPhotoFile(input.files?.[0])
-                  // 同じファイルを選び直しても change が出るようにする
-                  input.value = ''
-                }}
-              />
-              <Show when={props.photo()}>
-                {(src) => <img class="photo-preview" src={src()} alt={t('いまの画像')} />}
-              </Show>
-              <p class="caregiver-hint">
-                {t(
-                  'いつも使う画面の上の案内欄に、「介助者用」ボタンの左へ壁紙のように敷かれます。左側は透けて消え、枠に合わせて切り抜かれます。画像はこの端末の中だけに保存します。外へは送りません。設定の書き出しには含まれません。',
-                )}
-              </p>
-              <Show when={props.photoStatus()}>
-                <p class="caregiver-status" role="status">
-                  <span class="caregiver-status-text">{props.photoStatus()}</span>
-                </p>
-              </Show>
             </div>
 
             <TabReset
@@ -837,7 +821,6 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                     {t('フォントのライセンス')}
                   </a>
                 </dt>
-                <dd>{t('画面に使っているフォントのライセンスを開きます。')}</dd>
               </div>
             </dl>
           </div>
@@ -862,7 +845,6 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                     {t('利用ガイド')}
                   </a>
                 </dt>
-                <dd>{t('使い方を説明したページを開きます。')}</dd>
               </div>
               <div>
                 <dt>
@@ -870,7 +852,6 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                     {t('ご意見・ご感想の掲示板')}
                   </a>
                 </dt>
-                <dd>{t('ご意見やご感想を書き込める掲示板を開きます。')}</dd>
               </div>
               <div>
                 <dt>
@@ -878,7 +859,6 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                     {t('作者サイト')}
                   </a>
                 </dt>
-                <dd>{t('作者の公式サイトを開きます。')}</dd>
               </div>
               <div class="app-facts-start">
                 <dt>{t('利用回数')}</dt>

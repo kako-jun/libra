@@ -1,4 +1,4 @@
-// Issue #58/#79: 常時案内(.screen-notes / スキャンタブの各設定の下の「いまの動作」)の App 結合テスト。
+// Issue #58/#79: 常時案内(.screen-notes)の App 結合テスト。
 // 文言と条件の表引きは lib/__tests__/guidance.test.ts。ここは「実際の状態遷移・設定変更・
 // DOM 上の場所」に案内が追従すること(隠せない・場所固定)を確認する。
 //
@@ -8,7 +8,6 @@
 //   緊急開始(urgentDetail)            | .screen-notes に振動案内だけ → 解除で帯ごと消える
 //   緊急復元+振動ON                   | 再起動後の振動注意 → 画面に触れると消える
 //   緊急復元+振動OFF                  | 帯ごと出ない
-//   介助者メニュー「スキャン」タブ   | 各設定の下の説明(Issue #111)が現在の設定値に追従(連打無視・押し方・読み上げ割り込み)
 //   介助者メニュー表示中            | 上部の固定説明は出さない(Issue #138)。60秒で閉じる等の動きは変わらない
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
@@ -44,10 +43,6 @@ class MockAudioContext {
 
 const VIBRATION_FRAGMENT = '3秒ごとに振動'
 const AWAIT_TOUCH = '画面に触れるかキーを押すと、振動を再開します。'
-const AUDITORY_FRAGMENT =
-  '伝えたことの読み上げは、途中で切れません。枠が移るたびの読み上げは、伝えたことの読み上げが終わってから始まります。ただし、読み上げがとても長く続くときは、安全のため、途中で終わることがあります。'
-const SCREEN_CHANGE =
-  '押している間に画面やパネルの並びが変わると、その押し方は数えません。モールス入力には当てはまりません。'
 
 function tileLabels(container: HTMLElement): string[] {
   return Array.from(container.querySelectorAll('.tile-label')).map((el) => el.textContent ?? '')
@@ -69,12 +64,6 @@ function screenNotes(container: HTMLElement): string[] {
 }
 function notesText(container: HTMLElement): string {
   return screenNotes(container).join('\n')
-}
-/** 介助者メニュー「スキャン」タブの、各設定の下の説明(.caregiver-behavior。Issue #111) */
-function behaviorNotes(container: HTMLElement): string[] {
-  return Array.from(container.querySelectorAll('p.caregiver-hint.caregiver-behavior')).map(
-    (p) => p.textContent ?? '',
-  )
 }
 function openCaregiverMenu(container: HTMLElement) {
   fireEvent.click(container.querySelector('.caregiver-button') as HTMLElement)
@@ -108,14 +97,6 @@ function changeSettingsViaMenu(container: HTMLElement, change: () => void) {
   openCaregiverMenu(container)
   change()
   closeCaregiverMenu(container)
-}
-/** メニューを開いてスキャンタブの各設定の下の説明を読み、閉じる */
-function readBehavior(container: HTMLElement): string {
-  openCaregiverMenu(container)
-  selectCaregiverTab(container, '選び方')
-  const text = behaviorNotes(container).join('\n')
-  closeCaregiverMenu(container)
-  return text
 }
 
 describe('Issue #58: 常時案内(App 結合)', () => {
@@ -254,50 +235,9 @@ describe('Issue #58: 常時案内(App 結合)', () => {
     })
   })
 
-  describe('設定への追従(スキャンタブの各設定の下の説明)', () => {
-    it('保存済み設定で起動すると、押し方の文言がその値になる(先頭待機は書かない)', () => {
-      withSettings({
-        debounceMs: 0,
-        minHoldMs: 800,
-        activateOn: 'release',
-        intervalMs: 2000,
-        headHoldMultiplier: 3,
-      })
+  describe('設定への追従', () => {
+    it('連打無視は 0.1 秒より下げられない: スライダーを 0 にしても下限になり、保存値が残る(Issue #164)', () => {
       const { container } = render(() => <App />)
-      openCaregiverMenu(container)
-      selectCaregiverTab(container, '選び方')
-      // 保存値の 0 は下限の 0.1 秒として読み込む(Issue #164)
-      expect(behaviorNotes(container)).toEqual([
-        '0.1秒以内に続けて押しても数えません。うっかり二度押しするのを防ぐためです。画面が切り替わった直後も同じです。モールス入力には当てはまりません。',
-        `0.8秒以上押し続けて離すと決まります。短く押しただけでは数えません。${SCREEN_CHANGE}`,
-      ])
-    })
-
-    it('既定では連打無視の説明だけが、連打無視の設定のすぐ下に読める。「いまの動作」の見出しは無い(Issue #111)', () => {
-      const { container } = render(() => <App />)
-      openCaregiverMenu(container)
-      selectCaregiverTab(container, '選び方')
-      expect(behaviorNotes(container)).toEqual([
-        '0.5秒以内に続けて押しても数えません。うっかり二度押しするのを防ぐためです。画面が切り替わった直後も同じです。モールス入力には当てはまりません。',
-      ])
-      const hint = container.querySelector('p.caregiver-behavior') as HTMLElement
-      expect(hint.previousElementSibling?.textContent).toContain('連打を数えない時間')
-      expect(container.querySelector('.caregiver-section-title')).toBeNull()
-      expect(container.querySelector('.caregiver-panel')?.textContent).not.toContain('いまの動作')
-    })
-
-    it('スキャンタブ以外(使用準備など)には設定の下の説明は出ない', () => {
-      const { container } = render(() => <App />)
-      openCaregiverMenu(container)
-      for (const label of ['使用準備', 'モールス', '音と振動', '表示']) {
-        selectCaregiverTab(container, label)
-        expect(container.querySelector('.caregiver-behavior'), label).toBeNull()
-      }
-    })
-
-    it('連打無視は 0.1 秒より下げられない: スライダーを 0 にしても下限になり、その説明と保存値が残る(Issue #164)', () => {
-      const { container } = render(() => <App />)
-      expect(readBehavior(container)).toContain('0.5秒以内に続けて押しても数えません')
       changeSettingsViaMenu(container, () => {
         selectCaregiverTab(container, '選び方')
         const slider = Array.from(container.querySelectorAll('.caregiver-field'))
@@ -307,34 +247,7 @@ describe('Issue #58: 常時案内(App 結合)', () => {
         expect(slider.max).toBe('3000')
         setSlider(container, '連打を数えない時間', 0)
       })
-      expect(readBehavior(container)).toContain('0.1秒以内に続けて押しても数えません')
       expect(JSON.parse(window.localStorage.getItem('libra') as string).debounceMs).toBe(100)
-    })
-
-    it('押す時間の下限・決定のタイミングを変えると、押し方の行が追従する', () => {
-      const { container } = render(() => <App />)
-      expect(readBehavior(container)).not.toContain('押し続け')
-      changeSettingsViaMenu(container, () => {
-        selectCaregiverTab(container, '選び方')
-        setSlider(container, '押したと数える長さ', 700)
-      })
-      expect(readBehavior(container)).toContain(
-        `0.7秒以上押し続けると決まります。短く押しただけでは数えません。${SCREEN_CHANGE}`,
-      )
-      changeSettingsViaMenu(container, () => {
-        selectCaregiverTab(container, '選び方')
-        chooseRadio(container, '離した瞬間')
-      })
-      expect(readBehavior(container)).toContain(
-        `0.7秒以上押し続けて離すと決まります。短く押しただけでは数えません。${SCREEN_CHANGE}`,
-      )
-      changeSettingsViaMenu(container, () => {
-        selectCaregiverTab(container, '選び方')
-        setSlider(container, '押したと数える長さ', 0)
-      })
-      expect(readBehavior(container)).toContain(
-        `押して離すと決まります。押した瞬間は決まりません。${SCREEN_CHANGE}`,
-      )
     })
 
     it('先頭待機の設定は実際の秒数を併記し、既定 2.0 秒でスライダーが既定位置(丸めでずれない)・倍率と間隔の変更に追従する(Issue #92)', () => {
@@ -362,31 +275,11 @@ describe('Issue #58: 常時案内(App 結合)', () => {
         setSlider(container, '枠が移る間隔', 2000)
         setSlider(container, '最初のパネルの長さ', 8)
       })
-      expect(readBehavior(container)).not.toContain('先頭')
-      expect(container.querySelector('.screen-notes')).toBeNull()
-    })
-
-    it('聴覚スキャンを ON にしたときだけ読み上げ割り込み抑止の案内が出る(音声モードが読み上げのとき)', () => {
-      withSettings({ voiceMode: 'short' })
-      const { container } = render(() => <App />)
-      expect(readBehavior(container)).not.toContain(AUDITORY_FRAGMENT)
-      openCaregiverMenu(container)
-      selectCaregiverTab(container, '選び方') // 聴覚スキャンはスキャンタブにある(Issue #111)
-      const checkbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement
-      fireEvent.click(checkbox)
-      closeCaregiverMenu(container)
-      expect(readBehavior(container)).toContain(AUDITORY_FRAGMENT)
       openCaregiverMenu(container)
       selectCaregiverTab(container, '選び方')
-      fireEvent.click(container.querySelector('input[type="checkbox"]') as HTMLInputElement)
+      expect(container.querySelector('.caregiver-panel')?.textContent).not.toContain('先頭')
       closeCaregiverMenu(container)
-      expect(readBehavior(container)).not.toContain(AUDITORY_FRAGMENT)
-    })
-
-    it('音声モードが OFF のままなら、聴覚スキャン ON でも読み上げ割り込み抑止の案内は出ない', () => {
-      withSettings({ auditoryScan: true, voiceMode: 'off' })
-      const { container } = render(() => <App />)
-      expect(readBehavior(container)).not.toContain(AUDITORY_FRAGMENT)
+      expect(container.querySelector('.screen-notes')).toBeNull()
     })
 
     it('タブを切り替えても外枠(パネル・ヘッダ・タブ列)の親子関係は変わらない', () => {
@@ -505,13 +398,11 @@ describe('Issue #58: 常時案内(App 結合)', () => {
       expect(container.querySelector('.screen-notes button')).toBeNull()
     })
 
-    it('案内に絵文字が含まれない(画面・介助者メニュー)', () => {
+    it('案内に絵文字が含まれない(画面)', () => {
       const emoji = /\p{Extended_Pictographic}/u
       const { container } = render(() => <App />)
       fireEvent.keyDown(window, { key: ' ' }) // 緊急で行を増やす
       expect(emoji.test(notesText(container))).toBe(false)
-      openCaregiverMenu(container)
-      expect(emoji.test(behaviorNotes(container).join(''))).toBe(false)
     })
 
     it('既存の .screen-guide は壊れておらず、常時案内の文言を含まない', () => {
@@ -664,20 +555,6 @@ describe('Issue #58: 常時案内(App 結合)', () => {
     }
     afterEach(() => {
       delete (window as unknown as { matchMedia?: unknown }).matchMedia
-    })
-
-    it('高さ500px以下でも、介助者メニューの設定の下の説明は通常文言のまま(本人画面の帯だけ短縮形)', () => {
-      mockMatchMedia(true)
-      const { container } = render(() => <App />)
-      expect(container.querySelector('.screen-notes')).toBeNull() // 通常時は帯なし
-      openCaregiverMenu(container)
-      selectCaregiverTab(container, '選び方')
-      expect(behaviorNotes(container)).toEqual([
-        '0.5秒以内に続けて押しても数えません。うっかり二度押しするのを防ぐためです。画面が切り替わった直後も同じです。モールス入力には当てはまりません。',
-      ])
-      closeCaregiverMenu(container)
-      fireEvent.keyDown(window, { key: ' ' }) // 緊急
-      expect(screenNotes(container)).toEqual(['緊急中は3秒ごとに振動。'])
     })
 
     it('高さの条件が変わると(回転など)、その場で通常形と短縮形が切り替わる', () => {

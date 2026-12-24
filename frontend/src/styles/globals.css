@@ -1121,22 +1121,104 @@ h1[data-fit='wrap'] {
   padding-top: 0;
 }
 
-/* 音と振動タブの3グループ(声・振動・効果音)。見出しで区切り、グループ間は線と余白で分ける */
+/* 音と振動タブの3グループ(声・振動・知らせ方)。グループ間は線と余白で分ける */
 .caregiver-group {
   display: grid;
   gap: 12px;
 }
 
-.caregiver-tabpanel > .caregiver-group + .caregiver-group {
+/* Issue #239: 長いタブは 2 つの列に分ける。縦向きは上下に続け、横向きの低い画面では左右に並べる */
+.tab-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.tab-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+}
+
+.tab-col > * + *,
+.tab-col + .tab-col {
   padding-top: 16px;
   border-top: 1px solid var(--grid-line);
 }
 
-.caregiver-group-title {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
-  line-height: 1.4;
+/* Issue #239: 横向きの低い画面では、見出し・タブ列・閉じるを 1 行に並べて、中身の高さを取る
+   (幅が足りないとタブ列が入らないので、560px 以上だけ) */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
+  .caregiver-panel {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
+  }
+
+  .caregiver-header,
+  .caregiver-header-grid {
+    display: contents;
+  }
+
+  .caregiver-header h2 {
+    grid-area: 1 / 1;
+    align-self: center;
+  }
+
+  .caregiver-header .caregiver-close {
+    grid-area: 1 / 3;
+  }
+
+  .caregiver-tabs {
+    grid-area: 1 / 2;
+    min-width: 0;
+  }
+
+  .caregiver-tabpanel {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
+  .caregiver-panel > .idle-ring-slot {
+    grid-area: 3 / 1 / 4 / -1;
+    margin: 0;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .tab-cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 24px;
+  }
+
+  .tab-col,
+  .caregiver-item {
+    gap: 8px;
+  }
+
+  .tab-col > * + * {
+    padding-top: 8px;
+  }
+
+  .tab-col .caregiver-field {
+    gap: 2px;
+  }
+
+  .caregiver-tabpanel {
+    gap: 8px;
+  }
+
+  .tab-col + .tab-col {
+    padding-top: 0;
+    border-top: none;
+  }
+
+  .caregiver-tabpanel > .caregiver-reset {
+    margin-top: 0;
+    padding-top: 8px;
+  }
 }
 
 /* Issue #117: タブごとの「初期値に戻す」。タブの末尾に、設定とは区切って右寄せで置く */
@@ -1310,6 +1392,13 @@ h1[data-fit='wrap'] {
 
 .is-content-width .caregiver-radio {
   flex: 1 1 auto;
+}
+
+/* 短い名前(暗い)も押せる幅を 44px にする。320px 未満では名前の間の空きを優先して付けない */
+@media (min-width: 320px) {
+  .is-content-width .caregiver-radio {
+    min-width: 44px;
+  }
 }
 
 .caregiver-radio {
@@ -2112,7 +2201,6 @@ h1[data-fit='wrap'] {
 /* ===================================================================
    Issue #58/#79: 操作と自動で起きることの常時案内。
    本人画面は画面下端の固定帯(.screen-notes)。Issue #79 で緊急中の振動の行だけに絞り、通常時は帯ごと出さない。
-   設定に応じた挙動の説明は介助者メニュー「スキャン」タブの原因の設定の下(.caregiver-behavior)。
    隠す操作は無い。
    本人はスクロールできないため、帯は高さ分だけタイル/メッセージ領域を縮め、はみ出さない。
    =================================================================== */
@@ -2769,6 +2857,21 @@ h1[data-fit='wrap'] {
    見間違えないよう、リンク項目のまとまりとの間に、項目どうしの間(gap)に足して余白を取る(寸法は em) */
 .app-info .app-facts-start {
   margin-top: 1.5em;
+}
+
+/* Issue #239: 横向きの低い画面では、リンクと値を横に並べて縦に伸ばさない */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app-info {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .app-info .app-facts-start {
+    grid-column-start: 1;
+  }
+
+  .font-size-sample {
+    height: 80px;
+  }
 }
 
 /* ===================================================================
