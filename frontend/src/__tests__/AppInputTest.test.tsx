@@ -45,7 +45,7 @@ const keyUp = (init: KeyboardEventInit) => {
 }
 
 describe('Issue #7: 入力テストタブの表示', () => {
-  it('タブは「モールス」と「データ」の間にあり、開くと「まだ何も受けていません」', () => {
+  it('タブは「モールス」と「データ」の間にあり、開くと「ボタンを押してください」', () => {
     const c = openInputTest()
     const labels = Array.from(c.querySelectorAll('[role="tab"]')).map((t) => t.textContent)
     expect(labels.indexOf('入力テスト')).toBe(labels.indexOf('モールス') + 1)
@@ -369,7 +369,7 @@ describe('Issue #7: タブ移動・リセット・保持・自動クローズ', 
     expect(text(c, 'input-test-hold')).not.toBeNull()
   })
 
-  it('「表示を消す」で初期表示(まだ何も受けていません)に戻り、次の押下は 1 回から数え直す', () => {
+  it('「表示を消す」で初期表示(ボタンを押してください)に戻り、次の押下は 1 回から数え直す', () => {
     const c = openInputTest()
     keyDown({ key: 'a', code: 'KeyA' })
     keyUp({ key: 'a', code: 'KeyA' })
@@ -437,7 +437,7 @@ describe('Issue #180: ポインター(マウス・ペン・タッチ)の押下�
   const up = (el: Element, init: PointerEventInit) =>
     fireEvent.pointerUp(el, { pointerId: 1, pointerType: 'mouse', ...init })
 
-  it('最初は「まだ何も受けていません」', () => {
+  it('最初は「ボタンを押してください」', () => {
     const c = openInputTest()
     expect(c.querySelector('#input-test-pointer-empty')).not.toBeNull()
   })

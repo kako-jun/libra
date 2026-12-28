@@ -1694,7 +1694,10 @@ describe('App', () => {
     openCaregiverMenu(container)
     selectCaregiverTab(container, 'モールス')
     const panel = container.querySelector('.caregiver-panel') as HTMLElement
-    expect(panel.textContent).toContain('緊急のSOSも出せません')
+    // 注意はモールスを使う設定のときだけ(Issue #239)
+    expect(panel.textContent).not.toContain('緊急のSOS')
+    fireEvent.click(panel.querySelector('input[type="checkbox"]') as HTMLInputElement)
+    expect(panel.textContent).toContain('一部のシャッターでは、緊急のSOSを出せません。')
   })
 
   it('?dev なしでは数字キー "3" はカーソル位置の項目を実行する(直接ジャンプしない)', () => {

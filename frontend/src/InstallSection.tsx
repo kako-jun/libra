@@ -20,7 +20,7 @@ const STEPS: Record<InstallGuide, readonly string[]> = {
   // デスクトップの Firefox は拡張機能なしではインストールできないので、できるブラウザへ案内する
   desktopFirefox: [
     'Chrome か Edge でこのページを開きます。',
-    '開いた画面で、この欄の案内に従います。',
+    '開いた画面で「アプリをインストール」を押します。',
   ],
   browser: ['ブラウザのメニューを開きます。', '「インストール」か「ホーム画面に追加」を選びます。'],
 }
@@ -52,7 +52,6 @@ export default function InstallSection() {
             </p>
           </Match>
           <Match when={state() === 'prompt'}>
-            <p class="caregiver-lead">{tx('この端末にアプリとしてインストールできます。')}</p>
             <div class="phrase-actions">
               <button
                 type="button"
@@ -64,10 +63,12 @@ export default function InstallSection() {
             </div>
           </Match>
           <Match when={state() === 'manual'}>
-            <p class="caregiver-lead">{tx('アプリとしてインストールする手順です。')}</p>
-            <ul class="install-steps">
-              <For each={STEPS[getInstallGuide()]}>{(step) => <li>{tx(step)}</li>}</For>
-            </ul>
+            <div class="caregiver-field">
+              <span>{tx('アプリをインストール')}</span>
+              <ul class="install-steps">
+                <For each={STEPS[getInstallGuide()]}>{(step) => <li>{tx(step)}</li>}</For>
+              </ul>
+            </div>
           </Match>
         </Switch>
       </div>

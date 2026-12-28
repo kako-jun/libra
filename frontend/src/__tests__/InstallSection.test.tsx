@@ -197,7 +197,7 @@ describe('Issue #158: インストール欄', () => {
   ]
   const FIREFOX = [
     'Chrome か Edge でこのページを開きます。',
-    '開いた画面で、この欄の案内に従います。',
+    '開いた画面で「アプリをインストール」を押します。',
   ]
   const BROWSER = [
     'ブラウザのメニューを開きます。',
@@ -215,6 +215,9 @@ describe('Issue #158: インストール欄', () => {
     try {
       const c = open()
       expect(steps(c)).toEqual(expected)
+      expect(section(c).querySelector('.caregiver-field > span')?.textContent).toBe(
+        'アプリをインストール',
+      )
       expect(section(c).querySelector('button')).toBeNull()
       expect(section(c).textContent).not.toMatch(/[（）()]/)
     } finally {

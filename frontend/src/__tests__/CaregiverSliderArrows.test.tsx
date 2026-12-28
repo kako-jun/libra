@@ -235,7 +235,6 @@ describe('Issue #163: 介助者メニューの文字(静的。計算後の値は
     expect(bold).toEqual({
       '.caregiver-panel': '400',
       '.caregiver-panel h2': '700',
-      '.caregiver-group-title': '700',
       '.caregiver-tab.active': '700',
       '.caregiver-status-mark': '700',
       '.caregiver-radios input:checked + span, .mm-types input:checked + span': '700',

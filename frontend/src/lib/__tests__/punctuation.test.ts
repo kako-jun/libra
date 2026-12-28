@@ -46,12 +46,7 @@ import {
   screenTitle,
   type ScreenId,
 } from '../menus'
-import {
-  buildBehaviorNotes,
-  buildScreenNotes,
-  type BehaviorNotesContext,
-  type ScreenNotesContext,
-} from '../guidance'
+import { buildScreenNotes, type ScreenNotesContext } from '../guidance'
 import { DEFAULT_SETTINGS, parseSettingsJson } from '../settings'
 
 const SOURCES: Record<string, string> = {
@@ -177,36 +172,25 @@ describe('Issue #46 phraseProblem', () => {
 })
 
 describe('Issue #46 文言の規則(静的検査)', () => {
-  const baseSettings: ScreenNotesContext['settings'] & BehaviorNotesContext['settings'] = {
+  const baseSettings: ScreenNotesContext['settings'] = {
     ...DEFAULT_SETTINGS,
-    minHoldMs: 800,
-    activateOn: 'release',
     hapticsEnabled: true,
-    auditoryScan: true,
-    voiceMode: 'full',
   }
   const allNotes = (): string[] => {
     const out: string[] = []
-    {
-      for (const compact of [false, true]) {
-        for (const emergencyActive of [false, true]) {
-          for (const activateOn of ['press', 'release'] as const) {
-            for (const minHoldMs of [0, 800]) {
-              for (const canVibrate of [true, false]) {
-                out.push(
-                  ...buildScreenNotes({
-                    emergencyActive,
-                    vibrationAwaitsTouch: true,
-                    canVibrate,
-                    compact,
-                    settings: baseSettings,
-                  }),
-                  ...buildBehaviorNotes({
-                    settings: { ...baseSettings, activateOn, minHoldMs },
-                  }),
-                )
-              }
-            }
+    for (const compact of [false, true]) {
+      for (const emergencyActive of [false, true]) {
+        for (const vibrationAwaitsTouch of [false, true]) {
+          for (const canVibrate of [true, false]) {
+            out.push(
+              ...buildScreenNotes({
+                emergencyActive,
+                vibrationAwaitsTouch,
+                canVibrate,
+                compact,
+                settings: baseSettings,
+              }),
+            )
           }
         }
       }
@@ -224,7 +208,7 @@ describe('Issue #46 文言の規則(静的検査)', () => {
 
   it('guidance.ts の全行(通常/compact・全組み合わせ)が「。」で終わる', () => {
     const notes = allNotes()
-    expect(notes.length).toBeGreaterThan(20)
+    expect(notes.length).toBeGreaterThan(8)
     for (const n of notes) expect(endsWithKuten(n), n).toBe(true)
   })
 

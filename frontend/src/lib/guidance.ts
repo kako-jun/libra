@@ -1,9 +1,8 @@
-// 画面下の固定案内(.screen-notes: 緊急中の振動だけ)と、介助者メニュー「選び方」タブの
-// 原因の設定の下に出す動作の説明の文言。
+// 画面下の固定案内(.screen-notes: 緊急中の振動だけ)の文言。
 // 正本: docs/requirements.md §4.1.2 の「常時案内」表 / Issue #58
 //
 // 方針: 暗黙の操作は作らない。ただし画面を見れば分かることは書かず、見ても分からない挙動だけを書く
-// (本人画面は緊急中の振動、介助者メニューは設定に応じた動作の説明。上部の固定帯は Issue #138 で削除した)。
+// (本人画面は緊急中の振動だけ。介助者メニューに動作の説明は置かない。Issue #239)。
 // 本人や介助者が任意に隠せる操作は設けない。副作用なし(テストしやすいよう文字列だけ返す)。
 // compact は低い画面(高さ500px以下)か狭い画面(幅480px以下)用の短縮形。出す・出さないは変えず、
 // 省くのは「理由」の語だけ。操作に関わる事実(何が起きるか・何をしても反応しない条件)は短縮形でも残す
@@ -24,31 +23,9 @@ export interface ScreenNotesContext {
   settings: Pick<Settings, 'hapticsEnabled'>
 }
 
-/** 見ても分からない設定依存の挙動を、介助者メニューに出すための文脈 */
-export interface BehaviorNotesContext {
-  settings: Pick<Settings, 'debounceMs' | 'minHoldMs' | 'activateOn' | 'auditoryScan' | 'voiceMode'>
-}
-
-/**
- * 秒数の表示。100ms 刻みは小数1桁、それ以外(0.05 秒刻みなど)は小数2桁にして、
- * 丸めで実際の設定値とずれないようにする(0.05 秒が「0.1秒」と出ない)。
- */
-export function formatSeconds(ms: number): string {
-  const rounded = Math.round(ms)
-  if (rounded > 0 && rounded < 10) return t('0.01秒未満')
-  return t('{value}秒', { value: (rounded / 1000).toFixed(rounded % 100 === 0 ? 1 : 2) })
-}
-
-// 連打無視・押し方はモールス入力には当てはまらない(モールスの凡例に独自の規則がある)
-const screenChangeNote = () =>
-  t(
-    '押している間に画面やパネルの並びが変わると、その押し方は数えません。モールス入力には当てはまりません。',
-  )
-
 /**
  * 本人画面の下に常時出す案内。緊急中の周期振動まわりだけ(Issue #79)。
  * 順序は固定: 周期振動 → 再起動後は触れるまで振動なし / 振動できない端末。通常時は空配列(帯ごと出さない)。
- * 設定の細かい説明は buildBehaviorNotes で介助者メニューへ出す。
  */
 export function buildScreenNotes(context: ScreenNotesContext): string[] {
   const { emergencyActive, vibrationAwaitsTouch, settings } = context
@@ -78,56 +55,4 @@ export function buildScreenNotes(context: ScreenNotesContext): string[] {
     }
   }
   return notes
-}
-
-/** 設定に応じた挙動の説明を、原因の設定ごとに分けたもの。該当しない項目は持たない */
-export interface BehaviorNoteMap {
-  /** 連打を数えない時間(「選び方」タブの「連打を数えない時間」の下) */
-  debounce?: string
-  /** 押し方(「押す時間の下限」「決定のタイミング」の下) */
-  hold?: string
-  /** 読み上げの割り込み(「枠が移るたびに読み上げる」の下) */
-  speech?: string
-}
-
-/**
- * 見ても分からない、設定に応じた挙動の説明。介助者メニューでは、原因の設定のすぐ下に出す(Issue #111。
- * 以前は旧「状態」タブの「いまの動作」にまとめていた)。スクロールできるので短縮形は持たない。
- */
-export function buildBehaviorNoteMap(context: BehaviorNotesContext): BehaviorNoteMap {
-  const { settings } = context
-  const map: BehaviorNoteMap = {}
-
-  if (settings.debounceMs > 0) {
-    const s = formatSeconds(settings.debounceMs)
-    map.debounce = t(
-      '{s}以内に続けて押しても数えません。うっかり二度押しするのを防ぐためです。画面が切り替わった直後も同じです。モールス入力には当てはまりません。',
-      { s },
-    )
-  }
-  if (settings.minHoldMs > 0) {
-    const s = formatSeconds(settings.minHoldMs)
-    map.hold =
-      settings.activateOn === 'release'
-        ? `${t('{s}以上押し続けて離すと決まります。短く押しただけでは数えません。', { s })}${screenChangeNote()}`
-        : `${t('{s}以上押し続けると決まります。短く押しただけでは数えません。', { s })}${screenChangeNote()}`
-  } else if (settings.activateOn === 'release') {
-    map.hold = `${t('押して離すと決まります。押した瞬間は決まりません。')}${screenChangeNote()}`
-  }
-  // 伝達の読み上げは、スキャン読み上げに割り込まれて途中で切れることはない(Issue #101。
-  // App.tsx の伝達ガード)。ただし保険の上限タイマーで解除されると切れることがあるので、
-  // その例外は平易に添える(仕組みの詳細は requirements §7)。読み上げ自体が出るのは
-  // 音声モードが「短く/全部」のときだけ
-  if (settings.auditoryScan && (settings.voiceMode === 'short' || settings.voiceMode === 'full')) {
-    map.speech = t(
-      '伝えたことの読み上げは、途中で切れません。枠が移るたびの読み上げは、伝えたことの読み上げが終わってから始まります。ただし、読み上げがとても長く続くときは、安全のため、途中で終わることがあります。',
-    )
-  }
-  return map
-}
-
-/** buildBehaviorNoteMap を固定順(連打無視 → 押し方 → 読み上げの割り込み)の配列にしたもの。該当しなければ空配列 */
-export function buildBehaviorNotes(context: BehaviorNotesContext): string[] {
-  const map = buildBehaviorNoteMap(context)
-  return [map.debounce, map.hold, map.speech].filter((note): note is string => note !== undefined)
 }

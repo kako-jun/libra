@@ -194,7 +194,7 @@ describe('Issue #118: 「このアプリ」タブ', () => {
     expect(tabs.at(-1)).toBe('このアプリ')
   })
 
-  it('「クレジット」タブは「このアプリ」の直前にあり、フォントのライセンスのリンクだけを見出し+説明文で出す(Issue #191)', () => {
+  it('「クレジット」タブは「このアプリ」の直前にあり、フォントのライセンスのリンクだけを出す(Issue #191)', () => {
     const { container } = render(() => <App />)
     openCaregiverMenu(container)
     const tabs = Array.from(container.querySelectorAll('[role="tab"]')).map((t) => t.textContent)
@@ -204,9 +204,7 @@ describe('Issue #118: 「このアプリ」タブ', () => {
     expect(link.textContent?.trim()).toBe('フォントのライセンス')
     expect(link.getAttribute('href')).toBe(FONT_LICENSE_URL)
     expect(link.getAttribute('target')).toBe('_blank')
-    expect(panel.querySelector('dd')?.textContent).toBe(
-      '画面に使っているフォントのライセンスを開きます。',
-    )
+    expect(panel.querySelector('dd')).toBeNull()
   })
 
   it('利用回数・バージョンは「見出し、値」だけで説明文を持たない(Issue #201)', () => {
