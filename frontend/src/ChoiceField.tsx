@@ -9,7 +9,7 @@ interface ChoiceFieldProps<T extends string> {
   columns?: 'equal' | 'content'
   /**
    * 並べ方。'row'(既定)は 1 段。'stack' は縦に積む(名前が長く、狭い幅で 1 段に入らない欄。Issue #181)。
-   * 'pairs' は 2 列に折り返す(4 択で、1 段だと文字が 12px を割る欄。Issue #239)
+   * 'pairs' は 4 択の欄で、1 段に入らない幅では 2 列 2 段にする(Issue #239)
    */
   layout?: 'row' | 'stack' | 'pairs'
   onSelect: (value: T) => void

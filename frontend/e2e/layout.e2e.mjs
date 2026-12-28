@@ -2146,7 +2146,7 @@ async function openCaregiverTab(page, label) {
  * 名前が 1 行のまま枠に収まり、横にはみ出さないこと。列は等幅。ただし名前の長さがそろわない明るさの欄は
  * 名前の長さに合わせた列で、名前(と丸)の間が 8px 以上(#174 の決定)。丸が上の配置では間の空きがそろい、
  * 丸が左の配置ではいちばん長い名前以外の列が等幅で、1280px では全部の列が等幅(ほかの欄と丸がそろう)。
- * 文字は入る幅では 16px(4 択の音声モードは 2 列 2 段。Issue #239)。幅 240px と 280px は明るさの欄だけを確かめ、
+ * 文字は入る幅では 16px(4 択の音声モードは入らない幅で 2 列 2 段。Issue #239)。幅 240px と 280px は明るさの欄だけを確かめ、
  * 12px 以上。選択中は太字で丸が塗られる。パネルの編集画面の画面の一覧は 44px 以上の字下げした一覧(#239 段 5)。
  * Issue #220: 選択肢は項目名より 16px 字下げされていることも全欄で確かめる。幅 280px 以下で
  * 字下げが外れるのは、実測で下限を割る明るさ(.is-content-width)と積み欄(.is-stacked)だけ。
@@ -2287,15 +2287,20 @@ async function checkCaregiverChoices(chromium, port) {
                 }
                 continue
               }
-              // Issue #239: 4 択の音声モードは 2 列 2 段の欄。列は等幅で、文字は 16px、44px 以上
+              // Issue #239: 4 択の音声モードは、入る幅では 1 段、入らない幅では 2 列 2 段。列は等幅で、文字は 16px、44px 以上
               if (group.pairs !== (first.name === '読まない')) {
                 failures.push(`${id}: 2 列の欄の指定が違う(pairs=${group.pairs})`)
               }
               if (group.pairs) {
+                const columns = group.options.filter((o) => Math.abs(o.top - first.top) <= 0.5).length
+                const expectedColumns = viewport.width === 1280 ? 4 : viewport.width <= 320 ? 2 : null
+                if (expectedColumns ? columns !== expectedColumns : columns !== 2 && columns !== 4) {
+                  failures.push(`${id}: ${columns} 列(期待 ${expectedColumns ?? '2 か 4'})`)
+                }
                 group.options.forEach((o, i) => {
-                  const rowStart = group.options[i - (i % 2)]
+                  const rowStart = group.options[i - (i % columns)]
                   if (Math.abs(o.top - rowStart.top) > 0.5) failures.push(`${id}: ${o.name} が別の段`)
-                  if (i >= 2 && o.top < group.options[i - 2].bottom - 0.5) {
+                  if (i >= columns && o.top < group.options[i - columns].bottom - 0.5) {
                     failures.push(`${id}: ${o.name} が上の段に重なる`)
                   }
                   if (Math.abs(o.width - first.width) > 1) failures.push(`${id}: 幅が等しくない`)
@@ -2543,10 +2548,10 @@ async function checkCaregiverTabReveal(chromium, port) {
 }
 
 /**
- * Issue #239: 横向きの低い画面の介助者メニュー。568x320・844x390 の ja/en で、「パネル」を除く全タブ
- * (モールスは使う設定も)の文字が 12px 以上で、横にはみ出さないこと。ブラウザの文字を大きくしたとき
- * (16/24/32px)も、タブ列の幅が残って選択中のタブ全体が見え、閉じるが画面内にあること
- * (タブ列と閉じるを 1 行にする条件を px で書くと、大きい文字でタブ列の幅が 0 になる)
+ * Issue #239: 横向きの低い画面の介助者メニュー。ブラウザの文字が 16px と 32px の ja/en で、「パネル」を除く
+ * 全タブ(モールスは使う設定も)の文字が 12px 以上で、横にはみ出さないこと。大きい文字(16/24/32px)でも、
+ * タブ列と閉じるが 1 行に並び、タブ列の幅が残って選択中のタブ全体が見え、中身の見える高さが画面の
+ * 半分以上あること(1 行にする条件が文字の大きさで外れると、見える高さが半分を割る)
  */
 async function checkCaregiverLandscape(chromium, port) {
   const server = await startServer('plain', port)
@@ -2571,12 +2576,14 @@ async function checkCaregiverLandscape(chromium, port) {
     return { context, page }
   }
   try {
-    for (const [width, height] of [
-      [568, 320],
-      [844, 390],
+    for (const [width, height, rootPx] of [
+      [568, 320, 16],
+      [844, 390, 16],
+      [560, 390, 32],
+      [844, 390, 32],
     ]) {
       for (const locale of ['ja', 'en']) {
-        const { context, page } = await open(width, height, { locale, morseEnabled: true })
+        const { context, page } = await open(width, height, { locale, morseEnabled: true }, rootPx)
         const tabs = page.locator('.caregiver-tab')
         for (let i = 0; i < (await tabs.count()); i += 1) {
           const tab = tabs.nth(i)
@@ -2601,7 +2608,7 @@ async function checkCaregiverLandscape(chromium, port) {
           })
           failures.push(
             ...problems.map(
-              (p) => `[caregiver-landscape ${width}x${height} ${locale} ${id}] ${p}`,
+              (p) => `[caregiver-landscape ${width}x${height} ${rootPx}px ${locale} ${id}] ${p}`,
             ),
           )
         }
@@ -2611,6 +2618,7 @@ async function checkCaregiverLandscape(chromium, port) {
     for (const [width, height] of [
       [560, 390],
       [667, 375],
+      [844, 390],
     ]) {
       for (const rootPx of [16, 24, 32]) {
         for (const locale of ['ja', 'en']) {
@@ -2621,9 +2629,12 @@ async function checkCaregiverLandscape(chromium, port) {
             const tab = document
               .querySelector('.caregiver-tab[aria-selected="true"]')
               .getBoundingClientRect()
+            const close = document.querySelector('.caregiver-close').getBoundingClientRect()
             return {
               root: getComputedStyle(document.documentElement).fontSize,
               list: list.width,
+              oneRow: close.top < list.bottom && close.bottom > list.top,
+              panel: document.querySelector('.caregiver-tabpanel').clientHeight,
               cut: Math.max(list.left - tab.left, tab.right - list.right),
               closeRight: document.querySelector('.caregiver-close').getBoundingClientRect().right,
             }
@@ -2632,6 +2643,8 @@ async function checkCaregiverLandscape(chromium, port) {
           if (info.list < width / 2) failures.push(`${name} タブ列の幅が ${info.list}px`)
           if (info.cut > 0.5) failures.push(`${name} 選択中のタブが ${info.cut}px 欠ける`)
           if (info.closeRight > width) failures.push(`${name} 閉じるが画面外`)
+          if (!info.oneRow) failures.push(`${name} タブ列と閉じるが 1 行でない`)
+          if (info.panel < height / 2) failures.push(`${name} 中身の見える高さが ${info.panel}px`)
           await context.close()
         }
       }
@@ -3616,7 +3629,7 @@ export const layoutChecks = [
   { name: 'caregiver-key-repeat', fast: true, weight: 12, run: checkCaregiverKeyRepeat },
   { name: 'caregiver-choices', weight: 41, run: checkCaregiverChoices },
   { name: 'caregiver-tab-reveal', weight: 19, run: checkCaregiverTabReveal },
-  { name: 'caregiver-landscape', weight: 15, run: checkCaregiverLandscape },
+  { name: 'caregiver-landscape', weight: 30, run: checkCaregiverLandscape },
   { name: 'letters-scroll', weight: 31, run: checkLettersScrollLayout },
   { name: 'no-overlap', fast: true, weight: 6, run: checkNoOverlapWithFixedControls },
   { name: 'heading-fit', fast: true, weight: 7, run: checkHeadingFit },

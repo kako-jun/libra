@@ -1148,9 +1148,9 @@ h1[data-fit='wrap'] {
 }
 
 /* Issue #239: 横向きの低い画面では、タブ列と閉じるを 1 行に並べて、中身の高さを取る。
-   幅が足りないとタブ列が入らないので、35em 以上だけ(標準の 16px で 560px。ブラウザの文字を大きく
-   すると、この幅も同じ割合で広がる)。タブが多く見えるよう、見出しは画面には出さない(読み上げには残す) */
-@media (orientation: landscape) and (max-height: 500px) and (min-width: 35em) {
+   タブが多く見えるよう、見出しは画面には出さない(読み上げには残す)。見出しが幅を取らないので、
+   条件は px の 560px でよい(ブラウザの文字を大きくしても、タブ列と閉じるは 1 行に入る) */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
   .caregiver-panel {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1192,8 +1192,9 @@ h1[data-fit='wrap'] {
   }
 }
 
-/* 2 列は、列の中の選択肢の文字が 12px を割らない幅(上の 1 行の見出しと同じ 35em 以上)だけ */
-@media (orientation: landscape) and (max-height: 500px) and (min-width: 35em) {
+/* 2 列は、列の中の選択肢の文字が 12px を割らない幅(560px 以上。ブラウザの文字が 32px でも割らないことを
+   e2e の caregiver-landscape が測る)だけ */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
   .tab-cols,
   .morse-settings {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1470,14 +1471,26 @@ h1[data-fit='wrap'] {
   font-size: max(12px, min(1rem, calc((100cqi - 30px) / var(--choice-chars) - 0.5px)));
 }
 
-/* 4 択で 1 段だと文字が 12px を割る欄(ChoiceField の layout="pairs"。音声モード)。2 列に折り返す */
+/* 4 択の欄(ChoiceField の layout="pairs"。音声モード)。全部の名前が 1rem で 1 段に入る幅なら 1 段、
+   入らなければ 2 列 2 段にする。flex-basis は、欄の幅が「4 × 1 列に要る幅」以上なら 0 以下になって
+   min-width の 25%(1 段)、足りなければ大きな値になって max-width の 50%(2 列)に収まる。
+   1 列に要る幅は、丸が名前の上なら名前の幅、左なら丸と間隔の 28px を足す */
 .caregiver-radios.is-pairs {
-  grid-auto-flow: row;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
 }
 
 .is-pairs .caregiver-radio {
-  font-size: min(1rem, calc((50cqi - 2px) / var(--choice-chars)));
+  flex: 1 1 calc((4 * (var(--choice-chars) * 1rem + 4px) - 100cqi) * 999);
+  min-width: 25%;
+  max-width: 50%;
+  font-size: max(12px, min(1rem, calc((50cqi - 2px) / var(--choice-chars))));
+}
+
+@container (min-width: 28em) {
+  .is-pairs .caregiver-radio {
+    flex-basis: calc((4 * (var(--choice-chars) * 1rem + 28px) - 100cqi) * 999);
+  }
 }
 
 /* ラジオの丸(値の選択肢と、パネルの編集画面の種類の選択肢で共通)。選択中は丸を塗り、名前を太字にする
