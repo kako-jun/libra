@@ -101,8 +101,8 @@ describe('parseShard', () => {
 })
 
 describe('layout の検査と CI の分割', () => {
-  it('layout.e2e.mjs の全検査(20 本)が weight を持ち、名前が重複しない', () => {
-    expect(layoutChecks.length).toBe(20)
+  it('layout.e2e.mjs の全検査(21 本)が weight を持ち、名前が重複しない', () => {
+    expect(layoutChecks.length).toBe(21)
     expect(layoutChecks.every((c) => Number.isInteger(c.weight) && (c.weight as number) > 0)).toBe(
       true,
     )

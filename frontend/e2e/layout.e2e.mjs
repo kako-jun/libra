@@ -2146,7 +2146,7 @@ async function openCaregiverTab(page, label) {
  * 名前が 1 行のまま枠に収まり、横にはみ出さないこと。列は等幅。ただし名前の長さがそろわない明るさの欄は
  * 名前の長さに合わせた列で、名前(と丸)の間が 8px 以上(#174 の決定)。丸が上の配置では間の空きがそろい、
  * 丸が左の配置ではいちばん長い名前以外の列が等幅で、1280px では全部の列が等幅(ほかの欄と丸がそろう)。
- * 文字は入る幅では 16px で、320px の 4 択(音声モード)だけが小さくなる。幅 240px と 280px は明るさの欄だけを確かめ、
+ * 文字は入る幅では 16px(4 択の音声モードは 2 列 2 段。Issue #239)。幅 240px と 280px は明るさの欄だけを確かめ、
  * 12px 以上。選択中は太字で丸が塗られる。パネルの編集画面の画面の一覧は 44px 以上の字下げした一覧(#239 段 5)。
  * Issue #220: 選択肢は項目名より 16px 字下げされていることも全欄で確かめる。幅 280px 以下で
  * 字下げが外れるのは、実測で下限を割る明るさ(.is-content-width)と積み欄(.is-stacked)だけ。
@@ -2182,6 +2182,7 @@ async function checkCaregiverChoices(chromium, port) {
             const groups = await page.evaluate(() =>
               Array.from(document.querySelectorAll('.caregiver-radios'), (group) => ({
                 contentWidth: group.classList.contains('is-content-width'),
+                pairs: group.classList.contains('is-pairs'),
                 stacked: group.classList.contains('is-stacked'),
                 overflow: group.scrollWidth - group.clientWidth,
                 // Issue #220: 項目名(欄の直下の見出し span)の左端。選択肢はここより下がっていること
@@ -2286,6 +2287,32 @@ async function checkCaregiverChoices(chromium, port) {
                 }
                 continue
               }
+              // Issue #239: 4 択の音声モードは 2 列 2 段の欄。列は等幅で、文字は 16px、44px 以上
+              if (group.pairs !== (first.name === '読まない')) {
+                failures.push(`${id}: 2 列の欄の指定が違う(pairs=${group.pairs})`)
+              }
+              if (group.pairs) {
+                group.options.forEach((o, i) => {
+                  const rowStart = group.options[i - (i % 2)]
+                  if (Math.abs(o.top - rowStart.top) > 0.5) failures.push(`${id}: ${o.name} が別の段`)
+                  if (i >= 2 && o.top < group.options[i - 2].bottom - 0.5) {
+                    failures.push(`${id}: ${o.name} が上の段に重なる`)
+                  }
+                  if (Math.abs(o.width - first.width) > 1) failures.push(`${id}: 幅が等しくない`)
+                  if (o.height < 44) failures.push(`${id}: ${o.name} の高さ ${o.height}px`)
+                  if (o.fontSize !== 16) failures.push(`${id}: 文字が ${o.fontSize}px`)
+                  if (o.textLeft < o.left - 0.5 || o.textRight > o.right + 0.5) {
+                    failures.push(`${id}: ${o.name} の文字が枠からはみ出す`)
+                  }
+                  if (o.lines !== 1 || o.textHeight > o.fontSize * 1.9) {
+                    failures.push(`${id}: ${o.name} が折り返す`)
+                  }
+                })
+                if (group.options.filter((o) => o.checked).length !== 1) {
+                  failures.push(`${id}: 選択中が 1 つでない`)
+                }
+                continue
+              }
               const isTheme = first.name === '明るい'
               // 幅 280px 以下は、名前の長さに合わせる欄(明るさ)以外は文字の大きさの対象外
               // (等幅の欄の 12px 並みの大きさが約束されるのは幅 320px 以上。音声モードは
@@ -2329,8 +2356,7 @@ async function checkCaregiverChoices(chromium, port) {
                   failures.push(`${id}: 名前の間の空きが不ぞろい(${gaps.join(' / ')})`)
                 }
               }
-              const small =
-                (viewport.width === 320 && group.options.length === 4) || viewport.width <= 280
+              const small = viewport.width <= 280
               for (const o of group.options) {
                 if (Math.abs(o.top - first.top) > 0.5) failures.push(`${id}: ${o.name} が別の段`)
                 if (!group.contentWidth && Math.abs(o.width - first.width) > 1) {
@@ -2509,6 +2535,109 @@ async function checkCaregiverTabReveal(chromium, port) {
     }
   } catch (error) {
     failures.push(`[caregiver-tab-reveal] ${error.message.split('\n')[0]}`)
+  } finally {
+    await browser.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
+  return failures
+}
+
+/**
+ * Issue #239: 横向きの低い画面の介助者メニュー。568x320・844x390 の ja/en で、「パネル」を除く全タブ
+ * (モールスは使う設定も)の文字が 12px 以上で、横にはみ出さないこと。ブラウザの文字を大きくしたとき
+ * (16/24/32px)も、タブ列の幅が残って選択中のタブ全体が見え、閉じるが画面内にあること
+ * (タブ列と閉じるを 1 行にする条件を px で書くと、大きい文字でタブ列の幅が 0 になる)
+ */
+async function checkCaregiverLandscape(chromium, port) {
+  const server = await startServer('plain', port)
+  const browser = await launchBrowser(chromium)
+  const failures = []
+  const open = async (width, height, stored, rootPx = 16) => {
+    const context = await browser.newContext({ viewport: { width, height } })
+    const page = await context.newPage()
+    // ブラウザの設定の文字サイズ(media query の em もこの大きさが基準になる)
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('Page.enable')
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard: rootPx } })
+    await page.addInitScript(
+      (value) => window.localStorage.setItem('libra', value),
+      JSON.stringify({ intervalMs: 5000, ...stored }),
+    )
+    await page.goto(`http://localhost:${port}/`)
+    await page.evaluate(() => document.fonts.ready)
+    await page.locator('.caregiver-button').click()
+    await page.waitForSelector('.caregiver-panel', { timeout: 3000 })
+    await page.waitForTimeout(500)
+    return { context, page }
+  }
+  try {
+    for (const [width, height] of [
+      [568, 320],
+      [844, 390],
+    ]) {
+      for (const locale of ['ja', 'en']) {
+        const { context, page } = await open(width, height, { locale, morseEnabled: true })
+        const tabs = page.locator('.caregiver-tab')
+        for (let i = 0; i < (await tabs.count()); i += 1) {
+          const tab = tabs.nth(i)
+          const id = await tab.getAttribute('id')
+          if (id === 'caregiver-tab-panels') continue
+          await tab.evaluate((el) => el.click())
+          await page.waitForTimeout(100)
+          const problems = await page.evaluate(() => {
+            const panel = document.querySelector('.caregiver-tabpanel')
+            const found = []
+            for (const el of panel.querySelectorAll('*')) {
+              if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue
+              if (!el.getBoundingClientRect().width) continue
+              const size = parseFloat(getComputedStyle(el).fontSize)
+              if (size < 12) found.push(`「${el.textContent}」の文字が ${size}px`)
+            }
+            for (const el of [panel, ...panel.querySelectorAll('.caregiver-radios')]) {
+              const over = el.scrollWidth - el.clientWidth
+              if (over > 0) found.push(`${el.className} が横に ${over}px はみ出す`)
+            }
+            return found
+          })
+          failures.push(
+            ...problems.map(
+              (p) => `[caregiver-landscape ${width}x${height} ${locale} ${id}] ${p}`,
+            ),
+          )
+        }
+        await context.close()
+      }
+    }
+    for (const [width, height] of [
+      [560, 390],
+      [667, 375],
+    ]) {
+      for (const rootPx of [16, 24, 32]) {
+        for (const locale of ['ja', 'en']) {
+          const name = `[caregiver-landscape ${width}x${height} ${rootPx}px ${locale}]`
+          const { context, page } = await open(width, height, { locale }, rootPx)
+          const info = await page.evaluate(() => {
+            const list = document.querySelector('.caregiver-tablist').getBoundingClientRect()
+            const tab = document
+              .querySelector('.caregiver-tab[aria-selected="true"]')
+              .getBoundingClientRect()
+            return {
+              root: getComputedStyle(document.documentElement).fontSize,
+              list: list.width,
+              cut: Math.max(list.left - tab.left, tab.right - list.right),
+              closeRight: document.querySelector('.caregiver-close').getBoundingClientRect().right,
+            }
+          })
+          if (info.root !== `${rootPx}px`) failures.push(`${name} 文字の大きさが ${info.root}`)
+          if (info.list < width / 2) failures.push(`${name} タブ列の幅が ${info.list}px`)
+          if (info.cut > 0.5) failures.push(`${name} 選択中のタブが ${info.cut}px 欠ける`)
+          if (info.closeRight > width) failures.push(`${name} 閉じるが画面外`)
+          await context.close()
+        }
+      }
+    }
+  } catch (error) {
+    failures.push(`[caregiver-landscape] ${error.message.split('\n')[0]}`)
   } finally {
     await browser.close()
     await new Promise((resolve) => server.close(resolve))
@@ -3487,6 +3616,7 @@ export const layoutChecks = [
   { name: 'caregiver-key-repeat', fast: true, weight: 12, run: checkCaregiverKeyRepeat },
   { name: 'caregiver-choices', weight: 41, run: checkCaregiverChoices },
   { name: 'caregiver-tab-reveal', weight: 19, run: checkCaregiverTabReveal },
+  { name: 'caregiver-landscape', weight: 15, run: checkCaregiverLandscape },
   { name: 'letters-scroll', weight: 31, run: checkLettersScrollLayout },
   { name: 'no-overlap', fast: true, weight: 6, run: checkNoOverlapWithFixedControls },
   { name: 'heading-fit', fast: true, weight: 7, run: checkHeadingFit },

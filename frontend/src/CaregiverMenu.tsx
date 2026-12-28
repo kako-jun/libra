@@ -8,7 +8,7 @@ import {
   type Settings,
   type SettingsSection,
 } from './lib/settings'
-import { HAPTIC_STRENGTHS, SCAN_SIGNAL_MODES } from './lib/feedback'
+import { canVibrate, HAPTIC_STRENGTHS, SCAN_SIGNAL_MODES } from './lib/feedback'
 import { effectiveDashMs } from './lib/morse'
 import type { MasumelDoc } from 'masumel'
 import type { DraftStore } from 'masumel/editor'
@@ -381,7 +381,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                   value={Math.round(props.settings().headHoldMultiplier * 3)}
                   onValue={(thirds) => props.updateSettings({ headHoldMultiplier: thirds / 3 })}
                 >
-                  {t('最初のパネルの長さ: 間隔の {times} 倍で、約 {value} 秒', {
+                  {t('最初のパネルの長さ: {times} 倍、約 {value} 秒', {
                     times: Number(props.settings().headHoldMultiplier.toFixed(1)),
                     value: (
                       (props.settings().intervalMs * props.settings().headHoldMultiplier) /
@@ -484,45 +484,42 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                 />
                 <span>{t('モールス入力を使う')}</span>
               </label>
-              <p class="caregiver-hint">
-                {t('短く押す・長く押すの組み合わせで、文字を伝える方法です。')}
-              </p>
-              <p class="caregiver-hint">
-                {t(
-                  '押すことと離すことを同時に送るシャッターでは、長押しが使えず、緊急のSOSも出せません。',
-                )}
-              </p>
+              <Show when={props.settings().morseEnabled}>
+                <p class="caregiver-hint">{t('一部のシャッターでは、緊急のSOSを出せません。')}</p>
+              </Show>
             </div>
 
             <Show when={props.settings().morseEnabled}>
-              <div class="caregiver-sub">
-                <RangeField
-                  name={t('長押しの境目')}
-                  min={150}
-                  max={1500}
-                  step={50}
-                  value={props.settings().morseDashMs}
-                  onValue={(morseDashMs) => props.updateSettings({ morseDashMs })}
-                >
-                  {t('長押しの境目: {value} 秒', {
-                    value: (props.settings().morseDashMs / 1000).toFixed(1),
-                  })}
-                </RangeField>
-                <Show
-                  when={
-                    effectiveDashMs(props.settings().morseDashMs, props.settings().minHoldMs) >
-                    props.settings().morseDashMs
-                  }
-                >
-                  <p class="caregiver-hint">
-                    {t('押したと数える長さが設定されているため、実際は {value} 秒です。', {
-                      value: (
-                        effectiveDashMs(props.settings().morseDashMs, props.settings().minHoldMs) /
-                        1000
-                      ).toFixed(1),
+              <div class="caregiver-sub morse-settings">
+                <div>
+                  <RangeField
+                    name={t('長押しの境目')}
+                    min={150}
+                    max={1500}
+                    step={50}
+                    value={props.settings().morseDashMs}
+                    onValue={(morseDashMs) => props.updateSettings({ morseDashMs })}
+                  >
+                    {t('長押しの境目: {value} 秒', {
+                      value: (props.settings().morseDashMs / 1000).toFixed(1),
                     })}
-                  </p>
-                </Show>
+                  </RangeField>
+                  <Show
+                    when={
+                      effectiveDashMs(props.settings().morseDashMs, props.settings().minHoldMs) >
+                      props.settings().morseDashMs
+                    }
+                  >
+                    <p class="caregiver-hint">
+                      {t('押したと数える長さが設定されているため、実際は {value} 秒です。', {
+                        value: (
+                          effectiveDashMs(props.settings().morseDashMs, props.settings().minHoldMs) /
+                          1000
+                        ).toFixed(1),
+                      })}
+                    </p>
+                  </Show>
+                </div>
                 <RangeField
                   name={t('文字が決まるまでの間隔')}
                   min={500}
@@ -591,6 +588,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                 <div class="caregiver-group">
                   <ChoiceField
                     label={t('音声モード')}
+                    layout="pairs"
                     options={VOICE_MODES}
                     labels={locLabels(VOICE_LABELS)}
                     value={props.settings().voiceMode}
@@ -599,23 +597,16 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                 </div>
 
                 <div class="caregiver-group">
-                  <div class="caregiver-item">
-                    <label class="caregiver-field caregiver-checkbox">
-                      <input
-                        type="checkbox"
-                        checked={props.settings().hapticsEnabled}
-                        onChange={(event) =>
-                          props.updateSettings({ hapticsEnabled: event.currentTarget.checked })
-                        }
-                      />
-                      <span>{t('振動を使う')}</span>
-                    </label>
-                    <Show when={!props.settings().hapticsEnabled}>
-                      <p class="caregiver-status warn caregiver-haptics-off" role="status">
-                        <span class="caregiver-status-text">{t('緊急でも振動しません。')}</span>
-                      </p>
-                    </Show>
-                  </div>
+                  <label class="caregiver-field caregiver-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={props.settings().hapticsEnabled}
+                      onChange={(event) =>
+                        props.updateSettings({ hapticsEnabled: event.currentTarget.checked })
+                      }
+                    />
+                    <span>{t('振動を使う')}</span>
+                  </label>
 
                   <Show when={props.settings().hapticsEnabled}>
                     <div class="caregiver-sub">
@@ -628,6 +619,18 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                       />
                     </div>
                   </Show>
+
+                  <div>
+                    <p class="caregiver-hint">{t('緊急の警告音は鳴りません。')}</p>
+                    {/* 読み上げに拾われるよう、status の枠は空のまま常に置いて、文だけを出し入れする */}
+                    <div role="status">
+                      <Show when={!props.settings().hapticsEnabled || !canVibrate()}>
+                        <p class="caregiver-status warn caregiver-haptics-off">
+                          <span class="caregiver-status-text">{t('緊急でも振動しません。')}</span>
+                        </p>
+                      </Show>
+                    </div>
+                  </div>
                 </div>
               </div>
               <div class="tab-col">
@@ -880,7 +883,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
           progress={props.caregiverIdleProgress}
           caption={
             localeSignal() === 'en'
-              ? ['If nothing is pressed', 'for 60 seconds,', 'it goes back home.']
+              ? ['If nothing is pressed ', 'for 60 seconds, ', 'it goes back home.']
               : ['操作しないまま', '60秒たつと、', 'ホームに戻ります。']
           }
         />

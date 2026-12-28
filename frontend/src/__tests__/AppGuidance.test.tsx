@@ -259,13 +259,13 @@ describe('Issue #58: 常時案内(App 結合)', () => {
           l.textContent?.startsWith('最初のパネルの長さ'),
         ) as HTMLElement
       const slider = () => field().querySelector('input[type="range"]') as HTMLInputElement
-      expect(field().textContent).toContain('間隔の 1.3 倍で、約 2.0 秒')
+      expect(field().textContent).toContain('1.3 倍、約 2.0 秒')
       expect(slider().value).toBe('4')
       setSlider(container, '最初のパネルの長さ', 6) // 6/3 = 2
-      expect(field().textContent).toContain('間隔の 2 倍で、約 3.0 秒')
+      expect(field().textContent).toContain('2 倍、約 3.0 秒')
       expect(slider().value).toBe('6')
       setSlider(container, '枠が移る間隔', 2000)
-      expect(field().textContent).toContain('間隔の 2 倍で、約 4.0 秒')
+      expect(field().textContent).toContain('2 倍、約 4.0 秒')
     })
 
     it('枠が移る間隔と最初のパネルの長さを変えても先頭待機の文言はどこにも出ない', () => {

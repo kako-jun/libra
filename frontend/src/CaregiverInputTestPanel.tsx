@@ -28,15 +28,11 @@ export default function CaregiverInputTestPanel(props: {
       aria-labelledby="caregiver-tab-inputtest"
       tabindex="0"
     >
-      <p class="caregiver-lead">
-        {t(
-          'リモコンやキーボードのボタンを押してください。受けたキーを表示します。マウス・ペン・タッチの押下も、下に表示します。この画面では、押しても選択や読み上げは実行されません。矢印キーや Home / End もタブ移動には使わず、記録します。タブはタップで切り替えます。',
-        )}
-      </p>
+      <p class="caregiver-lead">{t('スイッチは効きません。')}</p>
       <div class="caregiver-item" role="status" aria-live="off" id="input-test-result">
         <Show
           when={props.state.last}
-          fallback={<p id="input-test-empty">{t('まだ何も受けていません。')}</p>}
+          fallback={<p id="input-test-empty">{t('ボタンを押してください。')}</p>}
         >
           {(last) => (
             <dl class="input-test-list">
@@ -61,9 +57,7 @@ export default function CaregiverInputTestPanel(props: {
         <Show
           when={props.pointerState.last}
           fallback={
-            <p id="input-test-pointer-empty">
-              {t('マウス・ペン・タッチのポインターは、まだ何も受けていません。')}
-            </p>
+            <p id="input-test-pointer-empty">{t('タッチ・マウス: まだ受けていません。')}</p>
           }
         >
           {(last) => (

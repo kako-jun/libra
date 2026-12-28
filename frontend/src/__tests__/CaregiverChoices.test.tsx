@@ -169,6 +169,23 @@ describe('音と振動タブの3グループ(声・振動・知らせ方)', () =
     expect(panel.querySelector('.caregiver-haptics-off')).toBeNull()
   })
 
+  it('振動できない端末では、振動を使う設定でも、緊急でも振動しない注意を出す', () => {
+    delete (navigator as unknown as { vibrate?: unknown }).vibrate
+    const { panel } = openTab('音と振動')
+    const checkbox = panel.querySelector('input[type="checkbox"]') as HTMLInputElement
+    expect(checkbox.checked).toBe(true)
+    expect(panel.querySelector('.caregiver-haptics-off')?.textContent).toBe(
+      '緊急でも振動しません。',
+    )
+  })
+
+  it('緊急の警告音が鳴らないことは常に出し、status の枠は文が無いときも置く', () => {
+    const { panel } = openTab('音と振動')
+    const group = panel.querySelectorAll('.caregiver-group')[1]
+    expect(group.textContent).toContain('緊急の警告音は鳴りません。')
+    expect(group.querySelector('[role="status"]')?.textContent).toBe('')
+  })
+
   it('保存済みの知らせ方「知らせない」がチェックされる', () => {
     setSettings({ scanSignalMode: 'off' })
     const { panel } = openTab('音と振動')
