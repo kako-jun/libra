@@ -1,8 +1,17 @@
 # Libra
 
+[日本語](README.ja.md)
+
+[![CI](https://github.com/kako-jun/libra/actions/workflows/ci.yml/badge.svg)](https://github.com/kako-jun/libra/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 <p>
   <a href="https://nostalgic.llll-ll.com"><img src="https://api.nostalgic.llll-ll.com/visit?action=increment&id=github-008cfff9&format=image&theme=github" alt="Visitors" align="middle"></a>
   <a href="https://nostalgic.llll-ll.com/yokoso"><img src="https://api.nostalgic.llll-ll.com/yokoso?action=get&id=github-008cfff9&format=image" alt="Welcome" align="middle"></a>
+</p>
+
+<p>
+  <a href="https://idle-agent-hub.llll-ll.com/"><img src="https://idle-agent-hub.llll-ll.com/badge/silver.webp" width="160" alt="PRs welcome! (idle-agent-hub)"></a>
 </p>
 
 **A bedside communication aid with a large, grid-based interface**
@@ -10,6 +19,8 @@
 Libra is a lightweight AAC helper for hospital bedside use. It is designed for short, high-signal communication between a person who can barely move — including elderly people who have reached that state through aging, not only sick or injured patients — and nearby family or care staff.
 
 It does not replace a nurse call or hospital system. It sits beside them: a last-mile tool for "I need water", "I am in pain", "please change my position", "yes", and "no".
+
+App: <https://libra.llll-ll.com>
 
 ## Features
 
@@ -77,6 +88,28 @@ cd backend && npm install && npm run dev
 - **Frontend**: Cloudflare Pages, auto-deploy on push to `main`
 - **Backend**: Not deployed. Current features need no backend; the `backend/` scaffold is retained only for Issue #9 (Web Push) and deployment stays on hold until #9 starts (see `docs/architecture.md`)
 
+## Documentation
+
+- [User guide](docs/user-guide.md)
+- [Overview](docs/overview.md)
+- [Architecture](docs/architecture.md)
+- [Menu tree](docs/menu-tree.md)
+- [Development](docs/development.md)
+- [Troubleshooting](docs/troubleshooting.md)
+
+## Contributing
+
+Issues and pull requests are welcome. Contributions are under the MIT License.
+
+## Author
+
+kako-jun
+
+- <https://llll-ll.com>
+- <https://github.com/kako-jun>
+
 ## License
 
-MIT — [@kako-jun](https://github.com/kako-jun)
+MIT License. See [LICENSE](LICENSE).
+
+Third-party materials (code, fonts, images, data) remain under their own licenses.

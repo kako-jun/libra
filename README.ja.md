@@ -1,8 +1,17 @@
 # Libra
 
+[English](README.md)
+
+[![CI](https://github.com/kako-jun/libra/actions/workflows/ci.yml/badge.svg)](https://github.com/kako-jun/libra/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 <p>
   <a href="https://nostalgic.llll-ll.com"><img src="https://api.nostalgic.llll-ll.com/visit?action=increment&id=github-008cfff9&format=image&theme=github" alt="Visitors" align="middle"></a>
   <a href="https://nostalgic.llll-ll.com/yokoso"><img src="https://api.nostalgic.llll-ll.com/yokoso?action=get&id=github-008cfff9&format=image" alt="Welcome" align="middle"></a>
+</p>
+
+<p>
+  <a href="https://idle-agent-hub.llll-ll.com/"><img src="https://idle-agent-hub.llll-ll.com/badge/silver.webp" width="160" alt="PRs welcome! (idle-agent-hub)"></a>
 </p>
 
 **病棟ベッドサイド向けの、押しやすい格子状コミュニケーション補助アプリ**
@@ -10,6 +19,8 @@
 Libra は、ほとんど動けない本人（病気・けがの患者だけでなく、加齢でその状態になった高齢者も含みます）と家族・介助者・看護師のあいだで短い意思を伝えるための超軽量 AAC 補助アプリです。
 
 ナースコールや病院システムの置き換えではありません。その手前や横に置いて、「水がほしい」「痛い」「体の向きを変えたい」「はい」「いいえ」をすばやく伝えるラストワンマイルの道具です。
+
+アプリ: <https://libra.llll-ll.com>
 
 ## 機能
 
@@ -59,6 +70,28 @@ cd frontend && npm install && npm run dev
 cd backend && npm install && npm run dev
 ```
 
+## ドキュメント
+
+- [利用ガイド](docs/user-guide.md)
+- [概要](docs/overview.md)
+- [アーキテクチャ](docs/architecture.md)
+- [メニューの木](docs/menu-tree.md)
+- [開発](docs/development.md)
+- [トラブルシューティング](docs/troubleshooting.md)
+
+## コントリビュート
+
+Issue と Pull Request を歓迎します。コントリビューションは MIT License の下で扱います。
+
+## 作者
+
+kako-jun
+
+- <https://llll-ll.com>
+- <https://github.com/kako-jun>
+
 ## ライセンス
 
-MIT
+MIT License。詳細は [LICENSE](LICENSE) を参照してください。
+
+第三者の素材（コード・フォント・画像・データ）は、それぞれのライセンスに従います。
