@@ -1,5 +1,10 @@
 # Libra
 
+<p>
+  <a href="https://nostalgic.llll-ll.com"><img src="https://api.nostalgic.llll-ll.com/visit?action=increment&id=github-008cfff9&format=image&theme=github" alt="Visitors" align="middle"></a>
+  <a href="https://nostalgic.llll-ll.com/yokoso"><img src="https://api.nostalgic.llll-ll.com/yokoso?action=get&id=github-008cfff9&format=image" alt="Welcome" align="middle"></a>
+</p>
+
 **A bedside communication aid with a large, grid-based interface**
 
 Libra is a lightweight AAC helper for hospital bedside use. It is designed for short, high-signal communication between a person who can barely move — including elderly people who have reached that state through aging, not only sick or injured patients — and nearby family or care staff.
